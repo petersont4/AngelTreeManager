@@ -73,7 +73,8 @@ jobs:
           curl --fail --silent --show-error "$(grep -o 'http://localhost:8080/css/filament/filament/app.css[^"]*' login.html | head -1)" -o /dev/null
 
       - name: Links use https behind a reverse proxy
-        run: curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
+        run: |
+          curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
 
       - name: Restarting keeps working
         run: |
