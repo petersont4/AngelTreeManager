@@ -11,6 +11,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -101,6 +102,27 @@ class ProgramYearForm
                         ->seconds(false)
                         ->required()
                         ->after('opens_at'),
+                ]),
+            Grid::make(2)
+                ->schema([
+                    TextInput::make('appointment_minutes')
+                        ->label('How long is each appointment?')
+                        ->validationAttribute('appointment length')
+                        ->suffix('minutes')
+                        ->required()
+                        ->integer()
+                        ->minValue(1)
+                        ->maxValue(240)
+                        ->default(5),
+                    TextInput::make('families_per_appointment')
+                        ->label('How many families can come at the same time?')
+                        ->validationAttribute('number of families')
+                        ->suffix('families')
+                        ->required()
+                        ->integer()
+                        ->minValue(1)
+                        ->maxValue(500)
+                        ->default(5),
                 ]),
         ];
     }

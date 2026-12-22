@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  * is_current is not fillable on purpose: use makeCurrent().
  */
-#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline'])]
+#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline', 'appointment_minutes', 'families_per_appointment'])]
 class ProgramYear extends Model
 {
     /** @use HasFactory<ProgramYearFactory> */
@@ -32,6 +32,8 @@ class ProgramYear extends Model
             'registration_opens_on' => 'date',
             'registration_closes_on' => 'date',
             'return_deadline' => 'date',
+            'appointment_minutes' => 'integer',
+            'families_per_appointment' => 'integer',
             'is_current' => 'boolean',
         ];
     }

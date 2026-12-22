@@ -58,7 +58,8 @@ class ProgramYearTest extends TestCase
         $locations = Location::factory()->count(2)->create();
 
         Livewire::test(CreateProgramYear::class)
-            ->fillForm($this->answers(['locations' => $locations->modelKeys()]))
+            ->assertFormSet(['appointment_minutes' => 5, 'families_per_appointment' => 5])
+            ->fillForm($this->answers(['locations' => $locations->modelKeys(), 'families_per_appointment' => 8]))
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect('/program-years');
@@ -66,6 +67,8 @@ class ProgramYearTest extends TestCase
         $year = ProgramYear::firstWhere('year', 2027);
         $this->assertSame('2027-12-10', $year->return_deadline->toDateString());
         $this->assertCount(2, $year->pickupDays);
+        $this->assertSame(5, $year->appointment_minutes);
+        $this->assertSame(8, $year->families_per_appointment);
         $this->assertCount(2, $year->locations);
         $this->assertTrue($year->is(ProgramYear::current()));
         $this->assertFalse($lastYear->fresh()->is_current);
@@ -122,6 +125,18 @@ class ProgramYearTest extends TestCase
             ->assertHasFormErrors(['pickupDays.0.date', 'pickupDays.0.closes_at']);
 
         $this->assertSame(0, ProgramYear::count());
+    }
+
+    public function test_a_time_slot_needs_room_for_at_least_one_family(): void
+    {
+        Livewire::test(CreateProgramYear::class)
+            ->fillForm($this->answers([
+                'appointment_minutes' => 0,
+                'families_per_appointment' => 0,
+                'locations' => [Location::factory()->create()->id],
+            ]))
+            ->call('create')
+            ->assertHasFormErrors(['appointment_minutes', 'families_per_appointment']);
     }
 
     public function test_a_year_can_only_be_set_up_once(): void
