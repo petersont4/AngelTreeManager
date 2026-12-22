@@ -1,7 +1,4 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::get('/', function () {
-    return view('welcome');
-});
+// The staff screens are registered by App\Providers\Filament\AdminPanelProvider.
+// Pages outside them, such as the pickup day displays, will go here.

@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Filament\Resources\Locations\Tables;
+
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+
+class LocationsTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->defaultSort('name')
+            ->columns([
+                TextColumn::make('name')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('address')
+                    ->searchable()
+                    ->visibleFrom('md'),
+                TextColumn::make('contact_name')
+                    ->label('Contact person')
+                    ->visibleFrom('lg'),
+                TextColumn::make('phone'),
+                IconColumn::make('displays_tags')
+                    ->label('Tags put out')
+                    ->boolean(),
+                IconColumn::make('is_active')
+                    ->label('Active')
+                    ->boolean(),
+            ])
+            ->filters([
+                TernaryFilter::make('is_active')
+                    ->label('Active')
+                    ->default(true),
+            ])
+            ->recordActions([
+                ViewAction::make(),
+                EditAction::make(),
+            ]);
+    }
+}

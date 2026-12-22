@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Every permission the software knows about.
+ *
+ * To add one, add a case here and check it in a policy. The database copy is
+ * refreshed by RolesAndPermissionsSeeder, which runs on every deployment.
+ */
+enum Permission: string
+{
+    case ViewProgramYears = 'program-years.view';
+    case ManageProgramYears = 'program-years.manage';
+    case ViewLocations = 'locations.view';
+    case ManageLocations = 'locations.manage';
+    case ManageUsers = 'users.manage';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::ViewProgramYears => 'See program years',
+            self::ManageProgramYears => 'Set up and change program years',
+            self::ViewLocations => 'See locations',
+            self::ManageLocations => 'Add and change locations',
+            self::ManageUsers => 'Add and change user accounts',
+        };
+    }
+
+    public function description(): string
+    {
+        return match ($this) {
+            self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
+            self::ManageProgramYears => 'Run the new year setup and edit its dates.',
+            self::ViewLocations => 'Look at store addresses and contacts.',
+            self::ManageLocations => 'Add stores, edit their details, or mark them inactive.',
+            self::ManageUsers => 'Create accounts and reset passwords, for people with no more access than their own.',
+        };
+    }
+
+    /** @return array<string, string> */
+    public static function labels(): array
+    {
+        return array_column(array_map(fn (self $case) => [$case->value, $case->label()], self::cases()), 1, 0);
+    }
+
+    /** @return array<string, string> */
+    public static function descriptions(): array
+    {
+        return array_column(array_map(fn (self $case) => [$case->value, $case->description()], self::cases()), 1, 0);
+    }
+}
