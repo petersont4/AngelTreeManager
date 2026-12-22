@@ -189,6 +189,27 @@ class FamilyRegistrationTest extends TestCase
         $this->assertCount(0, Family::sole()->children);
     }
 
+    public function test_a_wish_is_at_most_three_words(): void
+    {
+        $page = Livewire::test(CreateFamily::class)
+            ->fillForm($this->answers(['children' => [$this->child(['wishes' => [
+                ['description' => 'Bicycle'], ['description' => ' Remote  control car '],
+            ]])]]));
+
+        // Leaving the field is enough to be told, and shortening it clears the message.
+        $page->set('data.children.0.wishes.1.description', 'Big remote control car')
+            ->assertHasFormErrors(['children.0.wishes.1.description'])
+            ->assertHasNoFormErrors(['children.0.wishes.0.description'])
+            ->call('create')
+            ->assertHasFormErrors(['children.0.wishes.1.description'])
+            ->set('data.children.0.wishes.1.description', 'Remote control car')
+            ->assertHasNoFormErrors()
+            ->call('finish')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(['Bicycle', 'Remote control car'], Family::sole()->children->sole()->wishes->pluck('description')->all());
+    }
+
     public function test_finishing_needs_at_least_one_child(): void
     {
         Livewire::test(CreateFamily::class)
