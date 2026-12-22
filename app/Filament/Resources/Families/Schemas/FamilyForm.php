@@ -7,6 +7,7 @@ use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
 use App\Models\Family;
 use App\Models\ProgramYear;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Repeater;
@@ -196,11 +197,19 @@ class FamilyForm
                     ->addable(false)
                     ->deletable(false)
                     ->grid(['default' => 1, 'md' => Child::WISHES])
-                    ->helperText('Each wish is printed on its own tag.')
+                    ->helperText('Up to '.Child::WORDS_PER_WISH.' words each, such as "Red bicycle". Each wish is printed on its own tag.')
                     ->simple(
                         self::neededToFinish(TextInput::make('description'))
                             ->validationAttribute('wish')
-                            ->maxLength(255),
+                            ->maxLength(255)
+                            ->rule(fn () => function (string $attribute, mixed $value, Closure $fail) {
+                                if (count(preg_split('/\s+/u', trim($value))) > Child::WORDS_PER_WISH) {
+                                    $fail('Use '.Child::WORDS_PER_WISH.' words or fewer.');
+                                }
+                            })
+                            // Say so as soon as they leave the field, not only when saving.
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath())),
                     )
                     ->columnSpanFull(),
                 Select::make('previous_child_id')

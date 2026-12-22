@@ -16,6 +16,9 @@ class Child extends Model
     /** Each wish becomes one tag. */
     public const WISHES = 2;
 
+    /** Keeps a wish short enough to read at a glance on a tag. */
+    public const WORDS_PER_WISH = 3;
+
     protected static function booted(): void
     {
         static::creating(function (self $child) {
