@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Wish;
+use App\Models\PrintRun;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -10,13 +10,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // The random code in the tag's barcode. Every new wish is given one, see App\Models\Wish.
+        // The random code in the tag's barcode. The next migration moves it to print_run_wish.
         Schema::table('wishes', function (Blueprint $table) {
             $table->string('tag_code')->nullable()->unique();
         });
 
         DB::table('wishes')->orderBy('id')->each(function (object $wish) {
-            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => Wish::newTagCode()]);
+            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => PrintRun::newTagCode()]);
         });
 
         // One row each time tags are printed.

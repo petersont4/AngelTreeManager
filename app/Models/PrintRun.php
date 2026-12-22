@@ -14,12 +14,28 @@ use Illuminate\Support\Facades\DB;
  * adds it to a new run, so a tag's runs say how often it was printed, when, by
  * whom, and where it went.
  *
+ * Every printed tag gets its own tag_code, kept in the print_run_wish table. It
+ * is what the barcode holds, so a reprint can be told apart from the tag it
+ * replaces. It is random, so scanning it tells a donor nothing, not even that
+ * the child has a second tag.
+ *
  * A run that was started by mistake is cancelled, not deleted.
  */
 #[Fillable(['program_year_id', 'location_id', 'user_id'])]
 class PrintRun extends Model
 {
     public const TAGS_PER_SHEET = 3;
+
+    /** Letters and digits that are hard to mix up when typed by hand: no 0, O, 1, I or L. */
+    private const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+    /** About 850 billion are possible, and the database refuses a duplicate. */
+    public static function newTagCode(): string
+    {
+        return collect(range(1, 8))
+            ->map(fn () => self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)])
+            ->join('');
+    }
 
     /**
      * @return array<string, string>
@@ -29,6 +45,12 @@ class PrintRun extends Model
         return [
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /** A tag code as it is printed under the barcode, such as K7QM-4XWP. */
+    public static function readableCode(string $code): string
+    {
+        return implode('-', str_split($code, 4));
     }
 
     /** @return BelongsTo<ProgramYear, $this> */
@@ -52,7 +74,7 @@ class PrintRun extends Model
     /** @return BelongsToMany<Wish, $this> */
     public function wishes(): BelongsToMany
     {
-        return $this->belongsToMany(Wish::class);
+        return $this->belongsToMany(Wish::class)->withPivot('tag_code');
     }
 
     /**
@@ -69,7 +91,7 @@ class PrintRun extends Model
                 'user_id' => $user->id,
             ]);
 
-            $run->wishes()->attach($wishes->modelKeys());
+            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => ['tag_code' => self::newTagCode()]]));
 
             return $run;
         });

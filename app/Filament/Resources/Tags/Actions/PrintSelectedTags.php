@@ -26,6 +26,7 @@ class PrintSelectedTags
             ->authorize('print')
             ->modalHeading(fn (Wish $record) => "Print a tag for {$record->child->full_number}")
             ->schema(fn (Wish $record) => self::fields(new Collection([$record])))
+            ->modalDescription(fn (Wish $record) => $record->printRuns->isEmpty() ? null : 'The reprint gets a new barcode and replaces the tag printed before.')
             ->modalSubmitActionLabel('Record and open the sheet')
             ->action(fn (Wish $record, array $data, Livewire $livewire) => self::print(new Collection([$record]), $data, $livewire));
     }

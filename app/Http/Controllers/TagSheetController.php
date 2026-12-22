@@ -71,7 +71,7 @@ class TagSheetController extends Controller
             'pants' => $child->pants_size,
             'shoes' => $child->shoe_size,
             'wish' => $wish->description,
-            ...$this->barcode($wish->tag_code),
+            ...$this->barcode($wish->pivot->tag_code),
         ];
     }
 
@@ -88,7 +88,7 @@ class TagSheetController extends Controller
 
         return [
             'barcode' => (new QRCode($options))->render($code),
-            'code' => implode('-', str_split($code, 4)),
+            'code' => PrintRun::readableCode($code),
         ];
     }
 }

@@ -13,31 +13,11 @@ use Illuminate\Support\Str;
 /**
  * One thing a child is hoping for. Each wish is one tag, so the "Tags" screens
  * work with this model.
- *
- * tag_code is what the barcode holds. It is random, so scanning a tag tells a
- * donor nothing, not even that the child has a second tag.
+ * Each time it is printed it gets a new barcode, see App\Models\PrintRun.
  */
 #[Fillable(['position', 'description'])]
 class Wish extends Model
 {
-    /** Letters and digits that are hard to mix up when typed by hand: no 0, O, 1, I or L. */
-    private const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-
-    protected static function booted(): void
-    {
-        static::creating(function (self $wish) {
-            $wish->tag_code ??= self::newTagCode();
-        });
-    }
-
-    /** About 850 billion are possible, and the database refuses a duplicate. */
-    public static function newTagCode(): string
-    {
-        return collect(range(1, 8))
-            ->map(fn () => self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)])
-            ->join('');
-    }
-
     /** @return BelongsTo<Child, $this> */
     public function child(): BelongsTo
     {
@@ -57,7 +37,7 @@ class Wish extends Model
     /** @return BelongsToMany<PrintRun, $this> */
     public function allPrintRuns(): BelongsToMany
     {
-        return $this->belongsToMany(PrintRun::class)->latest('print_runs.id');
+        return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
     }
 
     /**
@@ -144,7 +124,9 @@ class Wish extends Model
     {
         $query->where(fn (Builder $query) => $query
             ->whereLike('description', "%{$search}%")
-            ->orWhere('tag_code', Str::of($search)->upper()->remove([' ', '-'])->toString())
+            // Any code the tag ever had, so a replaced tag is still recognized.
+            ->orWhereHas('allPrintRuns', fn (Builder $query) => $query
+                ->where('print_run_wish.tag_code', Str::of($search)->upper()->remove([' ', '-'])->toString()))
             ->orWhereHas('child', fn (Builder $query) => $query
                 ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($search))
                 ->when(str_contains($search, '-'), fn (Builder $query) => $query
