@@ -12,7 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Lets Laravel see that a request arrived over HTTPS when a reverse proxy handles it.
+        $middleware->trustProxies(at: env('TRUSTED_PROXIES') ?: null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
