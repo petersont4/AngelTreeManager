@@ -20,6 +20,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -107,6 +108,9 @@ class FamilyForm
                         $set("children.{$key}.previous_child_id", null);
                     }
                 })
+                ->columnSpanFull(),
+            View::make('families.scan-id')
+                ->hiddenOn('view')
                 ->columnSpanFull(),
             TextInput::make('guardian_name')
                 ->label('Guardian\'s name')

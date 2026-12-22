@@ -45,6 +45,19 @@ class CreateFamily extends CreateRecord
         }
     }
 
+    /** The form starts with one empty child. Leave it out if the interview stops before the children. */
+    protected function beforeValidate(): void
+    {
+        if ($this->finishing) {
+            return;
+        }
+
+        $this->data['children'] = array_filter(
+            $this->data['children'] ?? [],
+            fn (array $child) => collect($child)->flatten()->contains(fn (mixed $answer) => filled($answer)),
+        );
+    }
+
     protected function getSubmitFormLivewireMethodName(): string
     {
         return 'finish';

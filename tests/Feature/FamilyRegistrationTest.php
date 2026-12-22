@@ -179,6 +179,16 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame($wishIds, $family->children->sole()->wishes->modelKeys());
     }
 
+    public function test_an_interview_can_be_saved_before_getting_to_the_children(): void
+    {
+        Livewire::test(CreateFamily::class)
+            ->fillForm(['guardian_name' => 'Maria Example'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertCount(0, Family::sole()->children);
+    }
+
     public function test_finishing_needs_at_least_one_child(): void
     {
         Livewire::test(CreateFamily::class)
@@ -351,6 +361,21 @@ class FamilyRegistrationTest extends TestCase
 
         auth()->logout();
         $this->get('/families/blank-form')->assertRedirect('/login');
+    }
+
+    public function test_an_id_can_be_scanned_while_interviewing_but_the_photo_is_not_a_form_field(): void
+    {
+        $family = $this->register();
+
+        foreach (['/families/create', "/families/{$family->id}/edit"] as $url) {
+            $input = str($this->get($url)->assertOk()->getContent())->match('/<input type="file"[^>]*>/')->toString();
+
+            $this->assertNotSame('', $input);
+            $this->assertStringNotContainsString('name=', $input);
+            $this->assertStringNotContainsString('wire:', $input);
+        }
+
+        $this->get("/families/{$family->id}")->assertOk()->assertDontSee('type="file"', escape: false);
     }
 
     public function test_there_is_no_registration_without_a_current_year(): void

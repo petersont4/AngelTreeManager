@@ -65,7 +65,8 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens |
-| `resources/views` | Pages for printing |
+| `resources/views` | Pages for printing, and the ID scan button |
+| `public/js/scan-id.js` | Reads the barcode on an ID, in the browser |
 | `database/migrations` | The database tables |
 | `tests/Feature` | The tests |
 
