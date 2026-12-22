@@ -27,7 +27,7 @@ class ProgramYearForm
     {
         return $schema
             ->components([
-                Section::make('Dates')
+                Section::make('Dates and ages')
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema(self::dateFields()),
@@ -47,7 +47,10 @@ class ProgramYearForm
             TextInput::make('year')
                 ->label('Which year is this for?')
                 ->validationAttribute('year')
-                ->helperText('The last two digits start every family number, such as 27001.')
+                ->helperText(fn (TextInput $component) => $component->isDisabled()
+                    ? 'This cannot change any more, because families already have numbers that start with it.'
+                    : 'The last two digits start every family number, such as 27001.')
+                ->disabled(fn (?ProgramYear $record) => $record?->families()->exists() ?? false)
                 ->required()
                 ->integer()
                 ->minValue(2020)
@@ -69,6 +72,15 @@ class ProgramYearForm
                 ->validationAttribute('return deadline')
                 ->required()
                 ->afterOrEqual('registration_opens_on'),
+            TextInput::make('child_age_limit')
+                ->label('What is the oldest a child can be?')
+                ->validationAttribute('age limit')
+                ->helperText('Staff are warned about older children, but can still register them. Leave blank for no limit.')
+                ->suffix('years old')
+                ->integer()
+                ->minValue(0)
+                ->maxValue(99)
+                ->default(12),
         ];
     }
 

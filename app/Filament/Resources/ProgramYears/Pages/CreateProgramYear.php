@@ -25,7 +25,7 @@ class CreateProgramYear extends CreateRecord
     public function getSteps(): array
     {
         return [
-            Step::make('Dates')
+            Step::make('Dates and ages')
                 ->icon(Heroicon::OutlinedCalendar)
                 ->columns(2)
                 ->schema(ProgramYearForm::dateFields()),

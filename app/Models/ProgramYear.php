@@ -8,19 +8,25 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One run of the angel tree program. Families, children and tags will belong to
- * a program year, so starting a new year leaves the old records untouched.
+ * One run of the angel tree program. Families, children and tags belong to a
+ * program year, so starting a new year leaves the old records untouched.
  *
- * is_current is not fillable on purpose: use makeCurrent().
+ * is_current is not fillable on purpose: use makeCurrent(). Nor are the
+ * last_..._number columns: use takeNextNumber().
  */
-#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline', 'appointment_minutes', 'families_per_appointment'])]
+#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline', 'appointment_minutes', 'families_per_appointment', 'child_age_limit'])]
 class ProgramYear extends Model
 {
     /** @use HasFactory<ProgramYearFactory> */
     use HasFactory;
+
+    /** How an appointment time is written in the database. */
+    public const APPOINTMENT_FORMAT = 'Y-m-d H:i:s';
 
     /**
      * @return array<string, string>
@@ -34,6 +40,7 @@ class ProgramYear extends Model
             'return_deadline' => 'date',
             'appointment_minutes' => 'integer',
             'families_per_appointment' => 'integer',
+            'child_age_limit' => 'integer',
             'is_current' => 'boolean',
         ];
     }
@@ -50,6 +57,12 @@ class ProgramYear extends Model
         return $this->belongsToMany(Location::class);
     }
 
+    /** @return HasMany<Family, $this> */
+    public function families(): HasMany
+    {
+        return $this->hasMany(Family::class);
+    }
+
     public static function current(): ?self
     {
         return self::query()->where('is_current', true)->first();
@@ -63,5 +76,62 @@ class ProgramYear extends Model
 
             $this->forceFill(['is_current' => true])->save();
         });
+    }
+
+    /**
+     * Give out the next family or child number.
+     *
+     * The database locks this row while it adds one, so two people saving at
+     * the same moment always get different numbers.
+     *
+     * @param  'last_family_number'|'last_child_number'  $counter
+     */
+    public function takeNextNumber(string $counter): int
+    {
+        return DB::transaction(function () use ($counter) {
+            self::query()->whereKey($this->getKey())->increment($counter);
+
+            return (int) self::query()->whereKey($this->getKey())->value($counter);
+        });
+    }
+
+    /**
+     * Every appointment time in this year's pickup hours, in order.
+     *
+     * @return Collection<int, Carbon>
+     */
+    public function appointmentTimes(): Collection
+    {
+        return $this->pickupDays
+            ->flatMap(function (PickupDay $day) {
+                $times = [];
+                $time = $day->date->copy()->setTimeFromTimeString($day->opens_at);
+                $closes = $day->date->copy()->setTimeFromTimeString($day->closes_at);
+
+                while ($time->copy()->addMinutes($this->appointment_minutes)->lte($closes)) {
+                    $times[] = $time->copy();
+                    $time->addMinutes($this->appointment_minutes);
+                }
+
+                return $times;
+            })
+            ->unique(fn (Carbon $time) => $time->format(self::APPOINTMENT_FORMAT))
+            ->sort()
+            ->values()
+            ->toBase();
+    }
+
+    /** The earliest appointment still to come that has room for another family. */
+    public function nextOpenAppointment(): ?Carbon
+    {
+        $bookings = $this->families()
+            ->whereNotNull('pickup_at')
+            ->toBase()
+            ->selectRaw('pickup_at, count(*) as bookings')
+            ->groupBy('pickup_at')
+            ->pluck('bookings', 'pickup_at');
+
+        return $this->appointmentTimes()->first(fn (Carbon $time) => $time->isFuture()
+            && $bookings->get($time->format(self::APPOINTMENT_FORMAT), 0) < $this->families_per_appointment);
     }
 }

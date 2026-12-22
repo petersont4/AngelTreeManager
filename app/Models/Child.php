@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Gender;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** A child in one year's registration. Numbered in order across all families of the year. */
+#[Fillable(['previous_child_id', 'name', 'age', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
+class Child extends Model
+{
+    /** Each wish becomes one tag. */
+    public const WISHES = 2;
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $child) {
+            $child->program_year_id = $child->family->program_year_id;
+            $child->number ??= $child->family->programYear->takeNextNumber('last_child_number');
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'age' => 'integer',
+            'gender' => Gender::class,
+        ];
+    }
+
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+
+    /** @return BelongsTo<self, $this> */
+    public function previousChild(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'previous_child_id');
+    }
+
+    /** @return HasMany<Wish, $this> */
+    public function wishes(): HasMany
+    {
+        return $this->hasMany(Wish::class)->orderBy('position');
+    }
+
+    /** The number people see, such as 27001-0001: the year and family, then the child. */
+    protected function fullNumber(): Attribute
+    {
+        return Attribute::get(fn () => sprintf('%s-%04d', $this->family->full_number, $this->number));
+    }
+}

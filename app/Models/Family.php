@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\FamilyFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One family's registration for one program year. A family that comes back gets
+ * a new record, linked to the old one through previous_family_id.
+ *
+ * number, pickup_at and completed_at are not fillable on purpose: the number is
+ * given out when the record is created, and complete() sets the other two.
+ */
+#[Fillable(['program_year_id', 'previous_family_id', 'guardian_name', 'address', 'phone', 'email', 'id_checked', 'notes'])]
+class Family extends Model
+{
+    /** @use HasFactory<FamilyFactory> */
+    use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $family) {
+            $family->number ??= $family->programYear->takeNextNumber('last_family_number');
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'id_checked' => 'boolean',
+            'pickup_at' => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<ProgramYear, $this> */
+    public function programYear(): BelongsTo
+    {
+        return $this->belongsTo(ProgramYear::class);
+    }
+
+    /** @return BelongsTo<self, $this> */
+    public function previousFamily(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'previous_family_id');
+    }
+
+    /** @return HasMany<Child, $this> */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Child::class)->orderBy('number');
+    }
+
+    /** @return HasMany<HouseholdMember, $this> */
+    public function householdMembers(): HasMany
+    {
+        return $this->hasMany(HouseholdMember::class)->orderBy('id');
+    }
+
+    /** The number people see, such as 27001: the year, then the family. */
+    protected function fullNumber(): Attribute
+    {
+        return Attribute::get(fn () => sprintf('%02d%03d', $this->programYear->year % 100, $this->number));
+    }
+
+    public function isComplete(): bool
+    {
+        return $this->completed_at !== null;
+    }
+
+    /**
+     * Finish the registration and give the family the next open pickup time.
+     *
+     * @return bool False when every pickup time is taken. The family then stays unfinished.
+     */
+    public function complete(): bool
+    {
+        return DB::transaction(function () {
+            if (! $this->assignPickupTime()) {
+                return false;
+            }
+
+            $this->forceFill(['completed_at' => now()])->save();
+
+            return true;
+        });
+    }
+
+    /** Give the family the next open pickup time, in place of any it had. */
+    public function assignPickupTime(): bool
+    {
+        return DB::transaction(function () {
+            // Lock the year, so two families finishing together cannot both take the last place.
+            $time = ProgramYear::query()->lockForUpdate()->findOrFail($this->program_year_id)->nextOpenAppointment();
+
+            return $time !== null && $this->forceFill(['pickup_at' => $time])->save();
+        });
+    }
+
+    /** True when the pickup hours were changed after this family got its time. */
+    public function needsNewPickupTime(): bool
+    {
+        return $this->pickup_at !== null
+            && ! $this->programYear->appointmentTimes()->contains(fn (Carbon $time) => $time->equalTo($this->pickup_at));
+    }
+
+    /**
+     * Find families by guardian, phone, child's name, or a family or child number.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $search): void
+    {
+        $query->where(function (Builder $query) use ($search) {
+            $query->whereLike('guardian_name', "%{$search}%")
+                ->orWhereLike('phone', "%{$search}%")
+                ->orWhereHas('children', fn (Builder $query) => $query->whereLike('name', "%{$search}%"))
+                ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
+        });
+    }
+
+    /**
+     * Match a number as people write it: 27001 for a family, 27001-0001 for a child.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereFullNumber(Builder $query, string $number): void
+    {
+        if (! preg_match('/^(\d{2})(\d{3,6})(?:-(\d{1,6}))?$/', trim($number), $parts)) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->where('number', (int) $parts[2])
+            ->whereHas('programYear', fn (Builder $query) => $query->where('year', 2000 + (int) $parts[1]))
+            ->when(isset($parts[3]), fn (Builder $query) => $query
+                ->whereHas('children', fn (Builder $query) => $query->where('number', (int) $parts[3])));
+    }
+}
