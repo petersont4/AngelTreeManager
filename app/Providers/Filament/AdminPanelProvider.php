@@ -4,7 +4,9 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
+use App\Http\Controllers\TagSheetController;
 use App\Models\Family;
+use App\Models\PrintRun;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -48,6 +50,12 @@ class AdminPanelProvider extends PanelProvider
                 Route::view('/families/blank-form', 'families.blank-form')
                     ->can('viewAny', Family::class)
                     ->name('families.blank-form');
+                Route::get('/tags/test-sheet', [TagSheetController::class, 'test'])
+                    ->can('create', PrintRun::class)
+                    ->name('tags.test-sheet');
+                Route::get('/print-log/{printRun}/sheets', [TagSheetController::class, 'show'])
+                    ->can('update', 'printRun')
+                    ->name('print-runs.sheets');
             })
             ->middleware([
                 DisableBladeIconComponents::class,

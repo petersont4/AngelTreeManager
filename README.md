@@ -4,8 +4,8 @@ Open source software for running an angel tree program: family registration,
 gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
-setup, and family registration with automatic pickup times. Tags, scanning and
-displays come next.
+setup, family registration with automatic pickup times, and tag printing with a
+print log. Scanning, tracking and displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -61,7 +61,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Wish`, `HouseholdMember`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Wish` (each one is a tag), `PrintRun`, `TagLayout`, `HouseholdMember`, `Location`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens |

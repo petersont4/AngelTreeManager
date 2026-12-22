@@ -28,9 +28,11 @@ class LocationPolicy
         return $user->can(Permission::ManageLocations->value);
     }
 
-    /** Once a location has been part of a year it is history: mark it inactive instead. */
+    /** Once a location has been part of a year or was sent tags it is history: mark it inactive instead. */
     public function delete(User $user, Location $location): bool
     {
-        return $user->can(Permission::ManageLocations->value) && $location->programYears()->doesntExist();
+        return $user->can(Permission::ManageLocations->value)
+            && $location->programYears()->doesntExist()
+            && $location->printRuns()->doesntExist();
     }
 }

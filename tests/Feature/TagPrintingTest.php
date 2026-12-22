@@ -1,0 +1,366 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Resources\Families\Pages\EditFamily;
+use App\Filament\Resources\PrintRuns\Pages\ListPrintRuns;
+use App\Filament\Resources\Tags\Pages\ListTags;
+use App\Models\Child;
+use App\Models\Family;
+use App\Models\Location;
+use App\Models\PrintRun;
+use App\Models\ProgramYear;
+use App\Models\Role;
+use App\Models\TagLayout;
+use App\Models\User;
+use App\Models\Wish;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Repeater;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class TagPrintingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    protected bool $seed = true;
+
+    private ProgramYear $year;
+
+    private Location $mall;
+
+    private Location $bank;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2027-11-25 10:00');
+        $this->actingAs(User::factory()->create(['name' => 'Sam Staff'])->assignRole('Staff'));
+
+        $this->year = ProgramYear::factory()->create(['year' => 2027]);
+        $this->year->makeCurrent();
+        $this->mall = Location::factory()->create(['name' => 'Mall']);
+        $this->bank = Location::factory()->create(['name' => 'Bank']);
+        $this->year->locations()->attach([$this->mall->id, $this->bank->id]);
+    }
+
+    private function family(int $children = 1, bool $finished = true, ?ProgramYear $year = null): Family
+    {
+        $family = Family::factory()->for($year ?? $this->year)->create(['guardian_name' => 'Maria Example']);
+
+        foreach (range(1, $children) as $number) {
+            $child = $family->children()->create([
+                'name' => 'Secretname', 'age' => 6, 'gender' => 'girl',
+                'shirt_size' => 'Youth S', 'pants_size' => '6X', 'shoe_size' => '12',
+            ]);
+            $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
+            $child->wishes()->create(['position' => 2, 'description' => 'Soccer ball']);
+        }
+
+        if ($finished) {
+            $family->forceFill(['completed_at' => now(), 'pickup_at' => '2027-12-18 09:00'])->save();
+        }
+
+        return $family;
+    }
+
+    private function printNew(Location $location, int $count): ?PrintRun
+    {
+        $before = PrintRun::max('id');
+
+        Livewire::test(ListTags::class)->callAction('printNewTags', ['location_id' => $location->id, 'count' => $count]);
+
+        return PrintRun::query()->where('id', '>', $before ?? 0)->first();
+    }
+
+    public function test_every_wish_gets_its_own_random_code(): void
+    {
+        $this->family(3);
+
+        $codes = Wish::pluck('tag_code');
+        $this->assertCount(6, $codes->unique());
+        $codes->each(fn (string $code) => $this->assertMatchesRegularExpression('/^[2-9A-HJKMNP-Z]{8}$/', $code));
+    }
+
+    public function test_new_tags_are_printed_and_logged(): void
+    {
+        $this->family(4);
+
+        Livewire::test(ListTags::class)
+            ->callAction('printNewTags', ['location_id' => $this->mall->id, 'count' => 3])
+            ->assertHasNoFormErrors()
+            ->assertRedirect('/print-log/'.PrintRun::sole()->id.'/sheets');
+
+        $run = PrintRun::sole();
+        $this->assertTrue($run->location->is($this->mall));
+        $this->assertSame('Sam Staff', $run->user->name);
+        $this->assertSame('2027-11-25 10:00', $run->created_at->format('Y-m-d H:i'));
+        $this->assertSame([1, 2, 3], $run->wishes->map(fn (Wish $wish) => $wish->child->number)->sort()->values()->all());
+        $this->assertSame([1], $run->wishes->pluck('position')->unique()->all());
+    }
+
+    public function test_new_tags_never_put_both_of_a_childs_tags_at_one_location(): void
+    {
+        $this->family(4);
+
+        $this->assertCount(4, $this->printNew($this->mall, 100)->wishes);
+        $this->assertNull($this->printNew($this->mall, 100));
+
+        $second = $this->printNew($this->bank, 100);
+        $this->assertCount(4, $second->wishes);
+        $this->assertSame([2], $second->wishes->pluck('position')->unique()->all());
+        $this->assertSame(0, Wish::doesntHave('printRuns')->count());
+    }
+
+    public function test_only_finished_registrations_from_this_year_have_new_tags(): void
+    {
+        $this->family(finished: false);
+        $this->family(year: ProgramYear::factory()->create(['year' => 2026]));
+
+        $this->assertNull($this->printNew($this->mall, 100));
+
+        $wish = $this->family()->children->sole()->wishes->first();
+        $this->assertTrue($this->printNew($this->mall, 100)->wishes->sole()->is($wish));
+    }
+
+    public function test_tags_only_go_to_active_locations_of_the_year_that_put_out_tags(): void
+    {
+        $this->family();
+        $office = Location::factory()->create(['displays_tags' => false]);
+        $closed = Location::factory()->create(['is_active' => false]);
+        $this->year->locations()->attach([$office->id, $closed->id]);
+        $elsewhere = Location::factory()->create();
+
+        foreach ([$office, $closed, $elsewhere] as $location) {
+            Livewire::test(ListTags::class)
+                ->callAction('printNewTags', ['location_id' => $location->id, 'count' => 1])
+                ->assertHasFormErrors(['location_id']);
+        }
+
+        $this->assertSame(0, PrintRun::count());
+    }
+
+    public function test_a_tag_can_be_reprinted_for_another_location(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $this->printNew($this->mall, 1);
+
+        $this->travel(1)->days();
+        Livewire::test(ListTags::class)
+            ->callAction(TestAction::make('print')->table($wish), ['location_id' => $this->bank->id])
+            ->assertHasNoFormErrors()
+            ->assertRedirect('/print-log/'.PrintRun::max('id').'/sheets');
+
+        $this->assertSame(['Bank', 'Mall'], $wish->printRuns->map(fn (PrintRun $run) => $run->location->name)->all());
+
+        Livewire::test(ListTags::class)
+            ->assertTableColumnStateSet('prints', '2 times', $wish)
+            ->assertTableColumnStateSet('location', 'Bank', $wish)
+            ->mountAction(TestAction::make('log')->table($wish))
+            ->assertMountedActionModalSee('Nov 25, 2027, 10:00 AM: printed by Sam Staff for Mall')
+            ->assertMountedActionModalSee('Nov 26, 2027, 10:00 AM: printed by Sam Staff for Bank');
+
+        // The list goes by where the newest print went.
+        Livewire::test(ListTags::class)->filterTable('location', $this->bank->id)->assertCanSeeTableRecords([$wish]);
+        Livewire::test(ListTags::class)->filterTable('location', $this->mall->id)->assertCanNotSeeTableRecords([$wish]);
+    }
+
+    public function test_choosing_both_tags_for_one_location_needs_a_confirmation(): void
+    {
+        $wishes = $this->family()->children->sole()->wishes;
+        $print = TestAction::make('printSelected')->table()->bulk();
+
+        Livewire::test(ListTags::class)
+            ->selectTableRecords($wishes->modelKeys())
+            ->callAction($print, ['location_id' => $this->mall->id])
+            ->assertHasFormErrors(['both_tags_are_fine'])
+            ->assertMountedActionModalSee('27001-0001');
+        $this->assertSame(0, PrintRun::count());
+
+        Livewire::test(ListTags::class)
+            ->selectTableRecords($wishes->modelKeys())
+            ->mountAction($print)
+            ->fillForm(['location_id' => $this->mall->id])
+            ->fillForm(['both_tags_are_fine' => true])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        $this->assertCount(2, PrintRun::sole()->wishes);
+    }
+
+    public function test_sending_a_tag_where_the_other_one_already_is_needs_a_confirmation(): void
+    {
+        [$first, $second] = $this->family()->children->sole()->wishes->all();
+        $this->printNew($this->mall, 1);
+
+        Livewire::test(ListTags::class)
+            ->callAction(TestAction::make('print')->table($second), ['location_id' => $this->mall->id])
+            ->assertHasFormErrors(['both_tags_are_fine']);
+
+        // Reprinting the one that is there already is fine.
+        Livewire::test(ListTags::class)
+            ->callAction(TestAction::make('print')->table($first), ['location_id' => $this->mall->id])
+            ->assertHasNoFormErrors();
+    }
+
+    public function test_a_childs_two_tags_are_never_on_the_same_sheet(): void
+    {
+        foreach ([1, 2, 3, 4, 5] as $children) {
+            $wishes = $this->family($children)->children->flatMap->wishes;
+            $run = PrintRun::start($this->year, $this->mall, auth()->user(), Wish::findMany($wishes->pluck('id')));
+            $sheets = $run->sheets();
+
+            $this->assertSame($children * 2, array_sum(array_map(count(...), $sheets)));
+            $this->assertCount(max(2, (int) ceil($children * 2 / 3)), $sheets);
+
+            foreach ($sheets as $sheet) {
+                $this->assertLessThanOrEqual(3, count($sheet));
+                $this->assertSame(array_column($sheet, 'child_id'), array_unique(array_column($sheet, 'child_id')));
+            }
+        }
+    }
+
+    public function test_the_sheet_shows_what_donors_need_and_nothing_private(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $wish->update(['description' => '<b>Art</b> set']);
+        $run = $this->printNew($this->mall, 1);
+
+        $this->get("/print-log/{$run->id}/sheets")
+            ->assertOk()
+            ->assertSeeInOrder(['27001-0001', 'Girl, age 6', 'Youth S', '6X', '12', '<b>Art</b> set', '<svg'])
+            ->assertSee(implode('-', str_split($wish->tag_code, 4)))
+            ->assertDontSee('Soccer ball')
+            ->assertDontSee('Secretname')
+            ->assertDontSee('Maria');
+
+        $this->assertSame(1, PrintRun::count());
+    }
+
+    public function test_a_cancelled_run_stays_in_the_log_but_no_longer_counts(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $run = $this->printNew($this->mall, 1);
+
+        Livewire::test(ListPrintRuns::class)
+            ->callAction(TestAction::make('cancel')->table($run))
+            ->assertCanSeeTableRecords([$run])
+            ->assertActionHidden(TestAction::make('sheets')->table($run->fresh()));
+
+        $this->get("/print-log/{$run->id}/sheets")->assertForbidden();
+        $this->assertCount(0, $wish->printRuns);
+        $this->assertTrue($this->printNew($this->bank, 1)->wishes->sole()->is($wish));
+    }
+
+    public function test_tags_are_found_by_number_wish_or_code(): void
+    {
+        $this->family();
+        [$art, $ball] = $this->family()->children->sole()->wishes->all();
+        $others = Wish::whereKeyNot([$art->id, $ball->id])->get();
+
+        foreach (['27002', '27002-0002'] as $search) {
+            Livewire::test(ListTags::class)->searchTable($search)
+                ->assertCanSeeTableRecords([$art, $ball])
+                ->assertCanNotSeeTableRecords($others);
+        }
+
+        Livewire::test(ListTags::class)->searchTable('soccer')->assertCanSeeTableRecords([$ball])->assertCanNotSeeTableRecords([$art]);
+
+        $code = strtolower(implode('-', str_split($ball->tag_code, 4)));
+        Livewire::test(ListTags::class)->searchTable($code)->assertCanSeeTableRecords([$ball])->assertCanNotSeeTableRecords([$art, ...$others]);
+    }
+
+    public function test_the_paper_measurements_can_be_changed(): void
+    {
+        $this->get('/tags/test-sheet')->assertOk()->assertSee('height: 3.666in');
+
+        Livewire::test(ListTags::class)
+            ->callAction('paperMeasurements', ['top' => 1, 'left' => 1, 'width' => 8, 'height' => 3.5, 'gap' => 0])
+            ->assertHasFormErrors(['width', 'height'])
+            ->fillForm(['top' => 0.5, 'left' => 0.25, 'width' => 8, 'height' => 3.25, 'gap' => 0.125])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(1, TagLayout::count());
+        $this->get('/tags/test-sheet')->assertOk()->assertSee('height: 3.25in')->assertSee('top: 3.875in');
+    }
+
+    public function test_a_child_with_printed_tags_cannot_be_removed(): void
+    {
+        Repeater::fake();
+        $family = $this->family(2);
+        [$printed, $notPrinted] = $family->children->all();
+        $this->printNew($this->mall, 1);
+
+        $page = Livewire::test(EditFamily::class, ['record' => $family->id]);
+        $delete = fn (Child $child) => TestAction::make('delete')->schemaComponent('children')->arguments(['item' => "record-{$child->id}"]);
+
+        $page->assertActionHidden($delete($printed))->assertActionVisible($delete($notPrinted));
+    }
+
+    public function test_a_location_that_was_sent_tags_cannot_be_deleted(): void
+    {
+        $this->family();
+        $this->printNew($this->mall, 1);
+        $this->year->locations()->detach();
+
+        $this->assertFalse(auth()->user()->can('delete', $this->mall));
+        $this->assertTrue(auth()->user()->can('delete', $this->bank));
+    }
+
+    public function test_earlier_years_can_only_be_looked_at(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $run = $this->printNew($this->mall, 1);
+        ProgramYear::factory()->create(['year' => 2028])->makeCurrent();
+
+        Livewire::test(ListTags::class)
+            ->assertCanNotSeeTableRecords([$wish])
+            ->filterTable('program_year_id', $this->year->id)
+            ->assertCanSeeTableRecords([$wish])
+            ->assertActionHidden(TestAction::make('print')->table($wish));
+        $this->get("/print-log/{$run->id}/sheets")->assertForbidden();
+    }
+
+    public function test_seeing_and_printing_tags_are_separate_permissions(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $run = $this->printNew($this->mall, 1);
+        $urls = ['/tags', '/print-log', '/tags/test-sheet', "/print-log/{$run->id}/sheets"];
+
+        foreach ($urls as $url) {
+            $this->get($url)->assertOk();
+        }
+
+        $viewer = Role::findOrCreate('Viewer')->givePermissionTo('tags.view');
+        $this->actingAs(User::factory()->create()->assignRole($viewer));
+        $this->get('/tags')->assertOk();
+        $this->get('/print-log')->assertOk();
+        $this->get('/tags/test-sheet')->assertForbidden();
+        $this->get("/print-log/{$run->id}/sheets")->assertForbidden();
+        Livewire::test(ListTags::class)
+            ->assertActionHidden('printNewTags')
+            ->assertActionHidden('paperMeasurements')
+            ->assertActionHidden(TestAction::make('print')->table($wish));
+
+        $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
+        foreach ($urls as $url) {
+            $this->get($url)->assertForbidden();
+        }
+
+        auth()->logout();
+        $this->get('/tags/test-sheet')->assertRedirect('/login');
+    }
+
+    public function test_the_tag_pages_open_without_a_current_year(): void
+    {
+        $this->year->forceFill(['is_current' => false])->save();
+
+        $this->get('/tags')->assertOk();
+        $this->get('/print-log')->assertOk();
+    }
+}

@@ -53,6 +53,12 @@ class Child extends Model
         return $this->hasMany(Wish::class)->orderBy('position');
     }
 
+    /** Once a tag was printed for a child, the record has to stay to explain it. */
+    public function hasPrintedTags(): bool
+    {
+        return $this->wishes()->has('allPrintRuns')->exists();
+    }
+
     /** The number people see, such as 27001-0001: the year and family, then the child. */
     protected function fullNumber(): Attribute
     {

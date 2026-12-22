@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Policies;
+
+use App\Enums\Permission;
+use App\Models\User;
+use App\Models\Wish;
+
+/** Who may work with tags. The wishes themselves are changed by editing the family. */
+class WishPolicy
+{
+    public function viewAny(User $user): bool
+    {
+        return $user->canAny([Permission::ViewTags->value, Permission::PrintTags->value]);
+    }
+
+    public function view(User $user, Wish $wish): bool
+    {
+        return $this->viewAny($user);
+    }
+
+    public function create(User $user): bool
+    {
+        return false;
+    }
+
+    public function update(User $user, Wish $wish): bool
+    {
+        return false;
+    }
+
+    public function delete(User $user, Wish $wish): bool
+    {
+        return false;
+    }
+
+    /** Tags are printed for finished registrations in the current year. */
+    public function print(User $user, Wish $wish): bool
+    {
+        return $user->can(Permission::PrintTags->value)
+            && $wish->child->family->isComplete()
+            && $wish->child->family->programYear->is_current;
+    }
+}
