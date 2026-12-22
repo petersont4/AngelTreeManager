@@ -37,8 +37,8 @@ class TagSheetController extends Controller
 
         return $this->sheets([[
             [...$tag, 'number' => '00000-0001', 'wish' => 'Art set', ...$this->barcode('TESTAAAA')],
-            [...$tag, 'number' => '00000-0002', 'wish' => 'Remote control car, any color, with batteries', ...$this->barcode('TESTBBBB')],
-            [...$tag, 'number' => '00000-0003', 'wish' => 'A long wish: '.str_repeat('books about animals, ', 8).'and a bookmark', ...$this->barcode('TESTCCCC')],
+            [...$tag, 'number' => '00000-0002', 'wish' => 'Remote control car', ...$this->barcode('TESTBBBB')],
+            [...$tag, 'number' => '00000-0003', 'wish' => 'Stuffed animal', ...$this->barcode('TESTCCCC')],
         ]], title: 'Test sheet', isTest: true);
     }
 
