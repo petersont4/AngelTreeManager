@@ -26,22 +26,22 @@ class PaperMeasurementsAction
             ->schema([
                 Grid::make(2)
                     ->schema([
-                        self::inches('width', 'Width of a tag', min: 4)
+                        self::inches('width', 'Width of a tag', min: 2)
                             ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
-                                if ((float) $get('left') + (float) $value > TagLayout::PAGE_WIDTH) {
-                                    $fail('The tag goes past the right edge of the page.');
-                                }
-                            }),
-                        self::inches('height', 'Height of a tag', min: 2)
-                            ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
-                                $bottom = (float) $get('top') + PrintRun::TAGS_PER_SHEET * (float) $value + (PrintRun::TAGS_PER_SHEET - 1) * (float) $get('gap');
+                                $right = (float) $get('left') + PrintRun::TAGS_PER_SHEET * (float) $value + (PrintRun::TAGS_PER_SHEET - 1) * (float) $get('gap');
 
-                                if (round($bottom, 3) > TagLayout::PAGE_HEIGHT) {
-                                    $fail('The three tags go past the bottom of the page.');
+                                if (round($right, 3) > TagLayout::PAGE_WIDTH) {
+                                    $fail('The three tags go past the right edge of the page.');
                                 }
                             }),
-                        self::inches('top', 'Top of the page to the first tag'),
-                        self::inches('left', 'Left of the page to the tags'),
+                        self::inches('height', 'Height of a tag', min: 6)
+                            ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
+                                if ((float) $get('top') + (float) $value > TagLayout::PAGE_HEIGHT) {
+                                    $fail('The tags go past the bottom of the page.');
+                                }
+                            }),
+                        self::inches('top', 'Top of the page to the tags'),
+                        self::inches('left', 'Left of the page to the first tag'),
                         self::inches('gap', 'Space between two tags'),
                     ]),
             ])

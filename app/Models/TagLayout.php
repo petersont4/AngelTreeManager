@@ -14,14 +14,14 @@ class TagLayout extends Model
 {
     public const PAGE_WIDTH = 8.5;
 
-    public const PAGE_HEIGHT = 11;
+    public const PAGE_HEIGHT = 14;
 
-    /** Three equal tags that fill a letter sheet. */
+    /** Three long, narrow tags side by side that fill a legal sheet. */
     protected $attributes = [
         'top' => 0,
         'left' => 0,
-        'width' => 8.5,
-        'height' => 3.666,
+        'width' => 2.833,
+        'height' => 14,
         'gap' => 0,
     ];
 
@@ -44,9 +44,9 @@ class TagLayout extends Model
         return self::query()->first() ?? new self;
     }
 
-    /** How far the given tag on a sheet, counting from 0, is from the top of the page. */
-    public function topOf(int $index): float
+    /** How far the given tag on a sheet, counting from 0, is from the left of the page. */
+    public function leftOf(int $index): float
     {
-        return $this->top + $index * ($this->height + $this->gap);
+        return $this->left + $index * ($this->width + $this->gap);
     }
 }

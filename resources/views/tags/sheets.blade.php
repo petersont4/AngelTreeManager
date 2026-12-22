@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title }}</title>
     <style>
-        @page { size: letter portrait; margin: 0; }
+        @page { size: legal portrait; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #e5e7eb; }
 
@@ -16,20 +16,19 @@
 
         /* The measurements come from the "Paper measurements" button on the Tags page. */
         .sheet { position: relative; width: {{ $layout::PAGE_WIDTH }}in; height: {{ $layout::PAGE_HEIGHT }}in; margin: 1rem auto; overflow: hidden; background: #fff; }
-        .tag { position: absolute; left: {{ $layout->left }}in; width: {{ $layout->width }}in; height: {{ $layout->height }}in; padding: .3in .4in; }
+        .tag { position: absolute; top: {{ $layout->top }}in; width: {{ $layout->width }}in; height: {{ $layout->height }}in; padding: .5in .25in; }
         .outlined .tag { border: 1px dashed #000; }
 
         /* Sizes are in em, so the script below can shrink a tag with a lot of text to fit. */
-        .content { display: flex; gap: .3in; height: 100%; overflow: hidden; font-size: 16pt; line-height: 1.2; }
-        .details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        .number { font-size: 1.7em; font-weight: bold; }
-        .person { font-size: 1.3em; margin-top: .1em; }
-        .sizes { display: flex; gap: 1.2em; margin: .6em 0 0; }
-        .sizes dt { font-size: .7em; }
-        .sizes dd { margin: 0; font-weight: bold; }
-        .wish-label { font-size: .7em; margin-top: .8em; }
-        .wish { font-size: 1.4em; font-weight: bold; }
-        .barcode { flex: none; width: 1.3in; text-align: center; font: 10pt monospace; }
+        .content { display: flex; flex-direction: column; gap: .3in; height: 100%; overflow: hidden; font-size: 22pt; line-height: 1.2; }
+        .number { font-size: 1.15em; font-weight: bold; white-space: nowrap; }
+        .person { margin-top: .2em; }
+        .sizes { margin: 1em 0 0; }
+        .sizes dt, .wish-label { font-size: .6em; }
+        .sizes dd { margin: 0 0 .4em; font-weight: bold; }
+        .wish-label { margin-top: 1.5em; }
+        .wish { font-size: 1.2em; font-weight: bold; }
+        .barcode { flex: none; width: 1.6in; margin: auto auto 0; text-align: center; font: 11pt monospace; }
         .barcode svg { display: block; width: 100%; }
 
         @media print {
@@ -46,7 +45,7 @@
         <a href="{{ \App\Filament\Resources\Tags\TagResource::getUrl() }}">Back to tags</a>
         <p>
             <strong>{{ $title }}</strong>, {{ count($sheets) }} {{ Str::plural('sheet', count($sheets)) }}.
-            In the print window, choose letter paper, 100% scale and no margins, and turn off headers and footers.
+            In the print window, choose legal paper (8.5 x 14), 100% scale and no margins, and turn off headers and footers.
         </p>
         @if ($isTest)
             <p>Print this on plain paper and hold it against the perforated paper. If the dashed lines are off, change the paper measurements on the Tags page.</p>
@@ -57,7 +56,7 @@
         @foreach ($sheets as $sheet)
             <section class="sheet">
                 @foreach ($sheet as $index => $tag)
-                    <article class="tag" style="top: {{ $layout->topOf($index) }}in">
+                    <article class="tag" style="left: {{ $layout->leftOf($index) }}in">
                         <div class="content" data-number="{{ $tag['number'] }}">
                             <div class="details">
                                 <div class="number">{{ $tag['number'] }}</div>
@@ -81,7 +80,15 @@
         const tooLong = [];
 
         for (const content of document.querySelectorAll('.content')) {
-            let size = 16;
+            let size = 22;
+
+            // Keep long words whole if that does not make the text too small.
+            while (content.scrollWidth > content.clientWidth && size > 14) {
+                size -= 0.5;
+                content.style.fontSize = `${size}pt`;
+            }
+
+            content.style.overflowWrap = 'anywhere';
 
             while (content.scrollHeight > content.clientHeight && size > 7) {
                 size -= 0.5;

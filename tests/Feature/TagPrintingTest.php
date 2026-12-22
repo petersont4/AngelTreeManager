@@ -276,17 +276,17 @@ class TagPrintingTest extends TestCase
 
     public function test_the_paper_measurements_can_be_changed(): void
     {
-        $this->get('/tags/test-sheet')->assertOk()->assertSee('height: 3.666in');
+        $this->get('/tags/test-sheet')->assertOk()->assertSee('size: legal portrait')->assertSee('width: 2.833in')->assertSee('left: 5.666in');
 
         Livewire::test(ListTags::class)
-            ->callAction('paperMeasurements', ['top' => 1, 'left' => 1, 'width' => 8, 'height' => 3.5, 'gap' => 0])
+            ->callAction('paperMeasurements', ['top' => 1, 'left' => 0.5, 'width' => 2.7, 'height' => 13.5, 'gap' => 0])
             ->assertHasFormErrors(['width', 'height'])
-            ->fillForm(['top' => 0.5, 'left' => 0.25, 'width' => 8, 'height' => 3.25, 'gap' => 0.125])
+            ->fillForm(['top' => 0.5, 'left' => 0.25, 'width' => 2.5, 'height' => 13, 'gap' => 0.125])
             ->callMountedAction()
             ->assertHasNoFormErrors();
 
         $this->assertSame(1, TagLayout::count());
-        $this->get('/tags/test-sheet')->assertOk()->assertSee('height: 3.25in')->assertSee('top: 3.875in');
+        $this->get('/tags/test-sheet')->assertOk()->assertSee('height: 13in')->assertSee('left: 5.5in');
     }
 
     public function test_a_child_with_printed_tags_cannot_be_removed(): void
