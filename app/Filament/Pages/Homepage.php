@@ -3,10 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\ProgramYears\ProgramYearResource;
 use App\Filament\Resources\Tags\TagResource;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use BackedEnum;
@@ -50,7 +50,7 @@ class Homepage extends Page
         return [
             'hasYear' => ProgramYear::current() !== null,
             'setUpYearUrl' => ProgramYearResource::canCreate() ? ProgramYearResource::getUrl('create') : null,
-            'registerUrl' => FamilyResource::canCreate() ? FamilyResource::getUrl('create') : null,
+            'registerUrl' => HouseholdResource::canCreate() ? HouseholdResource::getUrl('create') : null,
             'workflows' => $this->workflows(),
         ];
     }
@@ -67,10 +67,10 @@ class Homepage extends Page
 
         // An "action" in the address opens that button's window on the page.
         $workflows = [
-            [$user->can(Permission::ManageFamilies->value), 'Print appointment cards', 'Blank cards to fill in at interviews', Heroicon::OutlinedDocumentText, FamilyResource::getUrl(parameters: ['action' => 'blankForms'])],
+            [$user->can(Permission::ManageHouseholds->value), 'Print appointment cards', 'Blank cards to fill in at interviews', Heroicon::OutlinedDocumentText, HouseholdResource::getUrl(parameters: ['action' => 'blankForms'])],
             [$canPrint, 'Print gift tags', 'Choose a location and how many', Heroicon::OutlinedTag, TagResource::getUrl(parameters: ['action' => 'printPendingTags'])],
             [ReceiveDonations::canAccess(), 'Receive donations', 'Scan the tags on gifts that come back', Heroicon::OutlinedGift, ReceiveDonations::getUrl()],
-            [$canPrint && $user->can('viewAny', Family::class), 'Print bag tags', 'For every bag that has none yet', Heroicon::OutlinedPrinter, FamilyResource::getUrl(parameters: ['action' => 'printNewBagTags'])],
+            [$canPrint && $user->can('viewAny', Household::class), 'Print bag tags', 'For every bag that has none yet', Heroicon::OutlinedPrinter, HouseholdResource::getUrl(parameters: ['action' => 'printNewBagTags'])],
             [BagReady::canAccess(), 'Bag ready', 'Scan a bag tag once the bag is packed', Heroicon::OutlinedShoppingBag, BagReady::getUrl()],
             [CheckIn::canAccess(), 'Check-in', 'Scan appointment cards and call the next number', Heroicon::OutlinedClipboardDocumentCheck, CheckIn::getUrl()],
             [UpNext::canAccess(), 'Up next', 'Check the ID of whoever was called', Heroicon::OutlinedIdentification, UpNext::getUrl()],

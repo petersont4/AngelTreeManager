@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Something staff want to remember about a family or a child. Remembers who wrote it, and when. */
+/** Something staff want to remember about a household or a child. Remembers who wrote it, and when. */
 #[Fillable(['type', 'body'])]
 class Note extends Model
 {
@@ -33,10 +33,10 @@ class Note extends Model
         ];
     }
 
-    /** @return BelongsTo<Family, $this> */
-    public function family(): BelongsTo
+    /** @return BelongsTo<Household, $this> */
+    public function household(): BelongsTo
     {
-        return $this->belongsTo(Family::class);
+        return $this->belongsTo(Household::class);
     }
 
     /** @return BelongsTo<Child, $this> */

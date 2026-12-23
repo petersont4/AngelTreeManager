@@ -33,7 +33,7 @@ class PrintSelectedTags
             ->action(fn (Wish $record, array $data, Livewire $livewire) => self::print(new Collection([$record]), $data, $livewire));
     }
 
-    /** For one tag that was printed before, next to its wish on the family's page. */
+    /** For one tag that was printed before, next to its wish on the household's page. */
     public static function again(): Action
     {
         return self::forOne()

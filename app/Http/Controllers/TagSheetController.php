@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Gender;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\TagLayout;
 use App\Models\Wish;
@@ -55,22 +55,22 @@ class TagSheetController extends Controller
         ]);
     }
 
-    /** One page for each family's bag. Donors never see these, so they can say whose it is. */
+    /** One page for each household's bag. Donors never see these, so they can say whose it is. */
     private function bagTags(PrintRun $printRun): View
     {
-        $families = $printRun->families()->with(['programYear', 'children.wishes', 'children.family.programYear'])->orderBy('number')->get();
+        $households = $printRun->households()->with(['programYear', 'children.wishes', 'children.household.programYear'])->orderBy('number')->get();
 
         return view('print.bag-tags', [
             'title' => 'Bag tags',
-            'sheets' => $families->map(fn (Family $family) => [
-                'number' => $family->full_number,
-                'guardian' => $family->guardian_name,
-                'pickup' => $family->pickup_at->format('l, F j, g:i A'),
-                'children' => $family->children->map(fn (Child $child) => [
+            'sheets' => $households->map(fn (Household $household) => [
+                'number' => $household->full_number,
+                'guardian' => $household->guardian_name,
+                'pickup' => $household->pickup_at->format('l, F j, g:i A'),
+                'children' => $household->children->map(fn (Child $child) => [
                     ...$this->details($child),
                     'wishes' => $child->wishes->pluck('description')->all(),
                 ])->all(),
-                ...$this->barcode($family->pivot->tag_code),
+                ...$this->barcode($household->pivot->tag_code),
             ])->all(),
         ]);
     }

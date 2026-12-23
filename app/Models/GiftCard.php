@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The gift card a family got on pickup day, and what it signed. The amount is
+ * The gift card a household got on pickup day, and what it signed. The amount is
  * a copy, so changing the yearly setup later doesn't change what was given.
  */
 #[Fillable(['amount', 'last_four', 'signature', 'given_by'])]
@@ -33,10 +33,10 @@ class GiftCard extends Model
         ];
     }
 
-    /** @return BelongsTo<Family, $this> */
-    public function family(): BelongsTo
+    /** @return BelongsTo<Household, $this> */
+    public function household(): BelongsTo
     {
-        return $this->belongsTo(Family::class);
+        return $this->belongsTo(Household::class);
     }
 
     /** @return BelongsTo<User, $this> */

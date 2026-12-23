@@ -10,7 +10,7 @@ use Illuminate\Http\Response;
 /**
  * A full-screen page for a TV on pickup day.
  *
- * The page asks its own address for the families again every few seconds. Anyone walking
+ * The page asks its own address for the households again every few seconds. Anyone walking
  * by can read the screen, so send no more than it has to show.
  */
 abstract class DisplayController extends Controller
@@ -18,11 +18,11 @@ abstract class DisplayController extends Controller
     /** The name of the page's view. */
     protected string $view;
 
-    /** The families on the screen, in the shape that the page's script expects. */
-    abstract protected function families(): array;
+    /** The households on the screen, in the shape that the page's script expects. */
+    abstract protected function households(): array;
 
     /**
-     * Everything the page asks for. A screen with more than families on it adds to this.
+     * Everything the page asks for. A screen with more than households on it adds to this.
      *
      * @return array<string, mixed>
      */
@@ -30,7 +30,7 @@ abstract class DisplayController extends Controller
     {
         return [
             'time' => now()->format('g:i A'),
-            'families' => $this->families(),
+            'households' => $this->households(),
         ];
     }
 

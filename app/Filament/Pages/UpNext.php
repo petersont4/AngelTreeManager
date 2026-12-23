@@ -3,7 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Models\Family;
+use App\Models\Household;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * Pickup day: the families that were called up from the CheckIn page. Staff at the
+ * Pickup day: the households that were called up from the CheckIn page. Staff at the
  * up next spot check their ID here. When nobody is at that spot, the ID is checked
  * on the PickUpBag page instead, before it gets its gift card.
  */
@@ -30,14 +30,14 @@ class UpNext extends Page
 
     protected static ?int $navigationSort = 3;
 
-    protected ?string $subheading = 'Families show up here by themselves when they are called.';
+    protected ?string $subheading = 'Households show up here by themselves when they are called.';
 
     public static function canAccess(): bool
     {
         return auth()->user()->can(Permission::RunPickup->value);
     }
 
-    /** Where the family goes next, and where its bag is marked as picked up. */
+    /** Where the household goes next, and where its bag is marked as picked up. */
     protected function getHeaderActions(): array
     {
         return [
@@ -55,7 +55,7 @@ class UpNext extends Page
         return $schema->components([
             Section::make('Check their ID')
                 ->description('Compare the name to the ID.')
-                // The families are called on another device.
+                // The households are called on another device.
                 ->extraAttributes(['wire:poll.3s' => ''])
                 ->schema([
                     View::make('pickup.check-ids'),
@@ -63,27 +63,27 @@ class UpNext extends Page
         ]);
     }
 
-    /** @return Collection<int, Family> */
+    /** @return Collection<int, Household> */
     #[Computed]
     public function calledUp(): Collection
     {
-        return Family::query()->calledUp()->with('programYear')->get();
+        return Household::query()->calledUp()->with('programYear')->get();
     }
 
     public function markIdChecked(int $id): void
     {
-        $family = Family::query()->findOrFail($id);
-        $this->authorize('callUp', $family);
+        $household = Household::query()->findOrFail($id);
+        $this->authorize('callUp', $household);
 
-        if ($family->checkPickupId(auth()->user())) {
+        if ($household->checkPickupId(auth()->user())) {
             Notification::make()
                 ->success()
-                ->title("ID checked for {$family->full_number}")
+                ->title("ID checked for {$household->full_number}")
                 ->send();
-        } elseif (! $family->isPickupIdChecked()) {
+        } elseif (! $household->isPickupIdChecked()) {
             Notification::make()
                 ->warning()
-                ->title("{$family->full_number} is not called up any more")
+                ->title("{$household->full_number} is not called up any more")
                 ->body('Someone put it back on the waiting list.')
                 ->send();
         }

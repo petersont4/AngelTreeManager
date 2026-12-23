@@ -3,7 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PaperForm;
 use App\Models\Wish;
 use App\Support\Barcode;
@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Locked;
 
 /**
- * Scan a family's bag tag to check that every gift is in the bag, and mark it ready.
+ * Scan a household's bag tag to check that every gift is in the bag, and mark it ready.
  *
  * @property-read Schema $form
  */
@@ -37,9 +37,9 @@ class BagReady extends Page
 
     protected static ?int $navigationSort = 2;
 
-    /** The family whose bag was scanned last. */
+    /** The household whose bag was scanned last. */
     #[Locked]
-    public ?int $familyId = null;
+    public ?int $householdId = null;
 
     /** Whether the bag was already marked when it was scanned. */
     #[Locked]
@@ -54,7 +54,7 @@ class BagReady extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
-    private ?Family $family = null;
+    private ?Household $household = null;
 
     public static function canAccess(): bool
     {
@@ -63,7 +63,7 @@ class BagReady extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Scan the tag on a family\'s bag to check that every gift is there.';
+        return 'Scan the tag on a household\'s bag to check that every gift is there.';
     }
 
     public function content(Schema $schema): Schema
@@ -77,12 +77,12 @@ class BagReady extends Page
             Section::make(fn () => $this->wasReady ? 'This bag was already marked ready' : 'This bag is ready')
                 ->icon(Heroicon::OutlinedCheckCircle)
                 ->iconColor('success')
-                ->visible(fn () => $this->family()?->isBagReady() ?? false)
+                ->visible(fn () => $this->household()?->isBagReady() ?? false)
                 ->schema([
-                    $this->familyNumber(),
+                    $this->householdNumber(),
                     TextEntry::make('marked')
                         ->label('Marked ready')
-                        ->state(fn () => "{$this->family()->bag_ready_at->format('M j, g:i A')} by {$this->family()->bagReadyBy->name}"),
+                        ->state(fn () => "{$this->household()->bag_ready_at->format('M j, g:i A')} by {$this->household()->bagReadyBy->name}"),
                     TextEntry::make('substitutes')
                         ->label('Substituted')
                         ->state(fn () => $this->substituted()->map(fn (Wish $wish) => self::describe($wish))->all())
@@ -94,9 +94,9 @@ class BagReady extends Page
                 ->icon(Heroicon::OutlinedExclamationTriangle)
                 ->iconColor('warning')
                 ->description('The bag is not marked ready yet. Tick each wish once something else is in the bag for it.')
-                ->visible(fn () => $this->family() !== null && ! $this->family()->isBagReady())
+                ->visible(fn () => $this->household() !== null && ! $this->household()->isBagReady())
                 ->schema([
-                    $this->familyNumber(),
+                    $this->householdNumber(),
                     Form::make([EmbeddedSchema::make('form')])
                         ->livewireSubmitHandler('confirmSubstitutes')
                         ->footer([
@@ -109,7 +109,7 @@ class BagReady extends Page
                             ]),
                         ]),
                 ]),
-            Section::make(fn () => $this->familyId || $this->problem ? 'Next bag' : null)
+            Section::make(fn () => $this->householdId || $this->problem ? 'Next bag' : null)
                 ->schema([View::make('bags.scan')]),
         ]);
     }
@@ -121,7 +121,7 @@ class BagReady extends Page
             ->components([
                 CheckboxList::make('substituted')
                     ->label('These were substituted')
-                    // Looked up when the list is drawn: this form is already built when a scan changes the family.
+                    // Looked up when the list is drawn: this form is already built when a scan changes the household.
                     ->options(fn () => $this->missing()->mapWithKeys(fn (Wish $wish) => [$wish->id => self::describe($wish)]))
                     // Every one of them has to be ticked.
                     ->required()
@@ -138,42 +138,42 @@ class BagReady extends Page
     {
         $this->startOver();
 
-        $family = Family::findByBagCode($code);
-        $this->problem = self::problemWith($code, $family);
+        $household = Household::findByBagCode($code);
+        $this->problem = self::problemWith($code, $household);
 
         if ($this->problem !== null) {
             return;
         }
 
-        $this->familyId = $family->id;
-        $this->wasReady = $family->isBagReady();
+        $this->householdId = $household->id;
+        $this->wasReady = $household->isBagReady();
 
-        $family->markBagReady(auth()->user());
+        $household->markBagReady(auth()->user());
 
         $this->form->fill();
     }
 
     public function confirmSubstitutes(): void
     {
-        abort_if($this->family() === null, 404);
+        abort_if($this->household() === null, 404);
 
         $substituted = $this->form->getState()['substituted'];
 
-        if (! $this->family()->markBagReady(auth()->user(), $substituted)) {
+        if (! $this->household()->markBagReady(auth()->user(), $substituted)) {
             Notification::make()
                 ->warning()
                 ->title('Something changed in the meantime')
-                ->body("Another wish of family {$this->family()->full_number} is missing now. Check the list again.")
+                ->body("Another wish of household {$this->household()->full_number} is missing now. Check the list again.")
                 ->send();
         }
     }
 
     /** Why this code can't mark a bag ready, or null when it can. */
-    private static function problemWith(string $code, ?Family $family): ?string
+    private static function problemWith(string $code, ?Household $household): ?string
     {
         $code = Barcode::plain($code);
 
-        if ($family === null) {
+        if ($household === null) {
             return match (true) {
                 PaperForm::findByCode($code) !== null => 'That is an appointment card. Scan the tag on the bag.',
                 Wish::findByTagCode($code) !== null => 'That is a gift tag. Scan the tag on the bag.',
@@ -181,14 +181,14 @@ class BagReady extends Page
             };
         }
 
-        if (! $family->programYear->is_current) {
-            return "That bag tag is from {$family->programYear->year}, not from the current year.";
+        if (! $household->programYear->is_current) {
+            return "That bag tag is from {$household->programYear->year}, not from the current year.";
         }
 
         return match (true) {
-            $family->currentBagCode() === $code => null,
-            $family->isBagCodeCancelled($code) => "The printing of this bag tag for family {$family->full_number} was cancelled. Scan the family's current bag tag, or print a new one.",
-            default => "This bag tag for family {$family->full_number} was replaced by a newer one. Scan the new one.",
+            $household->currentBagCode() === $code => null,
+            $household->isBagCodeCancelled($code) => "The printing of this bag tag for household {$household->full_number} was cancelled. Scan the household's current bag tag, or print a new one.",
+            default => "This bag tag for household {$household->full_number} was replaced by a newer one. Scan the new one.",
         };
     }
 
@@ -202,18 +202,18 @@ class BagReady extends Page
             ->modalDescription('For a bag that was marked by mistake. Scan it again when it is ready. Any substitutes have to be confirmed again.')
             ->modalSubmitActionLabel('Take it back')
             ->action(function () {
-                $this->family()->markBagNotReady();
+                $this->household()->markBagNotReady();
                 $this->startOver();
 
                 Notification::make()->success()->title('The bag is no longer marked ready')->send();
             });
     }
 
-    private function familyNumber(): TextEntry
+    private function householdNumber(): TextEntry
     {
-        return TextEntry::make('family_number')
-            ->label('Family number')
-            ->state(fn () => $this->family()->full_number)
+        return TextEntry::make('household_number')
+            ->label('Household number')
+            ->state(fn () => $this->household()->full_number)
             ->extraAttributes(['style' => 'font-size: 2rem; line-height: 1.25; font-weight: 700'])
             // Filament sets a small size on the text itself, so let it follow the line above.
             ->size('inherit');
@@ -222,13 +222,13 @@ class BagReady extends Page
     /** @return Collection<int, Wish> */
     private function missing(): Collection
     {
-        return $this->family()?->isBagReady() === false ? $this->family()->missingWishes() : new Collection;
+        return $this->household()?->isBagReady() === false ? $this->household()->missingWishes() : new Collection;
     }
 
     /** @return Collection<int, Wish> */
     private function substituted(): Collection
     {
-        return $this->family()->substitutedWishes();
+        return $this->household()->substitutedWishes();
     }
 
     private static function describe(Wish $wish): string
@@ -238,13 +238,13 @@ class BagReady extends Page
 
     private function startOver(): void
     {
-        $this->reset('familyId', 'wasReady', 'problem', 'typedCode');
-        $this->family = null;
+        $this->reset('householdId', 'wasReady', 'problem', 'typedCode');
+        $this->household = null;
         $this->resetValidation();
     }
 
-    private function family(): ?Family
+    private function household(): ?Household
     {
-        return $this->family ??= Family::find($this->familyId);
+        return $this->household ??= Household::find($this->householdId);
     }
 }

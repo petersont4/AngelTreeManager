@@ -1,6 +1,6 @@
 {{--
-    A looping video with the called families in a strip beside it, the newest call on top. Without a video,
-    the families fill the screen. Needs the data from WaitingRoomDisplayController.
+    A looping video with the called households in a strip beside it, the newest call on top. Without a video,
+    the households fill the screen. Needs the data from WaitingRoomDisplayController.
 --}}
 <x-display title="Waiting room display" heading="Now calling" :$data :empty="[]" :$colors>
     <x-slot:styles>
@@ -25,7 +25,7 @@
         #called li { text-align: center; }
         #called span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 0; min-width: 100%; margin-bottom: .1em; overflow: hidden; font-size: .5em; line-height: 1.15; }
 
-        /* A family that was just called slowly fades between two shades, to catch their eye. */
+        /* A household that was just called slowly fades between two shades, to catch their eye. */
         li.new { animation: just-called 2s ease-in-out infinite; }
         @keyframes just-called { 50% { background: {{ $colors[400] }}; border-color: {{ $colors[400] }}; } }
     </x-slot>
@@ -49,9 +49,9 @@
 
             // The sizes are percentages of the screen's height. The oldest calls drop off when there is no more room.
             if (playing) {
-                showList(called, current.families, 8.5, 8.5, 'Please wait to be called.');
+                showList(called, current.households, 8.5, 8.5, 'Please wait to be called.');
             } else {
-                showList(called, current.families, 40, 14, 'Please wait to be called.');
+                showList(called, current.households, 40, 14, 'Please wait to be called.');
             }
 
             // The list is made again on every check, so pick up the fading where it was.
@@ -108,7 +108,7 @@
             play(videos[(videos.indexOf(playing) + 1) % videos.length] ?? null);
         });
 
-        // A video that can't be loaded or played is skipped for a while. With none left, the families fill the screen.
+        // A video that can't be loaded or played is skipped for a while. With none left, the households fill the screen.
         video.addEventListener('error', () => {
             if (playing === null) {
                 return;

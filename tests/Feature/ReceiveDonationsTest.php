@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\ReceiveDonations;
 use App\Filament\Resources\Tags\Pages\ListTags;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\PaperForm;
 use App\Models\PrintRun;
@@ -47,9 +47,9 @@ class ReceiveDonationsTest extends TestCase
         $this->bank = Location::factory()->create(['name' => 'Bank']);
         $this->year->locations()->attach([$this->mall->id, $this->bank->id]);
 
-        $family = Family::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Secretname']);
-        $family->forceFill(['completed_at' => now(), 'pickup_at' => '2027-12-18 09:00'])->save();
-        $child = $family->children()->create(['first_name' => 'Ana', 'last_name' => 'Secretname', 'birthday' => '2021-03-04', 'gender' => 'girl', 'shirt_size' => 'Youth S']);
+        $household = Household::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Secretname']);
+        $household->forceFill(['completed_at' => now(), 'pickup_at' => '2027-12-18 09:00'])->save();
+        $child = $household->children()->create(['first_name' => 'Ana', 'last_name' => 'Secretname', 'birthday' => '2021-03-04', 'gender' => 'girl', 'shirt_size' => 'Youth S']);
         $this->wish = $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
         $child->wishes()->create(['position' => 2, 'description' => 'Soccer ball']);
     }
@@ -154,7 +154,7 @@ class ReceiveDonationsTest extends TestCase
 
     public function test_other_codes_are_explained_and_nothing_is_marked(): void
     {
-        $bag = PrintRun::startBags($this->year, auth()->user(), Family::query()->get())->families()->sole()->pivot->tag_code;
+        $bag = PrintRun::startBags($this->year, auth()->user(), Household::query()->get())->households()->sole()->pivot->tag_code;
         PaperForm::createBatch(1);
         $lastYears = $this->print();
         ProgramYear::factory()->create(['year' => 2028])->makeCurrent();

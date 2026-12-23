@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\Families\Pages\CreateFamily;
+use App\Filament\Resources\Households\Pages\CreateHousehold;
 use App\Filament\Resources\Locations\Pages\CreateLocation;
 use App\Filament\Resources\ProgramYears\Pages\CreateProgramYear;
 use App\Models\Location;
@@ -161,11 +161,11 @@ class AddressSuggestionsTest extends TestCase
         $this->getJson(route('filament.admin.address-suggestions', ['typed' => '12 Oak']))->assertUnauthorized();
     }
 
-    public function test_picking_one_fills_in_the_family_and_leaves_address_2_alone(): void
+    public function test_picking_one_fills_in_the_household_and_leaves_address_2_alone(): void
     {
         ProgramYear::factory()->create()->makeCurrent();
 
-        Livewire::test(CreateFamily::class)
+        Livewire::test(CreateHousehold::class)
             ->assertSee('Overture Maps')
             ->fillForm(['address' => '12 oak', 'address_2' => 'Apt 4', 'city' => 'Elsewhere', 'zip' => '60000'])
             ->call('callSchemaComponentMethod', 'form.address', 'pickSuggestion', ['suggestion' => [

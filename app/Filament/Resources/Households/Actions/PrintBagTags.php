@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Filament\Resources\Families\Actions;
+namespace App\Filament\Resources\Households\Actions;
 
 use App\Filament\OpenPrintRun;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use Filament\Actions\Action;
@@ -12,10 +12,10 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Component;
 
-/** Prints the page that goes on each family's bag. */
+/** Prints the page that goes on each household's bag. */
 class PrintBagTags
 {
-    /** For every family that has no bag tag yet. */
+    /** For every household that has no bag tag yet. */
     public static function forNew(): Action
     {
         return Action::make('printNewBagTags')
@@ -49,7 +49,7 @@ class PrintBagTags
             });
     }
 
-    /** For one family whose bag tag was printed before. */
+    /** For one household whose bag tag was printed before. */
     public static function again(): Action
     {
         return Action::make('reprintBagTag')
@@ -57,13 +57,13 @@ class PrintBagTags
             ->icon(Heroicon::OutlinedShoppingBag)
             ->color('gray')
             ->authorize('printBagTag')
-            // The families list has counted them already, for all its rows at once.
-            ->visible(fn (Family $record) => ($record->print_runs_count ?? $record->printRuns()->count()) > 0)
+            // The households list has counted them already, for all its rows at once.
+            ->visible(fn (Household $record) => ($record->print_runs_count ?? $record->printRuns()->count()) > 0)
             ->requiresConfirmation()
-            ->modalHeading(fn (Family $record) => "Reprint the bag tag for {$record->full_number}")
+            ->modalHeading(fn (Household $record) => "Reprint the bag tag for {$record->full_number}")
             ->modalDescription('It gets a new barcode and replaces the one printed before.')
             ->modalSubmitActionLabel('Record and open the page')
-            ->action(fn (Family $record, Component $livewire) => OpenPrintRun::inNewTab(
+            ->action(fn (Household $record, Component $livewire) => OpenPrintRun::inNewTab(
                 PrintRun::startBags(ProgramYear::current(), auth()->user(), new Collection([$record])),
                 $livewire,
             ));
@@ -76,7 +76,7 @@ class PrintBagTags
             ->icon(Heroicon::OutlinedShoppingBag)
             ->authorizeIndividualRecords('printBagTag')
             ->requiresConfirmation()
-            ->modalHeading('Print bag tags for the selected families')
+            ->modalHeading('Print bag tags for the selected households')
             ->modalDescription('Every bag tag gets a new barcode. One printed before is replaced.')
             ->modalSubmitActionLabel('Record and open the pages')
             ->action(fn (Collection $records, Component $livewire) => OpenPrintRun::inNewTab(
@@ -88,6 +88,6 @@ class PrintBagTags
 
     private static function waiting(): int
     {
-        return ProgramYear::current()?->families()->withoutBagTag()->count() ?? 0;
+        return ProgramYear::current()?->households()->withoutBagTag()->count() ?? 0;
     }
 }

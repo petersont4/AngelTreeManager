@@ -3,7 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\Permission;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\User;
@@ -31,7 +31,7 @@ class PrintRunPolicy
         return $user->can(Permission::PrintTags->value)
             && ! $run->isCancelled()
             && $run->programYear->is_current
-            && (! $run->isForBags() || $user->can('viewAny', Family::class));
+            && (! $run->isForBags() || $user->can('viewAny', Household::class));
     }
 
     /** The print log is never deleted. */

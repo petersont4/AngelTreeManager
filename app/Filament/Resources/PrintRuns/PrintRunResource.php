@@ -15,7 +15,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
-/** The print log. Print runs are started from the Tags and Families pages. */
+/** The print log. Print runs are started from the Tags and Households pages. */
 class PrintRunResource extends Resource
 {
     protected static ?string $model = PrintRun::class;
@@ -33,10 +33,10 @@ class PrintRunResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount(['wishes', 'families']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount(['wishes', 'households']))
             ->defaultSort('id', 'desc')
             ->emptyStateHeading('Nothing printed yet')
-            ->emptyStateDescription('Print gift tags from the Tags page and bag tags from the Families page. Each time is recorded here.')
+            ->emptyStateDescription('Print gift tags from the Tags page and bag tags from the Households page. Each time is recorded here.')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('When')
@@ -44,7 +44,7 @@ class PrintRunResource extends Resource
                 TextColumn::make('printed')
                     ->label('Tags')
                     ->state(fn (PrintRun $record) => $record->isForBags()
-                        ? $record->families_count.' '.Str::plural('bag tag', $record->families_count)
+                        ? $record->households_count.' '.Str::plural('bag tag', $record->households_count)
                         : $record->wishes_count.' '.Str::plural('tag', $record->wishes_count)),
                 TextColumn::make('location.name')
                     ->label('Sent to')

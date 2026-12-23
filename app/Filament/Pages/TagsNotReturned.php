@@ -71,7 +71,7 @@ class TagsNotReturned extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => $this->tags()->with(['child.family.programYear', 'printRuns.location']))
+            ->query(fn () => $this->tags()->with(['child.household.programYear', 'printRuns.location']))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
                 ->orderBy('position'))

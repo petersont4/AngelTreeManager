@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Filament\Resources\Families;
+namespace App\Filament\Resources\Households;
 
-use App\Filament\Resources\Families\Pages\CreateFamily;
-use App\Filament\Resources\Families\Pages\EditFamily;
-use App\Filament\Resources\Families\Pages\ListFamilies;
-use App\Filament\Resources\Families\Pages\ViewFamily;
-use App\Filament\Resources\Families\Schemas\FamilyForm;
-use App\Filament\Resources\Families\Tables\FamiliesTable;
-use App\Models\Family;
+use App\Filament\Resources\Households\Pages\CreateHousehold;
+use App\Filament\Resources\Households\Pages\EditHousehold;
+use App\Filament\Resources\Households\Pages\ListHouseholds;
+use App\Filament\Resources\Households\Pages\ViewHousehold;
+use App\Filament\Resources\Households\Schemas\HouseholdForm;
+use App\Filament\Resources\Households\Tables\HouseholdsTable;
+use App\Models\Household;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -17,9 +17,9 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 
-class FamilyResource extends Resource
+class HouseholdResource extends Resource
 {
-    protected static ?string $model = Family::class;
+    protected static ?string $model = Household::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
 
@@ -31,20 +31,20 @@ class FamilyResource extends Resource
         return true;
     }
 
-    /** @param  Family|null  $record */
+    /** @param  Household|null  $record */
     public static function getRecordTitle(?Model $record): string|Htmlable|null
     {
-        return $record ? "Family {$record->full_number}" : static::getModelLabel();
+        return $record ? "Household {$record->full_number}" : static::getModelLabel();
     }
 
     public static function form(Schema $schema): Schema
     {
-        return FamilyForm::configure($schema);
+        return HouseholdForm::configure($schema);
     }
 
     public static function table(Table $table): Table
     {
-        return FamiliesTable::configure($table);
+        return HouseholdsTable::configure($table);
     }
 
     /** Filament hides the search bar from people who cannot search anything. What it finds is in App\Filament\TopSearch. */
@@ -56,10 +56,10 @@ class FamilyResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListFamilies::route('/'),
-            'create' => CreateFamily::route('/create'),
-            'view' => ViewFamily::route('/{record}'),
-            'edit' => EditFamily::route('/{record}/edit'),
+            'index' => ListHouseholds::route('/'),
+            'create' => CreateHousehold::route('/create'),
+            'view' => ViewHousehold::route('/{record}'),
+            'edit' => EditHousehold::route('/{record}/edit'),
         ];
     }
 }

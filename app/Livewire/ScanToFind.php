@@ -2,9 +2,9 @@
 
 namespace App\Livewire;
 
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Tags\TagResource;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\Wish;
@@ -17,7 +17,7 @@ class ScanToFind extends Component
 {
     public function goToCode(string $code): void
     {
-        $found = $this->findFamily($code) ?? $this->findTag($code);
+        $found = $this->findHousehold($code) ?? $this->findTag($code);
 
         // The same answer for a code that does not exist and one this person may not see.
         if ($found === null) {
@@ -35,7 +35,7 @@ class ScanToFind extends Component
 
         $this->redirect($found instanceof Wish
             ? TagResource::getGlobalSearchResultUrl($found)
-            : FamilyResource::getUrl('view', ['record' => $found]));
+            : HouseholdResource::getUrl('view', ['record' => $found]));
     }
 
     public function render(): View
@@ -44,10 +44,10 @@ class ScanToFind extends Component
     }
 
     /** By bag tag or appointment card. */
-    private function findFamily(string $code): ?Family
+    private function findHousehold(string $code): ?Household
     {
-        return FamilyResource::canViewAny()
-            ? ProgramYear::current()?->families()->whereCode($code)->first()
+        return HouseholdResource::canViewAny()
+            ? ProgramYear::current()?->households()->whereCode($code)->first()
             : null;
     }
 

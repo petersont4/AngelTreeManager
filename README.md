@@ -1,12 +1,12 @@
 # Angel Tree Manager
 
-Open source software for running an angel tree program: family registration,
+Open source software for running an angel tree program: household registration,
 gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
-setup, family registration with automatic pickup times, gift tags and bag tags with a
+setup, household registration with automatic pickup times, gift tags and bag tags with a
 print log, receiving donations and marking bags ready by scanning, a list of the tags
-that are not returned, checking families in and calling them up on pickup day, gift
+that are not returned, checking households in and calling them up on pickup day, gift
 cards with a signature, and a display for the warehouse.
 
 Built with [Laravel](https://laravel.com/docs) and
@@ -71,7 +71,7 @@ turn sleep off on that computer.
 
 ### Set up the waiting room display
 
-This screen plays your videos, with the families that have been called in a strip
+This screen plays your videos, with the households that have been called in a strip
 beside them. Set it up the same way, with a second user whose permission level only
 has "See the waiting room display". Clicking "Full screen" also turns the sound on.
 
@@ -85,7 +85,7 @@ of a video can open it without logging in.
 ## Try it with made-up data
 
 This fills a test site with a whole program in the middle of its pickup day: 500
-families with 2,000 children, 10 locations, printed and returned tags, and families
+households with 2,000 children, 10 locations, printed and returned tags, and households
 that are waiting, called up and picked up.
 
 ```sh
@@ -99,10 +99,10 @@ and upload the videos again.
 
 The accounts are `admin`, `staff`, `volunteer`, `warehouse` and `waitingroom`, and
 each password is the same as the username. **Never do this on a site with real
-families, or on one that people can reach from the internet.**
+households, or on one that people can reach from the internet.**
 
 Pickup is on the day you run it, around that time. On another day, run it again to
-have families waiting.
+have households waiting.
 
 To go back to an empty site, run the two commands below:
 
@@ -138,7 +138,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Household`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |

@@ -6,7 +6,7 @@ use App\Filament\Pages\CheckIn;
 use App\Filament\Pages\GiftCards;
 use App\Filament\Pages\PickUpBag;
 use App\Filament\Pages\UpNext;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PaperForm;
 use App\Models\ProgramYear;
 use App\Models\User;
@@ -39,117 +39,117 @@ class UpNextTest extends TestCase
         $this->year->makeCurrent();
     }
 
-    private function family(string $pickupAt = '2027-12-18 09:00', bool $checkedIn = true): Family
+    private function household(string $pickupAt = '2027-12-18 09:00', bool $checkedIn = true): Household
     {
-        $family = Family::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
-        $family->forceFill(['pickup_at' => $pickupAt, 'completed_at' => '2027-11-05 10:00'])->save();
+        $household = Household::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
+        $household->forceFill(['pickup_at' => $pickupAt, 'completed_at' => '2027-11-05 10:00'])->save();
 
         if ($checkedIn) {
-            $family->checkIn($this->staff);
+            $household->checkIn($this->staff);
         }
 
-        return $family;
+        return $household;
     }
 
-    /** A new appointment card, linked to the family if there is one. */
-    private function card(?Family $family = null): string
+    /** A new appointment card, linked to the household if there is one. */
+    private function card(?Household $household = null): string
     {
         $card = PaperForm::query()->firstWhere('batch', PaperForm::createBatch(1));
 
-        if ($family) {
-            $card->giveTo($family);
+        if ($household) {
+            $card->giveTo($household);
         }
 
         return $card->code;
     }
 
-    /** A family that was called up and had its ID checked. */
-    private function checkedFamily(): Family
+    /** A household that was called up and had its ID checked. */
+    private function checkedHousehold(): Household
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
-        $family->checkPickupId($this->staff);
+        $household = $this->household();
+        $household->callUp($this->staff);
+        $household->checkPickupId($this->staff);
 
-        return $family;
+        return $household;
     }
 
-    public function test_call_next_calls_the_first_family_on_the_list_without_a_scan(): void
+    public function test_call_next_calls_the_first_household_on_the_list_without_a_scan(): void
     {
-        $second = $this->family('2027-12-18 09:05');
-        $first = $this->family('2027-12-18 09:00');
+        $second = $this->household('2027-12-18 09:05');
+        $first = $this->household('2027-12-18 09:00');
 
         $page = Livewire::test(CheckIn::class)
             ->assertSet('next.id', $first->id)
             ->call('callNext', $first->id)
             ->assertSet('result.title', 'Called up')
-            ->assertSet('result.family.name', 'Maria Example')
+            ->assertSet('result.household.name', 'Maria Example')
             ->assertSet('next.id', $second->id)
             ->assertCanNotSeeTableRecords([$first]);
 
         $first->refresh();
         $this->assertTrue($first->isCalledUp());
         $this->assertTrue($first->calledUpBy->is($this->staff));
-        $this->assertSame([$first->id], Family::query()->calledUp()->pluck('id')->all());
+        $this->assertSame([$first->id], Household::query()->calledUp()->pluck('id')->all());
 
         $page->call('callNext', $second->id)->assertSet('next', null);
     }
 
-    public function test_pressing_call_next_twice_calls_one_family(): void
+    public function test_pressing_call_next_twice_calls_one_household(): void
     {
-        $first = $this->family();
-        $second = $this->family();
+        $first = $this->household();
+        $second = $this->household();
 
         Livewire::test(CheckIn::class)
             ->call('callNext', $first->id)
             ->call('callNext', $first->id)
-            ->assertSet('result.title', 'This family is not waiting any more');
+            ->assertSet('result.title', 'This household is not waiting any more');
 
-        $this->assertSame([$first->id], Family::query()->calledUp()->pluck('id')->all());
-        $this->assertSame([$second->id], Family::query()->waiting()->pluck('id')->all());
+        $this->assertSame([$first->id], Household::query()->calledUp()->pluck('id')->all());
+        $this->assertSame([$second->id], Household::query()->waiting()->pluck('id')->all());
     }
 
-    public function test_a_family_can_be_called_out_of_order(): void
+    public function test_a_household_can_be_called_out_of_order(): void
     {
-        $first = $this->family();
-        $second = $this->family();
+        $first = $this->household();
+        $second = $this->household();
 
         Livewire::test(CheckIn::class)
             ->callTableAction('callUp', $second)
-            ->assertSet('result.family.id', $second->id)
+            ->assertSet('result.household.id', $second->id)
             ->assertSet('next.id', $first->id);
 
         $this->assertTrue($second->refresh()->isCalledUp());
     }
 
-    public function test_called_families_show_up_for_the_id_check(): void
+    public function test_called_households_show_up_for_the_id_check(): void
     {
-        $family = $this->family();
+        $household = $this->household();
         $page = Livewire::test(UpNext::class)->assertSee('Nobody is waiting for an ID check')->assertDontSee('27001');
 
         // Called on another device.
-        Family::query()->find($family->id)->callUp($this->staff);
+        Household::query()->find($household->id)->callUp($this->staff);
 
         $page->call('$refresh')
-            ->assertSee(['Maria Example', '27001', PickUpBag::getUrl(['family' => $family])])
-            ->call('markIdChecked', $family->id)
+            ->assertSee(['Maria Example', '27001', PickUpBag::getUrl(['household' => $household])])
+            ->call('markIdChecked', $household->id)
             ->assertNotified('ID checked for 27001')
             ->assertSee('Nobody is waiting for an ID check');
 
-        $family->refresh();
-        $this->assertSame('09:00', $family->pickup_id_checked_at->format('H:i'));
-        $this->assertTrue($family->pickupIdCheckedBy->is($this->staff));
+        $household->refresh();
+        $this->assertSame('09:00', $household->pickup_id_checked_at->format('H:i'));
+        $this->assertTrue($household->pickupIdCheckedBy->is($this->staff));
 
-        // The number stays on the warehouse display until the family has its bag.
-        $this->assertCount(1, Family::query()->calledUp()->get());
+        // The number stays on the warehouse display until the household has its bag.
+        $this->assertCount(1, Household::query()->calledUp()->get());
     }
 
-    public function test_the_id_can_be_checked_later_on_the_family_page(): void
+    public function test_the_id_can_be_checked_later_on_the_household_page(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
-        $this->assertFalse($family->markPickedUp($this->staff));
+        $household = $this->household();
+        $household->callUp($this->staff);
+        $this->assertFalse($household->markPickedUp($this->staff));
 
-        Livewire::test(PickUpBag::class, ['family' => $family])
+        Livewire::test(PickUpBag::class, ['household' => $household])
             ->assertActionHidden('pickedUp')
             ->callAction('idChecked')
             ->assertActionHidden('idChecked')
@@ -159,116 +159,116 @@ class UpNextTest extends TestCase
             ->callAction('pickedUp')
             ->assertRedirect(GiftCards::getUrl());
 
-        $this->assertTrue($family->refresh()->isPickedUp());
+        $this->assertTrue($household->refresh()->isPickedUp());
     }
 
     public function test_the_id_check_says_when_the_call_was_undone(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
+        $household = $this->household();
+        $household->callUp($this->staff);
         $page = Livewire::test(UpNext::class);
-        Family::query()->find($family->id)->undoCallUp();
+        Household::query()->find($household->id)->undoCallUp();
 
-        $page->call('markIdChecked', $family->id)->assertNotified('27001 is not called up any more');
+        $page->call('markIdChecked', $household->id)->assertNotified('27001 is not called up any more');
 
-        $this->assertFalse($family->refresh()->isPickupIdChecked());
+        $this->assertFalse($household->refresh()->isPickupIdChecked());
     }
 
     public function test_picked_up_closes_the_page_and_takes_the_bag_off_the_display(): void
     {
-        $family = $this->checkedFamily();
+        $household = $this->checkedHousehold();
 
-        Livewire::test(PickUpBag::class, ['family' => $family])
+        Livewire::test(PickUpBag::class, ['household' => $household])
             ->callAction('pickedUp')
             ->assertRedirect(GiftCards::getUrl());
 
-        $family->refresh();
-        $this->assertTrue($family->isPickedUp());
-        $this->assertTrue($family->pickedUpBy->is($this->staff));
-        $this->assertCount(0, Family::query()->calledUp()->get());
-        $this->assertFalse($family->checkIn($this->staff));
+        $household->refresh();
+        $this->assertTrue($household->isPickedUp());
+        $this->assertTrue($household->pickedUpBy->is($this->staff));
+        $this->assertCount(0, Household::query()->calledUp()->get());
+        $this->assertFalse($household->checkIn($this->staff));
     }
 
-    public function test_undoing_a_call_gives_the_family_its_place_back(): void
+    public function test_undoing_a_call_gives_the_household_its_place_back(): void
     {
-        $first = $this->family();
-        $second = $this->family();
+        $first = $this->household();
+        $second = $this->household();
         $first->callUp($this->staff);
         $first->checkPickupId($this->staff);
         $this->assertFalse($first->undoCheckIn());
 
-        Livewire::test(PickUpBag::class, ['family' => $first])
+        Livewire::test(PickUpBag::class, ['household' => $first])
             ->callAction('undoCallUp')
             ->assertRedirect(GiftCards::getUrl());
 
-        $this->assertSame([$first->id, $second->id], Family::query()->waiting()->pluck('id')->all());
+        $this->assertSame([$first->id, $second->id], Household::query()->waiting()->pluck('id')->all());
         $this->assertNull($first->refresh()->called_up_by);
         $this->assertFalse($first->isPickupIdChecked());
 
         // Its page has nothing to show any more.
-        Livewire::test(PickUpBag::class, ['family' => $first])->assertRedirect(GiftCards::getUrl());
+        Livewire::test(PickUpBag::class, ['household' => $first])->assertRedirect(GiftCards::getUrl());
     }
 
     public function test_an_open_page_notices_what_someone_else_did(): void
     {
-        $family = $this->checkedFamily();
-        $page = Livewire::test(PickUpBag::class, ['family' => $family]);
+        $household = $this->checkedHousehold();
+        $page = Livewire::test(PickUpBag::class, ['household' => $household]);
 
-        Family::query()->find($family->id)->undoCallUp();
+        Household::query()->find($household->id)->undoCallUp();
 
-        $page->call('refreshFamily')
-            ->assertNotified("Someone else already changed family {$family->full_number}")
+        $page->call('refreshHousehold')
+            ->assertNotified("Someone else already changed household {$household->full_number}")
             ->assertRedirect(GiftCards::getUrl());
-        $this->assertFalse($family->refresh()->isPickedUp());
+        $this->assertFalse($household->refresh()->isPickedUp());
     }
 
-    public function test_a_family_that_never_came_for_its_bag_can_come_back_another_day(): void
+    public function test_a_household_that_never_came_for_its_bag_can_come_back_another_day(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
+        $household = $this->household();
+        $household->callUp($this->staff);
 
         $this->travelTo('2027-12-19 09:00');
-        $this->assertCount(0, Family::query()->calledUp()->get());
-        $this->assertTrue($family->checkIn($this->staff));
-        $this->assertCount(1, Family::query()->waiting()->get());
-        $this->assertTrue($family->callUp($this->staff));
+        $this->assertCount(0, Household::query()->calledUp()->get());
+        $this->assertTrue($household->checkIn($this->staff));
+        $this->assertCount(1, Household::query()->waiting()->get());
+        $this->assertTrue($household->callUp($this->staff));
     }
 
     public function test_a_bag_that_is_not_marked_ready_is_pointed_out(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
-        $url = PickUpBag::getUrl(['family' => $family]);
-        $waiting = $this->family();
+        $household = $this->household();
+        $household->callUp($this->staff);
+        $url = PickUpBag::getUrl(['household' => $household]);
+        $waiting = $this->household();
 
         Livewire::test(CheckIn::class)->assertSet('next.isBagReady', false);
-        $this->get($url)->assertSee("This family's bag isn't marked ready yet");
+        $this->get($url)->assertSee("This household's bag isn't marked ready yet");
 
-        $family->markBagReady($this->staff);
+        $household->markBagReady($this->staff);
         $waiting->markBagReady($this->staff);
 
         Livewire::test(CheckIn::class)->assertSet('next.isBagReady', true);
-        $this->get($url)->assertDontSee("This family's bag isn't marked ready yet");
+        $this->get($url)->assertDontSee("This household's bag isn't marked ready yet");
     }
 
-    public function test_checking_in_explains_a_family_that_was_called_up_or_has_its_bag(): void
+    public function test_checking_in_explains_a_household_that_was_called_up_or_has_its_bag(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
-        $card = $this->card($family);
+        $household = $this->household();
+        $household->callUp($this->staff);
+        $card = $this->card($household);
 
         Livewire::test(CheckIn::class)
             ->call('scan', $card)
             ->assertSet('result.title', 'Already called up');
 
-        $family->checkPickupId($this->staff);
-        $family->markPickedUp($this->staff);
+        $household->checkPickupId($this->staff);
+        $household->markPickedUp($this->staff);
 
         $this->travelTo('2027-12-19 09:00');
         Livewire::test(CheckIn::class)
             ->call('scan', $card)
-            ->assertSet('result.title', 'This family already has its bag');
-        $this->assertCount(0, Family::query()->waiting()->get());
+            ->assertSet('result.title', 'This household already has its bag');
+        $this->assertCount(0, Household::query()->waiting()->get());
     }
 
     public function test_a_button_leads_to_the_gift_cards_page(): void
@@ -280,11 +280,11 @@ class UpNextTest extends TestCase
 
     public function test_it_needs_the_pickup_day_permission(): void
     {
-        $family = $this->family();
-        $family->callUp($this->staff);
+        $household = $this->household();
+        $household->callUp($this->staff);
         $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
 
         $this->get(UpNext::getUrl())->assertForbidden();
-        $this->get(PickUpBag::getUrl(['family' => $family]))->assertForbidden();
+        $this->get(PickUpBag::getUrl(['household' => $household]))->assertForbidden();
     }
 }

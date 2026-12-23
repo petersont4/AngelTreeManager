@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\ProgramYear;
 use App\Models\User;
 use App\Models\WaitingRoomVideo;
@@ -36,26 +36,26 @@ class WaitingRoomDisplayTest extends TestCase
         return $this->actingAs(User::factory()->create()->assignRole($role));
     }
 
-    private function family(?string $calledUpAt = null): Family
+    private function household(?string $calledUpAt = null): Household
     {
-        $family = Family::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Lopez']);
-        $family->forceFill(['pickup_at' => '2027-12-18 10:00:00', 'called_up_at' => $calledUpAt])->save();
+        $household = Household::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Lopez']);
+        $household->forceFill(['pickup_at' => '2027-12-18 10:00:00', 'called_up_at' => $calledUpAt])->save();
 
-        return $family;
+        return $household;
     }
 
-    public function test_it_shows_only_the_families_that_were_called_with_the_newest_first(): void
+    public function test_it_shows_only_the_households_that_were_called_with_the_newest_first(): void
     {
-        $this->family('2027-12-18 09:50:00');
-        $this->family('2027-12-18 09:55:00');
-        $this->family('2027-12-17 15:00:00');
-        $this->family()->checkIn(User::factory()->create());
+        $this->household('2027-12-18 09:50:00');
+        $this->household('2027-12-18 09:55:00');
+        $this->household('2027-12-17 15:00:00');
+        $this->household()->checkIn(User::factory()->create());
 
         $this->openAs('Waiting room display')->getJson('/waiting-room-display')
             ->assertOk()
             ->assertExactJson([
                 'time' => '10:00 AM',
-                'families' => [
+                'households' => [
                     ['number' => '27002', 'name' => 'Maria Lopez', 'isNew' => false],
                     ['number' => '27001', 'name' => 'Maria Lopez', 'isNew' => false],
                 ],
@@ -75,46 +75,46 @@ class WaitingRoomDisplayTest extends TestCase
     public function test_a_number_stays_from_the_call_until_the_bag_is_picked_up(): void
     {
         $staff = User::factory()->create();
-        $family = $this->family();
+        $household = $this->household();
         $this->openAs('Waiting room display');
 
         $shows = fn (array $numbers) => $this->assertSame(
             $numbers,
-            array_column($this->getJson('/waiting-room-display')->json('families'), 'number'),
+            array_column($this->getJson('/waiting-room-display')->json('households'), 'number'),
         );
 
-        $this->assertTrue($family->checkIn($staff));
+        $this->assertTrue($household->checkIn($staff));
         $shows([]);
 
-        $this->assertTrue($family->callUp($staff));
+        $this->assertTrue($household->callUp($staff));
         $shows(['27001']);
 
-        $this->assertTrue($family->undoCallUp());
+        $this->assertTrue($household->undoCallUp());
         $shows([]);
 
-        $this->assertTrue($family->callUp($staff));
-        $this->assertTrue($family->checkPickupId($staff));
+        $this->assertTrue($household->callUp($staff));
+        $this->assertTrue($household->checkPickupId($staff));
         $shows(['27001']);
 
-        $this->assertTrue($family->markPickedUp($staff));
+        $this->assertTrue($household->markPickedUp($staff));
         $shows([]);
     }
 
     public function test_a_number_stands_out_for_the_first_minute(): void
     {
-        $this->family('2027-12-18 10:00:00');
+        $this->household('2027-12-18 10:00:00');
         $this->openAs('Waiting room display');
 
         $this->travel(59)->seconds();
-        $this->getJson('/waiting-room-display')->assertJsonPath('families.0.isNew', true);
+        $this->getJson('/waiting-room-display')->assertJsonPath('households.0.isNew', true);
 
         $this->travel(2)->seconds();
-        $this->getJson('/waiting-room-display')->assertJsonPath('families.0.isNew', false);
+        $this->getJson('/waiting-room-display')->assertJsonPath('households.0.isNew', false);
     }
 
-    public function test_the_page_opens_with_the_families(): void
+    public function test_the_page_opens_with_the_households(): void
     {
-        $this->family('2027-12-18 09:50:00');
+        $this->household('2027-12-18 09:50:00');
 
         $this->openAs('Waiting room display')->get('/waiting-room-display')
             ->assertOk()
@@ -136,7 +136,7 @@ class WaitingRoomDisplayTest extends TestCase
         $this->get('/')->assertRedirect('/waiting-room-display');
         $this->get('/dashboard')->assertOk()->assertSee('/waiting-room-display')->assertDontSee('/warehouse-display');
         $this->get('/warehouse-display')->assertForbidden();
-        $this->get('/families')->assertForbidden();
+        $this->get('/households')->assertForbidden();
     }
 
     public function test_others_need_the_permission(): void

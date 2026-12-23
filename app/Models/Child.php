@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-/** A child in one year's registration. Numbered in order across all families of the year. */
+/** A child in one year's registration. Numbered in order across all households of the year. */
 #[Fillable(['first_name', 'last_name', 'birthday', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
 class Child extends Model
 {
@@ -30,8 +30,8 @@ class Child extends Model
     protected static function booted(): void
     {
         static::creating(function (self $child) {
-            $child->program_year_id = $child->family->program_year_id;
-            $child->number ??= $child->family->programYear->takeNextNumber('last_child_number');
+            $child->program_year_id = $child->household->program_year_id;
+            $child->number ??= $child->household->programYear->takeNextNumber('last_child_number');
         });
     }
 
@@ -46,10 +46,10 @@ class Child extends Model
         ];
     }
 
-    /** @return BelongsTo<Family, $this> */
-    public function family(): BelongsTo
+    /** @return BelongsTo<Household, $this> */
+    public function household(): BelongsTo
     {
-        return $this->belongsTo(Family::class);
+        return $this->belongsTo(Household::class);
     }
 
     /** @return HasMany<Wish, $this> */
@@ -84,24 +84,24 @@ class Child extends Model
     /** In whole years, 0 for a baby under one. Null until the birthday is known. */
     protected function age(): Attribute
     {
-        return Attribute::get(fn () => $this->birthday === null ? null : $this->family->programYear->ageOf($this->birthday));
+        return Attribute::get(fn () => $this->birthday === null ? null : $this->household->programYear->ageOf($this->birthday));
     }
 
-    /** The number people see, such as 27001-0001: the year and family, then the child. */
+    /** The number people see, such as 27001-0001: the year and household, then the child. */
     protected function fullNumber(): Attribute
     {
-        return Attribute::get(fn () => sprintf('%s-%04d', $this->family->full_number, $this->number));
+        return Attribute::get(fn () => sprintf('%s-%04d', $this->household->full_number, $this->number));
     }
 
     /**
-     * Match a number as people write it: 27001-0001 for one child, or 27001 for all of a family's children.
+     * Match a number as people write it: 27001-0001 for one child, or 27001 for all of a household's children.
      *
      * @param  Builder<self>  $query
      */
     public function scopeWhereFullNumber(Builder $query, string $number): void
     {
         $query
-            ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($number))
+            ->whereHas('household', fn (Builder $query) => $query->whereFullNumber($number))
             // Digits only: a tag code can end in something like 5E9, which PHP reads as five billion.
             ->when(preg_match('/-(\d{1,6})$/', trim($number), $parts), fn (Builder $query) => $query->where('number', (int) $parts[1]));
     }

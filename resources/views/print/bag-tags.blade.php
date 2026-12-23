@@ -2,7 +2,7 @@
     'paper' => 'letter',
     'width' => 8.5,
     'height' => 11,
-    'back' => \App\Filament\Resources\Families\FamilyResource::getUrl(),
+    'back' => \App\Filament\Resources\Households\HouseholdResource::getUrl(),
 ])
 
 @section('styles')
@@ -19,7 +19,7 @@
         .answers div { display: flex; gap: .4em; }
         .answers dt::after { content: ':'; }
         .answers dd { margin: 0; font-weight: bold; }
-        /* Sizes and wishes share a line in a large family, so the text can stay bigger. */
+        /* Sizes and wishes share a line in a large household, so the text can stay bigger. */
         .many .answers { display: inline-flex; margin-right: 1.2em; }
         .many .person { margin-right: 1.2em; }
         .many .child { padding: .3em 0; }

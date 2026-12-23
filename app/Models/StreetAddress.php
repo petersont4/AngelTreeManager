@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * An address that can be suggested while somebody types. These are a copy of public
- * data, loaded by App\Console\Commands\LoadAddresses, and have nothing to do with families.
+ * data, loaded by App\Console\Commands\LoadAddresses, and have nothing to do with households.
  */
 class StreetAddress extends Model
 {

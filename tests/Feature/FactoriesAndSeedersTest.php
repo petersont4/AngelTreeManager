@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Models\Child;
-use App\Models\Family;
 use App\Models\GiftCard;
 use App\Models\GiftCardAmount;
+use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\Location;
 use App\Models\Note;
@@ -49,7 +49,7 @@ class FactoriesAndSeedersTest extends TestCase
     public static function models(): array
     {
         $models = [
-            Child::class, Family::class, GiftCard::class, GiftCardAmount::class, HouseholdMember::class, Location::class,
+            Child::class, Household::class, GiftCard::class, GiftCardAmount::class, HouseholdMember::class, Location::class,
             Note::class, PaperForm::class, PickupDay::class, PrintRun::class, ProgramYear::class, StreetAddress::class,
             TagStep::class, User::class, WaitingRoomVideo::class, Wish::class,
         ];
@@ -57,16 +57,16 @@ class FactoriesAndSeedersTest extends TestCase
         return array_combine(array_map(class_basename(...), $models), array_map(fn (string $model) => [$model], $models));
     }
 
-    public function test_finished_families_get_their_own_pickup_times_and_tags(): void
+    public function test_finished_households_get_their_own_pickup_times_and_tags(): void
     {
-        $year = ProgramYear::factory()->has(PickupDay::factory())->create(['year' => now()->year + 1, 'families_per_appointment' => 1])->refresh();
+        $year = ProgramYear::factory()->has(PickupDay::factory())->create(['year' => now()->year + 1, 'households_per_appointment' => 1])->refresh();
 
-        $families = Family::factory()->count(3)->finished()->for($year)->has(Child::factory()->count(2)->withWishes(), 'children')->create();
+        $households = Household::factory()->count(3)->finished()->for($year)->has(Child::factory()->count(2)->withWishes(), 'children')->create();
 
-        $this->assertCount(3, $families->pluck('pickup_at')->filter()->unique());
-        $this->assertSame([1, 2, 3], $families->pluck('number')->all());
+        $this->assertCount(3, $households->pluck('pickup_at')->filter()->unique());
+        $this->assertSame([1, 2, 3], $households->pluck('number')->all());
         $this->assertSame(12, Wish::query()->readyForTags()->forYear($year)->count());
-        $this->assertSame($families[0]->guardian_last_name, $families[0]->children->first()->last_name);
+        $this->assertSame($households[0]->guardian_last_name, $households[0]->children->first()->last_name);
     }
 
     public function test_a_scanned_tag_was_printed(): void
@@ -84,18 +84,18 @@ class FactoriesAndSeedersTest extends TestCase
         $this->seed(DemoSeeder::class);
 
         $year = ProgramYear::query()->sole();
-        $finished = $year->families()->whereNotNull('completed_at');
+        $finished = $year->households()->whereNotNull('completed_at');
         $this->assertTrue($year->is_current);
-        $this->assertSame(500, $year->families()->count());
+        $this->assertSame(500, $year->households()->count());
         $this->assertSame(2000, Child::query()->count());
-        $this->assertCount(500, $year->families()->pluck('address')->map(fn (string $address) => Str::lower($address))->unique());
+        $this->assertCount(500, $year->households()->pluck('address')->map(fn (string $address) => Str::lower($address))->unique());
         $this->assertSame(495, $finished->clone()->whereNotNull('pickup_at')->count());
         $this->assertSame(0, $finished->clone()->outsidePickupHours($year)->count());
-        $this->assertSame([500, 2000], [$year->last_family_number, $year->last_child_number]);
+        $this->assertSame([500, 2000], [$year->last_household_number, $year->last_child_number]);
         $this->assertSame(10, Location::query()->count());
 
-        // One guardian is on the family itself, the others are household members.
-        $guardians = $finished->clone()->withCount('householdMembers')->get()->countBy(fn (Family $family) => $family->household_members_count + 1);
+        // One guardian is on the household itself, the others are household members.
+        $guardians = $finished->clone()->withCount('householdMembers')->get()->countBy(fn (Household $household) => $household->household_members_count + 1);
         $this->assertEqualsCanonicalizing([1, 2, 3, 4], $guardians->keys()->all());
         $this->assertSame($guardians->max(), $guardians[2]);
 
@@ -109,26 +109,26 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertGreaterThan(0, $wishes()->substituted()->count());
         $this->assertGreaterThan(0, $wishes()->has('printRuns', '>=', 2)->count());
 
-        // One family at the gift card spot, and one up next.
-        $this->assertSame([true, false], Family::query()->calledUp()->get()->map->isPickupIdChecked()->all());
-        $this->assertSame(20, Family::query()->waiting()->count());
-        $this->assertGreaterThan(0, Family::query()->waiting()->where('arrived_late', true)->count());
+        // One household at the gift card spot, and one up next.
+        $this->assertSame([true, false], Household::query()->calledUp()->get()->map->isPickupIdChecked()->all());
+        $this->assertSame(20, Household::query()->waiting()->count());
+        $this->assertGreaterThan(0, Household::query()->waiting()->where('arrived_late', true)->count());
         $this->assertGreaterThan(100, GiftCard::query()->count());
 
-        $pickedUp = $year->families()->whereNotNull('picked_up_at')->with('giftCard')->get();
+        $pickedUp = $year->households()->whereNotNull('picked_up_at')->with('giftCard')->get();
         $this->assertSame(GiftCard::query()->count(), $pickedUp->count());
 
-        foreach ($pickedUp as $family) {
-            $this->assertGreaterThan(0, $family->giftCard->amount);
-            $this->assertTrue(GiftCard::isLastFour($family->giftCard->last_four));
-            $this->assertTrue(GiftCard::isSignature($family->giftCard->signature));
+        foreach ($pickedUp as $household) {
+            $this->assertGreaterThan(0, $household->giftCard->amount);
+            $this->assertTrue(GiftCard::isLastFour($household->giftCard->last_four));
+            $this->assertTrue(GiftCard::isSignature($household->giftCard->signature));
         }
 
         $this->actingAs(User::query()->where('username', 'staff')->sole())
-            ->get(FamilyResource::getUrl('view', ['record' => $pickedUp->first()]))
+            ->get(HouseholdResource::getUrl('view', ['record' => $pickedUp->first()]))
             ->assertSeeInOrder(['Last 4 digits', $pickedUp->first()->giftCard->last_four, 'Signature', $pickedUp->first()->giftCard->signature]);
 
-        $this->assertSame(0, $year->families()->whereNotNull('picked_up_at')->whereNull('bag_ready_at')->count());
+        $this->assertSame(0, $year->households()->whereNotNull('picked_up_at')->whereNull('bag_ready_at')->count());
 
         $levels = User::query()->with('roles')->get()->mapWithKeys(fn (User $user) => [$user->username => $user->roles->sole()->name]);
         $this->assertEqualsCanonicalizing([
@@ -153,9 +153,9 @@ class FactoriesAndSeedersTest extends TestCase
         $this->travelTo("2027-12-18 {$time}");
         $this->seed(DemoSeeder::class);
 
-        $this->assertSame(495, Family::query()->whereNotNull('completed_at')->whereNotNull('pickup_at')->count());
-        $this->assertSame(2, Family::query()->calledUp()->count());
-        $this->assertGreaterThan(15, Family::query()->waiting()->count());
+        $this->assertSame(495, Household::query()->whereNotNull('completed_at')->whereNotNull('pickup_at')->count());
+        $this->assertSame(2, Household::query()->calledUp()->count());
+        $this->assertGreaterThan(15, Household::query()->waiting()->count());
     }
 
     /** @return array<string, array{string}> */
@@ -174,7 +174,7 @@ class FactoriesAndSeedersTest extends TestCase
 
         $this->assertSame(1, User::query()->count());
         $this->assertDatabaseEmpty('program_years');
-        $this->assertDatabaseEmpty('families');
+        $this->assertDatabaseEmpty('households');
     }
 
     public function test_the_normal_seeder_adds_no_demo_data(): void

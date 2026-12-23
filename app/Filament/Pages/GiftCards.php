@@ -3,7 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Models\Family;
+use App\Models\Household;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -16,7 +16,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 
-/** Pickup day: the families that were called up and still have to get their gift card and gifts. */
+/** Pickup day: the households that were called up and still have to get their gift card and gifts. */
 class GiftCards extends Page implements HasTable
 {
     use InteractsWithTable;
@@ -36,7 +36,7 @@ class GiftCards extends Page implements HasTable
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Choose a family to give it its gift card and finish its pickup.';
+        return 'Choose a household to give it its gift card and finish its pickup.';
     }
 
     public function content(Schema $schema): Schema
@@ -47,30 +47,30 @@ class GiftCards extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Family::query()
+            ->query(fn () => Household::query()
                 // A checked ID goes first, the same as on the warehouse display.
                 ->orderByRaw('case when pickup_id_checked_at is null then 1 else 0 end')
                 ->calledUp()
                 ->with(['programYear.giftCardAmounts', 'giftCard'])
                 ->withCount(['children', 'householdMembers']))
-            // Others are calling families up at the same time.
+            // Others are calling households up at the same time.
             ->poll('5s')
             ->paginated(false)
             ->stackedOnMobile()
-            ->recordUrl(fn (Family $record) => PickUpBag::getUrl(['family' => $record]))
+            ->recordUrl(fn (Household $record) => PickUpBag::getUrl(['household' => $record]))
             ->emptyStateHeading('Nobody is called up')
-            ->emptyStateDescription('Families appear here when they are called up.')
+            ->emptyStateDescription('Households appear here when they are called up.')
             ->emptyStateIcon(Heroicon::OutlinedCreditCard)
             ->columns([
                 TextColumn::make('full_number')
-                    ->label('Family')
+                    ->label('Household')
                     ->weight('bold'),
                 TextColumn::make('guardian_name')
                     ->label('Name')
                     ->wrap(),
                 TextColumn::make('gift_card_amount')
                     ->label('Gift card')
-                    ->state(fn (Family $record) => $record->giftCardAmount())
+                    ->state(fn (Household $record) => $record->giftCardAmount())
                     ->formatStateUsing(fn (float $state) => Money::format($state))
                     ->placeholder('None'),
                 TextColumn::make('called_up_at')
@@ -80,8 +80,8 @@ class GiftCards extends Page implements HasTable
                 TextColumn::make('pickup_id_checked_at')
                     ->label('')
                     ->badge()
-                    ->state(fn (Family $record) => $record->isPickupIdChecked() ? 'ID checked' : 'ID not checked')
-                    ->color(fn (Family $record) => $record->isPickupIdChecked() ? 'success' : 'warning'),
+                    ->state(fn (Household $record) => $record->isPickupIdChecked() ? 'ID checked' : 'ID not checked')
+                    ->color(fn (Household $record) => $record->isPickupIdChecked() ? 'success' : 'warning'),
             ]);
     }
 }

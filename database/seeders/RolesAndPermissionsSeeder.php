@@ -28,8 +28,8 @@ class RolesAndPermissionsSeeder extends Seeder
 
         if ($isFirstRun) {
             Role::findOrCreate('Staff')->syncPermissions([
-                Permission::ViewFamilies,
-                Permission::ManageFamilies,
+                Permission::ViewHouseholds,
+                Permission::ManageHouseholds,
                 Permission::ViewTags,
                 Permission::PrintTags,
                 Permission::ReceiveDonations,

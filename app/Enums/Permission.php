@@ -10,8 +10,8 @@ namespace App\Enums;
  */
 enum Permission: string
 {
-    case ViewFamilies = 'families.view';
-    case ManageFamilies = 'families.manage';
+    case ViewHouseholds = 'households.view';
+    case ManageHouseholds = 'households.manage';
     case ViewTags = 'tags.view';
     case PrintTags = 'tags.print';
     case ReceiveDonations = 'donations.receive';
@@ -29,8 +29,8 @@ enum Permission: string
     public function label(): string
     {
         return match ($this) {
-            self::ViewFamilies => 'See families',
-            self::ManageFamilies => 'Register and change families',
+            self::ViewHouseholds => 'See households',
+            self::ManageHouseholds => 'Register and change households',
             self::ViewTags => 'See tags',
             self::PrintTags => 'Print tags',
             self::ReceiveDonations => 'Receive donations',
@@ -50,15 +50,15 @@ enum Permission: string
     public function description(): string
     {
         return match ($this) {
-            self::ViewFamilies => 'Look at names, addresses, children and wishes, including earlier years.',
-            self::ManageFamilies => 'Interview families, and edit this year\'s registrations.',
+            self::ViewHouseholds => 'Look at names, addresses, children and wishes, including earlier years.',
+            self::ManageHouseholds => 'Interview households, and edit this year\'s registrations.',
             self::ViewTags => 'Look at tags and the print log. Tags show no names.',
-            self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to families.',
+            self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to households.',
             self::ReceiveDonations => 'Scan gift tags as gifts come back, and mark them complete or needing a reprint. Shows no names.',
             self::MarkBagsReady => 'Scan bag tags, see which gifts are missing, and confirm substitutes. Shows wishes, but no names.',
-            self::RunPickup => 'Check families in when they arrive, call them up, check their ID, give gift cards, and mark bags as picked up. This shows names, phone numbers, appointment times and family sizes, but not the rest of the registration.',
+            self::RunPickup => 'Check households in when they arrive, call them up, check their ID, give gift cards, and mark bags as picked up. This shows names, phone numbers, appointment times and household sizes, but not the rest of the registration.',
             self::ViewWarehouseDisplay => 'Open the pickup day screen with the numbers of the bags to get. It shows no names.',
-            self::ViewWaitingRoomDisplay => 'Open the pickup day screen with the names and numbers of the families that have been called.',
+            self::ViewWaitingRoomDisplay => 'Open the pickup day screen with the names and numbers of the households that have been called.',
             self::ManageWaitingRoomVideos => 'Upload, order and delete the videos that play on the waiting room display.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',

@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\WaitingRoomVideo;
 
 /**
- * The screen in the waiting room: a video, and the families that have been called on pickup day.
+ * The screen in the waiting room: a video, and the households that have been called on pickup day.
  *
  * It shows names, which are also called out loud.
  */
 class WaitingRoomDisplayController extends DisplayController
 {
-    /** Longer than in the warehouse, because families aren't watching the screen all the time. */
+    /** Longer than in the warehouse, because households aren't watching the screen all the time. */
     private const NEW_FOR_SECONDS = 60;
 
     protected string $view = 'waiting-room-display';
@@ -26,18 +26,18 @@ class WaitingRoomDisplayController extends DisplayController
     }
 
     /**
-     * Every family that is called up and doesn't have its bag yet, the newest call first.
+     * Every household that is called up and doesn't have its bag yet, the newest call first.
      *
      * @return list<array{number: string, name: string, isNew: bool}>
      */
-    protected function families(): array
+    protected function households(): array
     {
-        return Family::query()->calledUp()->with('programYear')->get()
+        return Household::query()->calledUp()->with('programYear')->get()
             ->reverse()
-            ->map(fn (Family $family) => [
-                'number' => $family->full_number,
-                'name' => $family->guardian_name,
-                'isNew' => $family->called_up_at->gt(now()->subSeconds(self::NEW_FOR_SECONDS)),
+            ->map(fn (Household $household) => [
+                'number' => $household->full_number,
+                'name' => $household->guardian_name,
+                'isNew' => $household->called_up_at->gt(now()->subSeconds(self::NEW_FOR_SECONDS)),
             ])
             ->values()
             ->all();

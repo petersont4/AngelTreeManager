@@ -12,7 +12,7 @@ class AddressSuggestionsController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        abort_unless($request->user()->canAny([Permission::ManageFamilies->value, Permission::ManageLocations->value]), 403);
+        abort_unless($request->user()->canAny([Permission::ManageHouseholds->value, Permission::ManageLocations->value]), 403);
 
         $request->validate(['typed' => ['required', 'string', 'max:255']]);
 

@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\Gender;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Wish;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Carbon;
@@ -22,8 +22,8 @@ class ChildFactory extends Factory
     public function definition(): array
     {
         return [
-            'family_id' => Family::factory(),
-            'last_name' => fn (array $attributes) => Family::query()->findOrFail($attributes['family_id'])->guardian_last_name,
+            'household_id' => Household::factory(),
+            'last_name' => fn (array $attributes) => Household::query()->findOrFail($attributes['household_id'])->guardian_last_name,
             'birthday' => fake()->dateTimeBetween('-12 years +1 day', '-2 months')->format('Y-m-d'),
             'gender' => fake()->randomElement([Gender::Girl, Gender::Boy]),
             'first_name' => fn (array $attributes) => fake()->firstName(match ($attributes['gender']) {

@@ -6,7 +6,7 @@ use App\Enums\Permission;
 use App\Enums\TagStepType;
 use App\Filament\Pages\TagsNotReturned;
 use App\Filament\Resources\Tags\Pages\ListTags;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -46,10 +46,10 @@ class TagsNotReturnedTest extends TestCase
 
     private function wish(string $description, ?ProgramYear $year = null): Wish
     {
-        $family = Family::factory()->for($year ?? $this->year)->create();
-        $family->forceFill(['completed_at' => now()])->save();
+        $household = Household::factory()->for($year ?? $this->year)->create();
+        $household->forceFill(['completed_at' => now()])->save();
 
-        return $family->children()
+        return $household->children()
             ->create(['first_name' => 'Secretname', 'last_name' => 'Secretname', 'birthday' => '2021-03-04'])
             ->wishes()->create(['position' => 1, 'description' => $description]);
     }

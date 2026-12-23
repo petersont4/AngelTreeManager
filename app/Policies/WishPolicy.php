@@ -6,7 +6,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Models\Wish;
 
-/** Who may work with tags. The wishes themselves are changed by editing the family. */
+/** Who may work with tags. The wishes themselves are changed by editing the household. */
 class WishPolicy
 {
     public function viewAny(User $user): bool
@@ -38,21 +38,21 @@ class WishPolicy
     public function print(User $user, Wish $wish): bool
     {
         return $user->can(Permission::PrintTags->value)
-            && $wish->child->family->isComplete()
-            && $wish->child->family->programYear->is_current;
+            && $wish->child->household->isComplete()
+            && $wish->child->household->programYear->is_current;
     }
 
     /** For people who print tags, and those who already decide this for tags that come back. */
     public function requestReprint(User $user, Wish $wish): bool
     {
         return $user->canAny([Permission::PrintTags->value, Permission::ReceiveDonations->value])
-            && $wish->child->family->programYear->is_current;
+            && $wish->child->household->programYear->is_current;
     }
 
     /** Gifts come back for the current year only. */
     public function receive(User $user, Wish $wish): bool
     {
         return $user->can(Permission::ReceiveDonations->value)
-            && $wish->child->family->programYear->is_current;
+            && $wish->child->household->programYear->is_current;
     }
 }

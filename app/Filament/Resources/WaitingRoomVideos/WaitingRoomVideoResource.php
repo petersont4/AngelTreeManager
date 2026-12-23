@@ -83,7 +83,7 @@ class WaitingRoomVideoResource extends Resource
                     ->modalDescription('The file is deleted from the server, and the video stops playing in the waiting room.'),
             ])
             ->emptyStateHeading('No videos yet')
-            ->emptyStateDescription('Without a video, the waiting room display shows the called families on the whole screen.');
+            ->emptyStateDescription('Without a video, the waiting room display shows the called households on the whole screen.');
     }
 
     public static function getPages(): array

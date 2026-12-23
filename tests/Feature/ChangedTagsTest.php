@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\TagStepType;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -58,14 +58,14 @@ class ChangedTagsTest extends TestCase
         $this->year->locations()->attach([$this->mall->id, $this->bank->id, $this->library->id]);
 
         // Turns 7 while the tags are out.
-        $family = Family::factory()->for($this->year)->create();
-        $this->child = $family->children()->create([
+        $household = Household::factory()->for($this->year)->create();
+        $this->child = $household->children()->create([
             'first_name' => 'Ana', 'last_name' => 'Example', 'birthday' => '2020-12-01', 'gender' => 'girl',
             'shirt_size' => 'Youth S', 'pants_size' => '6X', 'shoe_size' => '12',
         ]);
         $this->art = $this->child->wishes()->create(['position' => 1, 'description' => 'Art set']);
         $this->ball = $this->child->wishes()->create(['position' => 2, 'description' => 'Soccer ball']);
-        $family->forceFill(['completed_at' => now(), 'pickup_at' => '2027-12-18 09:00'])->save();
+        $household->forceFill(['completed_at' => now(), 'pickup_at' => '2027-12-18 09:00'])->save();
 
         $this->printTag($this->art, $this->mall);
         $this->printTag($this->ball, $this->bank);
