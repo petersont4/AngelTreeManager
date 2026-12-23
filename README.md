@@ -41,6 +41,18 @@ The database lives in the `db-data` Docker volume. To back it up:
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
 
+### Address suggestions
+
+While somebody types an address, the site suggests matching ones from
+[OpenStreetMap](https://www.openstreetmap.org/copyright). It asks a
+[Photon](https://github.com/komoot/photon) server, and sends it only what is typed
+in the address box and a rough area. No key is needed, and typing the whole
+address by hand always works.
+
+The normal server is Photon's public one. It is meant for occasional searches and
+can be down at any time. For heavy use, run your own Photon server and set
+`ADDRESS_SEARCH_URL` in `.env`, or leave that empty to turn the suggestions off.
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -68,6 +80,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
+| `app/Filament/Forms` | Our own form fields, such as the address box with suggestions |
 | `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |

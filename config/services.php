@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    // Suggests addresses while people type. A Photon server, which has the addresses of OpenStreetMap.
+    // Leave the URL empty to turn the suggestions off. The country is a two-letter code.
+    'address_search' => [
+        'url' => env('ADDRESS_SEARCH_URL', 'https://photon.komoot.io/api'),
+        'country' => env('ADDRESS_SEARCH_COUNTRY', 'US'),
+    ],
+
 ];
