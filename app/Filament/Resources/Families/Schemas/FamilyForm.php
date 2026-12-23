@@ -6,6 +6,7 @@ use App\Enums\Gender;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
 use App\Models\Family;
+use App\Models\Note;
 use App\Models\ProgramYear;
 use App\Support\Barcode;
 use Closure;
@@ -57,6 +58,11 @@ class FamilyForm
                 Section::make()
                     ->columnSpanFull()
                     ->schema([self::registrationNote('Note about the family')]),
+                Section::make('Changes')
+                    ->description('What was changed after the registration was finished, newest first.')
+                    ->columnSpanFull()
+                    ->visible(fn (?Family $record, string $operation) => $operation === 'view' && $record->changeNotes->isNotEmpty())
+                    ->schema(fn (?Family $record) => self::changeNotes($record)),
             ]);
     }
 
@@ -80,12 +86,18 @@ class FamilyForm
                 ->listWithLineBreaks()
                 ->formatStateUsing(fn (string $state) => Barcode::readable($state))
                 ->placeholder('Not scanned yet'),
-            TextEntry::make('previousFamily.full_number')
-                ->label('Earlier record')
-                ->visible(fn (?Family $record) => $record?->previous_family_id !== null)
-                ->url(fn (Family $record) => FamilyResource::getUrl('view', ['record' => $record->previousFamily]))
-                ->color('primary'),
         ];
+    }
+
+    /** @return array<Component> */
+    private static function changeNotes(?Family $family): array
+    {
+        return $family?->changeNotes()->with('user')->get()
+            ->map(fn (Note $note) => TextEntry::make("change{$note->id}")
+                ->label($note->created_at->format('M j, Y g:i A').($note->user ? " by {$note->user->name}" : ''))
+                ->state(explode("\n", $note->body))
+                ->listWithLineBreaks())
+            ->all() ?? [];
     }
 
     /** @return array<Component> */

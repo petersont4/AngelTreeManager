@@ -46,12 +46,6 @@ class Child extends Model
         return $this->belongsTo(Family::class);
     }
 
-    /** @return BelongsTo<self, $this> */
-    public function previousChild(): BelongsTo
-    {
-        return $this->belongsTo(self::class, 'previous_child_id');
-    }
-
     /** @return HasMany<Wish, $this> */
     public function wishes(): HasMany
     {

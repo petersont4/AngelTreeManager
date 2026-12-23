@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Families\Pages;
 
 use App\Filament\Resources\Families\FamilyResource;
 use App\Filament\Resources\Families\Pages\Concerns\FinishesRegistration;
+use App\Support\FamilyChanges;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -33,6 +34,11 @@ class EditFamily extends EditRecord
         } finally {
             $this->finishing = false;
         }
+    }
+
+    public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
+    {
+        FamilyChanges::record($this->getRecord(), fn () => parent::save($shouldRedirect, $shouldSendSavedNotification));
     }
 
     protected function getSubmitFormLivewireMethodName(): string

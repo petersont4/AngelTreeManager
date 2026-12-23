@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\Families\Pages;
 
 use App\Filament\Resources\Families\FamilyResource;
-use App\Models\Child;
 use App\Models\Family;
 use App\Models\PaperForm;
 use App\Support\Barcode;
+use App\Support\FamilyChanges;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -16,14 +16,12 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
 /**
  * Shown at the end of the interview, for staff to copy onto the family's
- * appointment card. If the names match a record from an earlier year, it also asks whether
- * this is the same family.
+ * appointment card and link that card to the family.
  */
 class ShowPickupDetails extends Page
 {
@@ -32,10 +30,6 @@ class ShowPickupDetails extends Page
     protected static string $resource = FamilyResource::class;
 
     protected static ?string $breadcrumb = 'Pickup details';
-
-    /** Ask about earlier records again, even if that was answered before. */
-    #[Url(as: 'earlier')]
-    public bool $askAgain = false;
 
     /** Open the camera straight away. */
     #[Url(as: 'scan')]
@@ -69,7 +63,6 @@ class ShowPickupDetails extends Page
         return $schema
             ->record($this->getRecord())
             ->components([
-                ...$this->earlierFamilyQuestion(),
                 Section::make()
                     ->schema([
                         $this->largeEntry('full_number')
@@ -122,7 +115,7 @@ class ShowPickupDetails extends Page
     {
         abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
 
-        $form->takeBack();
+        FamilyChanges::record($this->getRecord(), fn () => $form->takeBack());
 
         Notification::make()
             ->success()
@@ -149,7 +142,7 @@ class ShowPickupDetails extends Page
             return;
         }
 
-        if (! $form->giveTo($this->getRecord())) {
+        if (! FamilyChanges::record($this->getRecord(), fn () => $form->giveTo($this->getRecord()))) {
             $other = $form->refresh()->family;
 
             Notification::make()
@@ -168,67 +161,6 @@ class ShowPickupDetails extends Page
             ->send();
 
         $this->redirect(FamilyResource::getUrl('pickup', ['record' => $this->getRecord()]));
-    }
-
-    /** @return array<Section> */
-    private function earlierFamilyQuestion(): array
-    {
-        $family = $this->getRecord();
-
-        if (! FamilyResource::canEdit($family) || ! ($this->askAgain || $family->needsEarlierFamilyCheck())) {
-            return [];
-        }
-
-        $matches = $family->possibleEarlierFamilies();
-
-        return [
-            Section::make('Has this family registered before?')
-                ->description('The names match a record from an earlier year. Linking them copies nothing.')
-                ->icon(Heroicon::OutlinedQuestionMarkCircle)
-                ->iconColor('warning')
-                ->schema([
-                    ...$matches->map(fn (Family $match) => Section::make("{$match->programYear->year}: {$match->guardian_name}, {$match->full_number}")
-                        ->compact()
-                        ->secondary()
-                        ->description($this->describe($match))
-                        ->headerActions([
-                            Action::make("sameAs{$match->id}")
-                                ->label('Yes, same family')
-                                ->action(fn () => $this->answerEarlierFamily($match)),
-                        ])),
-                    Actions::make([
-                        Action::make('notTheSame')
-                            ->label($matches->count() > 1 ? 'No, none of these' : 'No, a different family')
-                            ->color('gray')
-                            ->action(fn () => $this->answerEarlierFamily(null)),
-                    ]),
-                ]),
-        ];
-    }
-
-    private function answerEarlierFamily(?Family $earlier): void
-    {
-        abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
-
-        $this->getRecord()->linkToEarlier($earlier);
-
-        Notification::make()
-            ->success()
-            ->title($earlier ? "Linked to {$earlier->full_number}" : 'Saved as a new family')
-            ->send();
-
-        $this->redirect(FamilyResource::getUrl('pickup', ['record' => $this->getRecord()]));
-    }
-
-    private function describe(Family $family): string
-    {
-        return collect([
-            $family->full_address,
-            $family->phone,
-            $family->children
-                ->map(fn (Child $child) => $child->name.($child->age === null ? '' : " ({$child->age})"))
-                ->join(', '),
-        ])->filter()->join(' · ');
     }
 
     private function largeEntry(string $name): TextEntry

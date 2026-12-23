@@ -14,17 +14,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
- * One household's registration for one program year. Everyone in it shares the address. A family that comes back gets
- * a new record, linked to the old one through previous_family_id.
+ * One household's registration for one program year. Everyone in it shares the
+ * address. A family that comes back another year gets a new record.
  *
- * number, pickup_at, completed_at and previous_family_id are not fillable on
- * purpose: the number is given out when the record is created, complete() sets
- * the next two, and linkToEarlier() the last.
+ * number, pickup_at and completed_at are not fillable on purpose: the number is
+ * given out when the record is created, and complete() sets the other two.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
@@ -49,7 +46,6 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
-            'earlier_family_checked' => 'boolean',
         ];
     }
 
@@ -57,12 +53,6 @@ class Family extends Model
     public function programYear(): BelongsTo
     {
         return $this->belongsTo(ProgramYear::class);
-    }
-
-    /** @return BelongsTo<self, $this> */
-    public function previousFamily(): BelongsTo
-    {
-        return $this->belongsTo(self::class, 'previous_family_id');
     }
 
     /** @return HasMany<Child, $this> */
@@ -75,6 +65,16 @@ class Family extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(Note::class)->orderBy('id');
+    }
+
+    /**
+     * What was changed since the registration was finished, newest first.
+     *
+     * @return HasMany<Note, $this>
+     */
+    public function changeNotes(): HasMany
+    {
+        return $this->hasMany(Note::class)->withAttributes(['type' => NoteType::Change])->latest('id');
     }
 
     /** @return HasOne<Note, $this> */
@@ -157,63 +157,6 @@ class Family extends Model
     {
         return $this->pickup_at !== null
             && ! $this->programYear->appointmentTimes()->contains(fn (Carbon $time) => $time->equalTo($this->pickup_at));
-    }
-
-    /**
-     * Records from earlier years that could be this family: the guardian or one
-     * of the children has the same first and last name.
-     *
-     * @return Collection<int, self>
-     */
-    public function possibleEarlierFamilies(): Collection
-    {
-        $children = $this->children->filter(fn (Child $child) => filled($child->last_name));
-
-        $matches = self::query()
-            ->with(['programYear', 'children'])
-            ->whereHas('programYear', fn (Builder $query) => $query->where('year', '<', $this->programYear->year))
-            ->where(function (Builder $query) use ($children) {
-                $query->where(fn (Builder $query) => $query
-                    ->whereRaw('lower(guardian_first_name) = lower(?)', [$this->guardian_first_name])
-                    ->whereRaw('lower(guardian_last_name) = lower(?)', [$this->guardian_last_name]));
-
-                foreach ($children as $child) {
-                    $query->orWhereHas('children', fn (Builder $query) => $query
-                        ->whereRaw('lower(first_name) = lower(?)', [$child->first_name])
-                        ->whereRaw('lower(last_name) = lower(?)', [$child->last_name]));
-                }
-            })
-            ->get();
-
-        // A family that came several years in a row is offered once, as its newest record.
-        return $matches
-            ->whereNotIn('id', $matches->pluck('previous_family_id')->filter())
-            ->sortByDesc(fn (self $family) => $family->programYear->year)
-            ->values();
-    }
-
-    /** Whether staff still have to say if one of the earlier records is this family. */
-    public function needsEarlierFamilyCheck(): bool
-    {
-        return ! $this->earlier_family_checked && $this->possibleEarlierFamilies()->isNotEmpty();
-    }
-
-    /**
-     * Record staff's answer: this is the same family as the earlier record, or,
-     * with null, none of the earlier records are. Nothing else is copied.
-     */
-    public function linkToEarlier(?self $earlier): void
-    {
-        DB::transaction(function () use ($earlier) {
-            $this->forceFill(['previous_family_id' => $earlier?->id, 'earlier_family_checked' => true])->save();
-
-            foreach ($this->children as $child) {
-                $sameName = $earlier?->children
-                    ->filter(fn (Child $other) => Str::lower($other->first_name) === Str::lower($child->first_name));
-
-                $child->forceFill(['previous_child_id' => $sameName?->count() === 1 ? $sameName->first()->id : null])->save();
-            }
-        });
     }
 
     /**
