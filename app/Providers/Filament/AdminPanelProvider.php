@@ -55,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
             ->globalSearch(TopSearch::class)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
+            ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
             ->userMenuItems([
                 Action::make('colors')
                     ->label('Colors')

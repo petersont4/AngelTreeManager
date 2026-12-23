@@ -53,9 +53,9 @@ class FamiliesTable
                 TextColumn::make('bag_tag')
                     ->label('Bag tag')
                     ->state(fn (Family $record) => match ($record->print_runs_count) {
-                        0 => 'Not printed',
-                        1 => 'Printed once',
-                        default => "Printed {$record->print_runs_count} times",
+                        0 => 'Not yet',
+                        1 => 'Once',
+                        default => "{$record->print_runs_count} times",
                     })
                     ->visibleFrom('xl'),
             ])
@@ -90,6 +90,8 @@ class FamiliesTable
             ->recordActions([
                 ScanCard::make()
                     ->label('Scan card'),
+                PrintBagTags::again()
+                    ->iconButton(),
                 ViewAction::make()
                     ->iconButton(),
                 EditAction::make()

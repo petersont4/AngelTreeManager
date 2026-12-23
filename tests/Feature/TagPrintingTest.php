@@ -404,17 +404,16 @@ class TagPrintingTest extends TestCase
         $this->get('/tags/test-sheet')->assertRedirect('/login');
     }
 
-    public function test_new_bag_tags_are_one_page_per_family_with_every_child(): void
+    public function test_bag_tags_are_one_page_per_family_with_every_child(): void
     {
         $family = $this->family(2);
-        $this->family();
-        $this->family(finished: false);
 
         Livewire::test(ListFamilies::class)
-            ->callAction('printNewBagTags', ['count' => 1])
-            ->assertHasNoFormErrors()
+            ->mountAction('printNewBagTags')
+            ->assertMountedActionModalSee('One finished registration has no bag tag yet')
+            ->callMountedAction()
             ->assertNotified('Ready to print')
-            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
+            ->assertJs($this->openInNewTab(PrintRun::sole()));
 
         $run = PrintRun::sole();
         $code = $run->families->sole()->pivot->tag_code;
@@ -425,21 +424,70 @@ class TagPrintingTest extends TestCase
             ->assertSee('size: letter portrait')
             ->assertSeeInOrder(['27001', 'Maria Example', 'Saturday, December 18, 9:00 AM', '<svg', Barcode::readable($code)], escape: false)
             ->assertSeeInOrder(['27001-0001', 'Girl, age 6', 'Youth S', '6X', '12', 'Art set', 'Soccer ball', '27001-0002', 'Art set', 'Soccer ball'])
-            ->assertDontSee('27002')
             ->assertDontSee('Secretname');
-
-        // The second time takes the other family, and then there are none left.
-        Livewire::test(ListFamilies::class)->callAction('printNewBagTags', ['count' => 100]);
-        $this->assertSame(['27002'], PrintRun::latest('id')->first()->families->map->full_number->all());
-        Livewire::test(ListFamilies::class)
-            ->callAction('printNewBagTags', ['count' => 100])
-            ->assertNotified('Every finished registration already has a bag tag');
-        $this->assertSame(2, PrintRun::count());
 
         Livewire::test(ListPrintRuns::class)->assertTableColumnStateSet('printed', '1 bag tag', $run);
     }
 
-    public function test_a_reprinted_bag_tag_gets_a_new_barcode(): void
+    public function test_every_unprinted_bag_tag_is_printed_at_once(): void
+    {
+        $printed = $this->family();
+        PrintRun::startBags($this->year, auth()->user(), Family::findMany([$printed->id]));
+        $cancelled = $this->family();
+        PrintRun::startBags($this->year, auth()->user(), Family::findMany([$cancelled->id]))->cancel();
+        $new = $this->family();
+        $this->family(finished: false);
+        $this->family(year: ProgramYear::factory()->create(['year' => 2026]));
+
+        Livewire::test(ListFamilies::class)
+            ->mountAction('printNewBagTags')
+            ->assertMountedActionModalSee('2 finished registrations have no bag tag yet')
+            ->callMountedAction()
+            ->assertNotified('Ready to print');
+
+        $this->assertSame([$cancelled->id, $new->id], PrintRun::latest('id')->first()->families->modelKeys());
+        $this->assertSame(3, PrintRun::count());
+
+        // Now there are none left, so it says so without asking anything.
+        Livewire::test(ListFamilies::class)
+            ->mountAction('printNewBagTags')
+            ->assertActionNotMounted()
+            ->assertNotified('Every finished registration already has a bag tag');
+        $this->assertSame(3, PrintRun::count());
+    }
+
+    public function test_a_bag_tag_is_reprinted_from_its_row(): void
+    {
+        [$printed, $notPrinted] = [$this->family(), $this->family()];
+        $first = PrintRun::startBags($this->year, auth()->user(), Family::findMany([$printed->id]));
+        $reprint = fn (Family $family) => TestAction::make('reprintBagTag')->table($family);
+
+        Livewire::test(ListFamilies::class)
+            ->assertActionHidden($reprint($notPrinted))
+            ->callAction($reprint($printed))
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
+
+        $run = PrintRun::latest('id')->first();
+        $this->assertFalse($run->is($first));
+        $this->assertSame('Sam Staff', $run->user->name);
+        $this->assertSame([$printed->id], $run->families->modelKeys());
+        $this->assertNotSame($first->families->sole()->pivot->tag_code, $run->families->sole()->pivot->tag_code);
+
+        // Seeing families is not enough, and earlier years can only be looked at.
+        $staff = auth()->user();
+        $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Interviewer')->givePermissionTo('families.view')));
+        Livewire::test(ListFamilies::class)->assertActionHidden($reprint($printed));
+
+        $this->actingAs($staff);
+        ProgramYear::factory()->create(['year' => 2028])->makeCurrent();
+        Livewire::test(ListFamilies::class)
+            ->filterTable('program_year_id', $this->year->id)
+            ->assertCanSeeTableRecords([$printed])
+            ->assertActionHidden($reprint($printed));
+    }
+
+    public function test_selected_bag_tags_are_reprinted_with_a_new_barcode(): void
     {
         $family = $this->family();
         $unfinished = $this->family(finished: false);

@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Version
+    |--------------------------------------------------------------------------
+    |
+    | Shown at the bottom of every page. This is a fixed value and not a
+    | setting in ".env", so it always matches the code that is running.
+    | The README explains when to raise it.
+    |
+    */
+
+    'version' => '0.7.0',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |
