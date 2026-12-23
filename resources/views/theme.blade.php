@@ -39,4 +39,77 @@
     .dark .fi-input-wrp:not(.fi-invalid):focus-within {
         --tw-ring-color: var(--gray-300);
     }
+
+    /* The list of suggestions under an address box. */
+    .address-input {
+        position: relative;
+    }
+
+    .address-suggestions {
+        position: absolute;
+        z-index: 20;
+        inset-inline: 0;
+        overflow: hidden;
+        border: 1px solid var(--gray-300);
+        border-radius: .5rem;
+        background-color: #fff;
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / .15);
+        font-size: .875rem;
+    }
+
+    .address-suggestions li {
+        padding: .5rem .75rem;
+        cursor: pointer;
+    }
+
+    .address-suggestions li[aria-selected="true"] {
+        background-color: var(--gray-100);
+    }
+
+    .address-suggestions span,
+    .address-suggestions small {
+        display: block;
+    }
+
+    .address-suggestions small,
+    .address-suggestions p {
+        color: var(--gray-600);
+        font-size: .8125rem;
+    }
+
+    .address-suggestions .address-suggestions-note {
+        color: var(--warning-700);
+    }
+
+    .address-suggestions p {
+        padding: .375rem .75rem;
+        border-top: 1px solid var(--gray-200);
+        font-size: .75rem;
+    }
+
+    .address-suggestions a {
+        text-decoration: underline;
+    }
+
+    .dark .address-suggestions {
+        border-color: var(--gray-700);
+        background-color: var(--gray-900);
+    }
+
+    .dark .address-suggestions li[aria-selected="true"] {
+        background-color: var(--gray-800);
+    }
+
+    .dark .address-suggestions small,
+    .dark .address-suggestions p {
+        color: var(--gray-400);
+    }
+
+    .dark .address-suggestions .address-suggestions-note {
+        color: var(--warning-400);
+    }
+
+    .dark .address-suggestions p {
+        border-color: var(--gray-700);
+    }
 </style>

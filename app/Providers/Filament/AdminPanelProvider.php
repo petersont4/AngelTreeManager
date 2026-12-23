@@ -9,6 +9,7 @@ use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
+use App\Http\Controllers\AddressSuggestionsController;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
 use App\Http\Controllers\WarehouseDisplayController;
@@ -83,6 +84,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
+                Route::get('/address-suggestions', AddressSuggestionsController::class)
+                    ->name('address-suggestions');
                 Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
                     ->can(Permission::ManageFamilies->value)
                     ->name('families.blank-forms.store');
