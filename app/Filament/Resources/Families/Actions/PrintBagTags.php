@@ -57,7 +57,8 @@ class PrintBagTags
             ->icon(Heroicon::OutlinedShoppingBag)
             ->color('gray')
             ->authorize('printBagTag')
-            ->visible(fn (Family $record) => $record->print_runs_count > 0)
+            // The families list has counted them already, for all its rows at once.
+            ->visible(fn (Family $record) => ($record->print_runs_count ?? $record->printRuns()->count()) > 0)
             ->requiresConfirmation()
             ->modalHeading(fn (Family $record) => "Reprint the bag tag for {$record->full_number}")
             ->modalDescription('It gets a new barcode and replaces the one printed before.')
