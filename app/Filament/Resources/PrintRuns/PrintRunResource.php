@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\PrintRuns;
 
 use App\Filament\Resources\PrintRuns\Pages\ListPrintRuns;
+use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
+use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
@@ -13,6 +15,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** The print log. Print runs are started from the Tags and Households pages. */
@@ -40,20 +43,34 @@ class PrintRunResource extends Resource
             ->columns([
                 TextColumn::make('created_at')
                     ->label('When')
+                    ->sortable()
                     ->dateTime('M j, Y, g:i A'),
                 TextColumn::make('printed')
                     ->label('Tags')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        DB::raw('(select count(*) from print_run_wish where print_run_id = print_runs.id) + (select count(*) from household_print_run where print_run_id = print_runs.id)'),
+                        $direction,
+                    ))
                     ->state(fn (PrintRun $record) => $record->isForBags()
                         ? $record->households_count.' '.Str::plural('bag tag', $record->households_count)
                         : $record->wishes_count.' '.Str::plural('tag', $record->wishes_count)),
                 TextColumn::make('location.name')
                     ->label('Sent to')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        Location::query()->selectRaw('lower(name)')->whereColumn('locations.id', 'print_runs.location_id'),
+                        $direction,
+                    ))
                     ->placeholder('-'),
                 TextColumn::make('user.name')
                     ->label('Printed by')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        User::query()->selectRaw('lower(name)')->whereColumn('users.id', 'print_runs.user_id'),
+                        $direction,
+                    ))
                     ->visibleFrom('md'),
                 TextColumn::make('status')
                     ->badge()
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(DB::raw('case when cancelled_at is null then 1 else 0 end'), $direction))
                     ->state(fn (PrintRun $record) => $record->isCancelled() ? 'Cancelled' : 'Printed')
                     ->color(fn (PrintRun $record) => $record->isCancelled() ? 'gray' : 'success'),
             ])

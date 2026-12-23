@@ -369,6 +369,75 @@ class Household extends Model
     }
 
     /**
+     * From the start of the registration to the pickup.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByStatus(Builder $query, string $direction = 'asc'): void
+    {
+        $query->orderBy(DB::raw('case when picked_up_at is not null then 3 when completed_at is not null then 2 else 1 end'), $direction);
+    }
+
+    /**
+     * By the number people see: the year, then the household.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByFullNumber(Builder $query, string $direction = 'asc'): void
+    {
+        $query
+            ->orderBy(ProgramYear::query()->select('year')->whereColumn('program_years.id', 'households.program_year_id'), $direction)
+            ->orderBy('number', $direction);
+    }
+
+    /**
+     * By the last name, then the first name, of the child with the lowest number.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByFirstChild(Builder $query, string $direction = 'asc'): void
+    {
+        foreach (['last_name', 'first_name'] as $name) {
+            $query->orderBy(
+                Child::query()->selectRaw("lower({$name})")->whereColumn('household_id', 'households.id')->orderBy('number')->limit(1),
+                $direction,
+            );
+        }
+    }
+
+    /**
+     * Households whose ID was checked go first.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByPickupIdChecked(Builder $query, string $direction = 'asc'): void
+    {
+        $query->orderBy(DB::raw('case when pickup_id_checked_at is null then 1 else 0 end'), $direction);
+    }
+
+    /**
+     * The database's version of giftCardAmount().
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByGiftCardAmount(Builder $query, string $direction = 'asc'): void
+    {
+        $given = GiftCard::query()->select('amount')->whereColumn('household_id', 'households.id');
+
+        $size = '1 + (select count(*) from children where household_id = households.id)'
+            .' + (select count(*) from household_members where household_id = households.id)';
+
+        $forSize = GiftCardAmount::query()
+            ->select('amount')
+            ->whereColumn('program_year_id', 'households.program_year_id')
+            ->whereRaw("people <= {$size}")
+            ->orderByDesc('people')
+            ->limit(1);
+
+        $query->orderBy(DB::raw("coalesce(({$given->toSql()}), ({$forSize->toSql()}))"), $direction);
+    }
+
+    /**
      * Finish the registration and give the household the next open pickup time.
      *
      * @return bool False when every pickup time is taken. The household then stays unfinished.
@@ -601,6 +670,17 @@ class Household extends Model
             ->whereBetween('checked_in_at', [today(), today()->endOfDay()])
             ->whereNull('called_up_at')
             ->whereNull('picked_up_at')
+            ->inCallingOrder();
+    }
+
+    /**
+     * The order that scopeWaiting() describes.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeInCallingOrder(Builder $query): void
+    {
+        $query
             ->orderByRaw('case when arrived_late then 2 when pickup_at <= ? then 1 else 3 end', [now()->format(ProgramYear::APPOINTMENT_FORMAT)])
             ->orderBy('pickup_at')
             ->orderBy('number');
