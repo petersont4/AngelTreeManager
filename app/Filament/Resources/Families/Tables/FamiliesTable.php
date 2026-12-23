@@ -82,10 +82,7 @@ class FamiliesTable
                 Filter::make('needs_new_pickup_time')
                     ->label('Pickup time no longer in the pickup hours')
                     ->toggle()
-                    ->query(fn (Builder $query) => $query
-                        ->where('program_year_id', ProgramYear::current()?->id)
-                        ->whereNotNull('pickup_at')
-                        ->whereNotIn('pickup_at', ProgramYear::current()?->appointmentTimes() ?? [])),
+                    ->query(fn (Builder $query) => $query->outsidePickupHours(ProgramYear::current())),
             ])
             ->recordActions([
                 ScanCard::make()

@@ -53,6 +53,23 @@ class ProgramYear extends Model
         return $this->hasMany(PickupDay::class)->orderBy('date')->orderBy('opens_at');
     }
 
+    /** @return HasMany<GiftCardAmount, $this> */
+    public function giftCardAmounts(): HasMany
+    {
+        return $this->hasMany(GiftCardAmount::class)->orderBy('people');
+    }
+
+    /**
+     * The gift card for a family with this many people. A size that is not on the list
+     * gets the amount of the next smaller one.
+     *
+     * @return float|null Null when this year has no gift cards.
+     */
+    public function giftCardAmountFor(int $people): ?float
+    {
+        return $this->giftCardAmounts->last(fn (GiftCardAmount $amount) => $amount->people <= $people)?->amount;
+    }
+
     /** @return BelongsToMany<Location, $this> */
     public function locations(): BelongsToMany
     {

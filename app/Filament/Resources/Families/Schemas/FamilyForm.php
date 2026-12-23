@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Families\Schemas;
 
 use App\Enums\Gender;
+use App\Filament\Forms\AddressInput;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
@@ -133,8 +134,8 @@ class FamilyForm
                 ->label('Guardian\'s birthday')
                 ->validationAttribute('guardian\'s birthday')
                 ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('guardian_birthday'), $livewire)),
-            self::neededToFinish(TextInput::make('address'))
-                ->maxLength(255)
+            self::neededToFinish(AddressInput::make('address'))
+                ->fillUsing(fn (Set $set, array $address) => self::fillInAddress($set, $address))
                 ->live(onBlur: true)
                 ->belowContent(fn (Get $get, Page $livewire) => self::duplicateAddressWarning($get, $livewire))
                 ->columnSpanFull(),
@@ -384,6 +385,19 @@ class FamilyForm
                     $set("{$list}.{$key}.last_name", $name);
                 }
             }
+        }
+    }
+
+    /**
+     * Fill in a suggested address. What the suggestion leaves out becomes empty, so that
+     * nothing stays behind from another address. Address 2 is not part of it.
+     *
+     * @param  array<string, string>  $address
+     */
+    private static function fillInAddress(Set $set, array $address): void
+    {
+        foreach ($address as $field => $value) {
+            $set($field, $value === '' ? null : $value);
         }
     }
 
