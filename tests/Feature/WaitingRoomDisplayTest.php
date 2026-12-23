@@ -134,7 +134,7 @@ class WaitingRoomDisplayTest extends TestCase
         $this->openAs('Waiting room display');
 
         $this->get('/')->assertRedirect('/waiting-room-display');
-        $this->get('/dashboard')->assertOk()->assertSee('/waiting-room-display')->assertDontSee('/warehouse-display');
+        $this->get('/displays')->assertOk()->assertSee('/waiting-room-display')->assertDontSee('/warehouse-display');
         $this->get('/warehouse-display')->assertForbidden();
         $this->get('/households')->assertForbidden();
     }
@@ -144,7 +144,7 @@ class WaitingRoomDisplayTest extends TestCase
         $this->openAs('Warehouse display');
 
         $this->get('/waiting-room-display')->assertForbidden();
-        $this->get('/dashboard')->assertDontSee('/waiting-room-display');
+        $this->get('/displays')->assertOk()->assertDontSee('/waiting-room-display');
     }
 
     public function test_a_screen_that_is_logged_out_is_told_so_and_sent_to_the_login_page(): void

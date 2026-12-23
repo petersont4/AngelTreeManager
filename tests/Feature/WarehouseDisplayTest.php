@@ -192,7 +192,7 @@ class WarehouseDisplayTest extends TestCase
         $this->openAs('Warehouse display');
 
         $this->get('/')->assertRedirect('/warehouse-display');
-        $this->get('/dashboard')->assertOk()->assertSee('/warehouse-display');
+        $this->get('/displays')->assertOk()->assertSee('/warehouse-display');
         $this->get('/households')->assertForbidden();
         $this->get('/tags')->assertForbidden();
     }
@@ -202,7 +202,7 @@ class WarehouseDisplayTest extends TestCase
         $this->openAs('Volunteer');
 
         $this->get('/warehouse-display')->assertForbidden();
-        $this->get('/')->assertDontSee('/warehouse-display');
+        $this->get('/displays')->assertForbidden();
     }
 
     public function test_a_screen_that_is_logged_out_is_told_so_and_sent_to_the_login_page(): void
