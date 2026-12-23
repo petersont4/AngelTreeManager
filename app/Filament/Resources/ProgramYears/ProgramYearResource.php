@@ -13,14 +13,19 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class ProgramYearResource extends Resource
 {
     protected static ?string $model = ProgramYear::class;
 
+    protected static ?string $navigationLabel = 'Program years';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 1;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Site setup';
 
     protected static ?string $recordTitleAttribute = 'year';
 

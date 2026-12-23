@@ -3,14 +3,13 @@
 namespace App\Filament\Auth;
 
 use App\Enums\ColorScheme;
+use App\Filament\ColorSchemeField;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Models\SiteSetting;
-use App\Models\User;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
@@ -21,7 +20,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Js;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -61,17 +59,12 @@ class EditProfile extends BaseEditProfile
                 'Click one to see how it looks, then save it. Only you see these. If an administrator changes the site\'s default colors, yours change to them too.',
                 'colorsForm',
                 'saveColors',
-                [$this->changeSiteDefaultAction()],
             ),
         ]);
     }
 
-    /**
-     * One section of the page: a form with a Save button of its own.
-     *
-     * @param  array<Action>  $extraActions
-     */
-    private function section(string $id, string $heading, string $description, string $form, string $saveMethod, array $extraActions = []): Component
+    /** One section of the page: a form with a Save button of its own. */
+    private function section(string $id, string $heading, string $description, string $form, string $saveMethod): Component
     {
         return Form::make([
             Section::make($heading)
@@ -82,7 +75,6 @@ class EditProfile extends BaseEditProfile
                 ->footer([
                     Actions::make([
                         Action::make($saveMethod)->label('Save')->submit($saveMethod),
-                        ...$extraActions,
                     ]),
                 ]),
         ])
@@ -204,7 +196,7 @@ class EditProfile extends BaseEditProfile
         return $schema
             ->statePath('colorsData')
             ->components([
-                self::schemeField()->label('Your colors')->hiddenLabel(),
+                ColorSchemeField::make('color_scheme')->label('Your colors')->hiddenLabel(),
             ]);
     }
 
@@ -218,96 +210,5 @@ class EditProfile extends BaseEditProfile
         $user->save();
 
         Notification::make()->success()->title('Your colors are saved')->send();
-    }
-
-    private function changeSiteDefaultAction(): Action
-    {
-        return Action::make('changeSiteDefault')
-            ->label('Change the site\'s default')
-            ->color('gray')
-            ->visible(fn () => auth()->user()->isAdministrator())
-            ->requiresConfirmation()
-            ->modalIconColor('warning')
-            ->modalHeading('Change the colors for everyone?')
-            ->modalDescription(fn () => self::siteDefaultWarning())
-            ->fillForm(fn () => ['color_scheme' => SiteSetting::current()->color_scheme])
-            ->schema([
-                self::schemeField()->label('Site\'s default colors'),
-            ])
-            ->modalSubmitActionLabel('Change for everyone')
-            ->action(function (array $data) {
-                $settings = SiteSetting::current();
-
-                if ($data['color_scheme'] === $settings->color_scheme) {
-                    Notification::make()
-                        ->title('Nothing changed')
-                        ->body('Those are already the site\'s default colors.')
-                        ->send();
-
-                    return;
-                }
-
-                $settings->changeColorScheme($data['color_scheme']);
-
-                Notification::make()->success()->title('The colors are changed for everyone')->send();
-
-                // Closing the window ends its preview, so load the page to show the new colors.
-                $this->redirect(self::getUrl());
-            });
-    }
-
-    private static function siteDefaultWarning(): string
-    {
-        $count = User::query()->whereNotNull('color_scheme')->count();
-
-        return 'Everyone gets the new default, and any colors people picked for themselves are replaced. This cannot be undone. '
-            .match ($count) {
-                0 => 'Right now, nobody has picked their own.',
-                1 => 'Right now, 1 person has picked their own.',
-                default => "Right now, {$count} people have picked their own.",
-            };
-    }
-
-    private static function schemeField(): Radio
-    {
-        return Radio::make('color_scheme')
-            ->options(ColorScheme::options())
-            ->enum(ColorScheme::class)
-            ->required()
-            ->extraAttributes(self::previewAttributes());
-    }
-
-    /**
-     * Shows a choice on the screen as soon as it is clicked, without saving it.
-     *
-     * Every color on the page comes from the --primary-* variables, so changing those
-     * in the browser recolors everything. Closing the window for the site's default
-     * removes its field, and destroy() then puts back what was there before.
-     *
-     * @return array<string, string>
-     */
-    private static function previewAttributes(): array
-    {
-        $shades = [];
-
-        foreach (ColorScheme::cases() as $scheme) {
-            $shades[$scheme->value] = $scheme->shades();
-        }
-
-        return [
-            'x-data' => '{
-                schemes: '.Js::from($shades).',
-                before: document.documentElement.style.cssText,
-                preview(scheme) {
-                    for (const [shade, color] of Object.entries(this.schemes[scheme])) {
-                        document.documentElement.style.setProperty(`--primary-${shade}`, color)
-                    }
-                },
-                destroy() {
-                    document.documentElement.style.cssText = this.before
-                },
-            }',
-            'x-on:change' => 'preview($event.target.value)',
-        ];
     }
 }

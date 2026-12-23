@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Filament\Pages\DefaultColors;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Filament\Resources\Locations\LocationResource;
 use App\Filament\Resources\ProgramYears\ProgramYearResource;
@@ -142,6 +143,7 @@ class TopSearch implements GlobalSearchProvider
             ['Permission levels', 'permissions roles access settings', RoleResource::getUrl(), RoleResource::canViewAny()],
             ['Paper measurements', 'tag tags size settings print test sheet', TagResource::getUrl(parameters: ['action' => 'paperMeasurements']), auth()->user()->can('create', PrintRun::class)],
             ['Colors', 'theme look settings', Filament::getProfileUrl().'#colors', true],
+            ['Default colors', 'theme look settings site setup', DefaultColors::getUrl(), DefaultColors::canAccess()],
             ['Your account', 'profile name username email password settings', Filament::getProfileUrl(), true],
         ])
             ->filter(fn (array $page) => $page[3] && Str::containsAll("{$page[0]} {$page[1]}", preg_split('/\s+/u', $search), ignoreCase: true))
