@@ -18,6 +18,7 @@ use App\Support\Barcode;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -558,6 +559,25 @@ class HouseholdRegistrationTest extends TestCase
             ->assertCanNotSeeTableRecords([$old])
             ->filterTable('program_year_id', $old->program_year_id)
             ->assertCanSeeTableRecords([$old]);
+    }
+
+    public function test_long_names_wrap_so_they_do_not_push_other_columns_off_the_screen(): void
+    {
+        foreach (['guardian_name', 'children.name', 'pickup_at'] as $column) {
+            Livewire::test(ListHouseholds::class)->assertTableColumnExists($column, fn (TextColumn $column) => $column->canWrap());
+        }
+    }
+
+    public function test_clicking_a_row_opens_the_view_page(): void
+    {
+        $household = $this->register();
+
+        $table = Livewire::test(ListHouseholds::class)
+            ->assertTableActionDoesNotExist('view')
+            ->assertTableActionVisible('edit', $household)
+            ->instance()->getTable();
+
+        $this->assertSame("/households/{$household->id}", parse_url($table->getRecordUrl($household), PHP_URL_PATH));
     }
 
     public function test_changed_pickup_hours_can_be_followed_up(): void

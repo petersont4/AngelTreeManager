@@ -103,7 +103,8 @@ class CheckIn extends Page implements HasTable
                 TextColumn::make('full_number')
                     ->label('Household'),
                 TextColumn::make('guardian_name')
-                    ->label('Name'),
+                    ->label('Name')
+                    ->wrap(),
                 TextColumn::make('pickup_at')
                     ->label('Appointment')
                     ->formatStateUsing(fn (Household $record) => $record->pickup_at->format($record->pickup_at->isToday() ? 'g:i A' : 'M j, g:i A')),

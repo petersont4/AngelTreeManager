@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -12,6 +11,7 @@ class UsersTable
 {
     public static function configure(Table $table): Table
     {
+        // No Edit button: a row opens the edit page.
         return $table
             ->defaultSort('name')
             ->columns([
@@ -35,9 +35,6 @@ class UsersTable
             ->filters([
                 TernaryFilter::make('is_active')
                     ->label('Can sign in'),
-            ])
-            ->recordActions([
-                EditAction::make(),
             ]);
     }
 }
