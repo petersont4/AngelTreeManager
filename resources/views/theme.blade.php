@@ -40,6 +40,16 @@
         --tw-ring-color: var(--gray-300);
     }
 
+    /*
+     * The arrow next to a heading that sorts a list sits in the space between two columns, so it
+     * makes no column wider. Otherwise the last columns of a wide list would go off the screen.
+     */
+    .fi-ta-header-cell-sort-btn .fi-icon {
+        width: 1rem;
+        height: 1rem;
+        margin-inline-end: -1.25rem;
+    }
+
     /* The list of suggestions under an address box. */
     .address-input {
         position: relative;

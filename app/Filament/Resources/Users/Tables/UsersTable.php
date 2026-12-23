@@ -2,10 +2,12 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Filament\SortText;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class UsersTable
 {
@@ -17,20 +19,23 @@ class UsersTable
             ->columns([
                 TextColumn::make('name')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(query: SortText::by('name')),
                 TextColumn::make('username')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable(query: SortText::by('username')),
                 TextColumn::make('email')
+                    ->sortable(query: SortText::by('email'))
                     ->placeholder('None')
                     ->searchable()
                     ->visibleFrom('md'),
                 TextColumn::make('roles.name')
                     ->label('Permission level')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->withMin('roles', 'name')->orderBy('roles_min_name', $direction))
                     ->badge(),
                 IconColumn::make('is_active')
                     ->label('Can sign in')
-                    ->boolean(),
+                    ->boolean()
+                    ->sortable(),
             ])
             ->filters([
                 TernaryFilter::make('is_active')
