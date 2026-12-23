@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Locations\Schemas;
 
+use App\Filament\Forms\AddressFields;
 use App\Filament\Forms\AddressInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -34,8 +36,20 @@ class LocationForm
             TextInput::make('name')
                 ->required()
                 ->maxLength(255)
-                ->unique(table: 'locations', ignoreRecord: true),
-            AddressInput::make('address'),
+                ->unique(table: 'locations', ignoreRecord: true)
+                ->columnSpanFull(),
+            AddressInput::make('address')
+                ->columnSpanFull(),
+            AddressFields::address2()
+                ->placeholder('Suite, unit or floor')
+                ->columnSpanFull(),
+            Grid::make(['default' => 1, 'sm' => 3])
+                ->columnSpanFull()
+                ->schema([
+                    AddressFields::city(),
+                    AddressFields::state(),
+                    AddressFields::zip(),
+                ]),
             TextInput::make('contact_name')
                 ->label('Contact person')
                 ->maxLength(255),
