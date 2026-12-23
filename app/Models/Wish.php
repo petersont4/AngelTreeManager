@@ -19,6 +19,16 @@ use Illuminate\Support\Str;
 #[Fillable(['position', 'description'])]
 class Wish extends Model
 {
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'substituted_at' => 'datetime',
+        ];
+    }
+
     /** @return BelongsTo<Child, $this> */
     public function child(): BelongsTo
     {
@@ -39,6 +49,34 @@ class Wish extends Model
     public function allPrintRuns(): BelongsToMany
     {
         return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Who confirmed that something else is in the bag for this wish.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function substitutedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'substituted_by');
+    }
+
+    /** True when the tag did not come back and something else was put in the bag, see Family::markBagReady(). */
+    public function isSubstituted(): bool
+    {
+        return $this->substituted_at !== null;
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeSubstituted(Builder $query): void
+    {
+        $query->whereNotNull('substituted_at');
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeNotSubstituted(Builder $query): void
+    {
+        $query->whereNull('substituted_at');
     }
 
     /**

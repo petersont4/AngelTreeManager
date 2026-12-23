@@ -48,6 +48,7 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'bag_ready_at' => 'datetime',
         ];
     }
 
@@ -121,6 +122,21 @@ class Family extends Model
     public function allPrintRuns(): BelongsToMany
     {
         return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Who marked the family's bag ready.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function bagReadyBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'bag_ready_by');
+    }
+
+    public function isBagReady(): bool
+    {
+        return $this->bag_ready_at !== null;
     }
 
     /**
