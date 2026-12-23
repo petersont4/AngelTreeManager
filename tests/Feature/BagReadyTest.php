@@ -180,10 +180,12 @@ class BagReadyTest extends TestCase
         [$damaged, $late] = $this->wishes($family)->all();
         $this->receive($damaged, needsReprint: true);
         $this->assertSame(1, Wish::needsReprint()->count());
+        $this->assertSame(1, Wish::pending()->count());
 
         $family->markBagReady(auth()->user(), [$damaged->id, $late->id]);
 
         $this->assertSame(0, Wish::needsReprint()->count());
+        $this->assertSame(0, Wish::pending()->count());
         $this->assertNull($damaged->refresh()->needsReprintStep());
 
         $this->receive($late->refresh());

@@ -23,7 +23,8 @@
         background-color: var(--gray-900);
     }
 
-    .fi-topbar :focus-visible {
+    /* Not the search field: its box already gets an outline of its own, below. */
+    .fi-topbar :focus-visible:not(.fi-input) {
         outline: 2px solid #fff;
         outline-offset: 2px;
     }
