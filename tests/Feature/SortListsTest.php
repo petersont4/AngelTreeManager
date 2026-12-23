@@ -34,10 +34,6 @@ class SortListsTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected string $seeder = RolesAndPermissionsSeeder::class;
-
-    protected bool $seed = true;
-
     private ProgramYear $year;
 
     private User $admin;
@@ -45,6 +41,8 @@ class SortListsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->seed(RolesAndPermissionsSeeder::class);
 
         $this->travelTo('2027-12-18 09:00');
         $this->admin = User::factory()->create(['name' => 'Alex Admin'])->assignRole('Administrator');
