@@ -224,7 +224,7 @@ class UpNextTest extends TestCase
         Family::query()->find($family->id)->undoCallUp();
 
         $page->call('refreshFamily')
-            ->assertNotified('Someone else already changed this family')
+            ->assertNotified("Someone else already changed family {$family->full_number}")
             ->assertRedirect(GiftCards::getUrl());
         $this->assertFalse($family->refresh()->isPickedUp());
     }

@@ -57,6 +57,9 @@ class AdminPanelProvider extends PanelProvider
             ]))
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
             ->globalSearch(TopSearch::class)
+            // The bell. App\Filament\Alert and App\Filament\PopupNotification decide what goes in its list.
+            ->databaseNotifications()
+            ->databaseNotificationsPollingInterval('15s')
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
             ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
             ->userMenuItems([

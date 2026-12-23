@@ -76,7 +76,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
-| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
+| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds. `Alert.php` has the alerts behind the bell, and who gets each one |
 | `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, the warehouse display, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |

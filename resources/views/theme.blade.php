@@ -14,7 +14,9 @@
     .fi-topbar .fi-logo,
     .fi-sidebar-header .fi-logo,
     .fi-topbar > .fi-icon-btn,
-    .fi-topbar > .fi-icon-btn:hover {
+    .fi-topbar > .fi-icon-btn:hover,
+    .fi-topbar .fi-topbar-database-notifications-btn,
+    .fi-topbar .fi-topbar-database-notifications-btn:hover {
         color: #fff;
     }
 

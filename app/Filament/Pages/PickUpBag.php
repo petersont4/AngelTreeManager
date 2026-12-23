@@ -277,7 +277,7 @@ class PickUpBag extends Page
     {
         Notification::make()
             ->warning()
-            ->title('Someone else already changed this family')
+            ->title("Someone else already changed family {$this->family->full_number}")
             ->body('This list shows where it is now.')
             ->send();
 
