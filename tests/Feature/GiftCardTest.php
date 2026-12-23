@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\FamilyStatus;
+use App\Enums\Permission;
 use App\Filament\Pages\GiftCards;
 use App\Filament\Pages\PickUpBag;
 use App\Filament\Resources\Families\FamilyResource;
@@ -138,9 +139,6 @@ class GiftCardTest extends TestCase
 
         $page()->set('lastFour', '1234')->set('signature', self::SIGNATURE)->callAction('pickedUp');
         $shows(null, 0);
-
-        $page()->callAction('undoPickedUp');
-        $shows('27001', 0);
     }
 
     public function test_the_id_has_to_be_checked_and_can_be_checked_here(): void
@@ -214,7 +212,7 @@ class GiftCardTest extends TestCase
         $this->assertNull($family->fresh()->giftCard);
     }
 
-    public function test_the_status_says_picked_up_until_it_is_undone(): void
+    public function test_the_status_says_picked_up(): void
     {
         $unfinished = Family::factory()->for($this->year)->create();
         $waiting = $this->family();
@@ -236,38 +234,41 @@ class GiftCardTest extends TestCase
         $page = fn (Family $family) => Livewire::test(ViewFamily::class, ['record' => $family->id]);
         $page($family)->assertSchemaComponentVisible('status', 'content');
         $page($waiting)->assertSchemaComponentHidden('status', 'content')->assertDontSee('Picked up');
-
-        $family->undoPickedUp();
-
-        Livewire::test(ListFamilies::class)->assertTableColumnStateSet('status', FamilyStatus::Finished, $family);
-        $page($family)->assertSchemaComponentHidden('status', 'content')->assertDontSee('Picked up');
     }
 
-    public function test_the_card_can_be_corrected_and_keeps_its_amount(): void
+    public function test_changes_after_the_pickup_do_not_change_what_was_given(): void
     {
         $family = $this->family();
         $family->markPickedUp($this->staff, '1234', self::SIGNATURE);
 
-        // Neither of these changes what was given.
         $this->year->giftCardAmounts()->update(['amount' => 10]);
         $family->children()->create(['first_name' => 'Leo', 'last_name' => 'Example']);
 
-        Livewire::test(PickUpBag::class, ['family' => $family->fresh()])
-            ->assertSee(['Picked up', '1234', '$25'])
-            ->callAction('undoPickedUp')
-            ->assertRedirect(PickUpBag::getUrl(['family' => $family]));
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertSee(['1234', '$25']);
+    }
 
-        $this->assertTrue($family->fresh()->isCalledUp());
+    public function test_the_address_of_a_picked_up_family_opens_its_own_page(): void
+    {
+        $family = $this->family();
+        $family->markPickedUp($this->staff, '1234', self::SIGNATURE);
+        $address = PickUpBag::getUrl(['family' => $family]);
 
-        Livewire::test(PickUpBag::class, ['family' => $family->fresh()])
-            ->assertSet('lastFour', '1234')
-            ->assertSet('signature', self::SIGNATURE)
-            ->set('lastFour', '5678')
-            ->callAction('pickedUp');
+        $this->get($address)->assertRedirect(FamilyResource::getUrl('view', ['record' => $family]));
 
-        $this->assertSame(1, GiftCard::count());
-        $this->assertSame('5678', $family->fresh()->giftCard->last_four);
-        $this->assertSame(25.0, $family->fresh()->giftCard->amount);
+        // This person can't see families.
+        $this->actingAs(User::factory()->create()->givePermissionTo(Permission::RunPickup->value));
+        $this->get($address)->assertRedirect(GiftCards::getUrl());
+    }
+
+    public function test_a_row_opens_the_family_without_a_button(): void
+    {
+        $family = $this->family();
+
+        $table = Livewire::test(GiftCards::class)
+            ->assertTableActionDoesNotExist('open')
+            ->instance()->getTable();
+
+        $this->assertSame(PickUpBag::getUrl(['family' => $family]), $table->getRecordUrl($family));
     }
 
     public function test_two_people_cannot_finish_the_same_pickup(): void
@@ -279,8 +280,7 @@ class GiftCardTest extends TestCase
 
         Family::find($family->id)->markPickedUp($this->staff, '1234', self::SIGNATURE);
 
-        $page->call('mountAction', 'pickedUp')
-            ->assertSee(['Not picked up after all', '1234']);
+        $page->call('mountAction', 'pickedUp');
 
         $this->assertSame('1234', $family->fresh()->giftCard->last_four);
     }

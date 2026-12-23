@@ -187,13 +187,6 @@ class UpNextTest extends TestCase
         $this->assertTrue($family->pickedUpBy->is($this->staff));
         $this->assertCount(0, Family::query()->calledUp()->get());
         $this->assertFalse($family->checkIn($this->staff));
-
-        Livewire::test(PickUpBag::class, ['family' => $family])
-            ->assertActionHidden('pickedUp')
-            ->callAction('undoPickedUp');
-
-        $this->assertTrue($family->refresh()->isCalledUp());
-        $this->assertNull($family->picked_up_by);
     }
 
     public function test_undoing_a_call_gives_the_family_its_place_back(): void

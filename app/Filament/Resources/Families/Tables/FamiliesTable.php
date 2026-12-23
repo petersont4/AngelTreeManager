@@ -5,10 +5,10 @@ namespace App\Filament\Resources\Families\Tables;
 use App\Enums\FamilyStatus;
 use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\Actions\ScanCard;
+use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -23,6 +23,8 @@ class FamiliesTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'children', 'paperForms'])->withCount('printRuns'))
             ->defaultSort('id', 'desc')
+            // Without a View button, Filament would open the edit page instead.
+            ->recordUrl(fn (Family $record) => FamilyResource::getUrl('view', ['record' => $record]))
             ->searchable()
             ->searchPlaceholder('Name, phone or number')
             ->searchUsing(fn (Builder $query, string $search) => $query->search($search))
@@ -43,11 +45,14 @@ class FamiliesTable
                 TextColumn::make('children.name')
                     ->label('Children')
                     ->listWithLineBreaks()
+                    // One long name would push the columns after it off the screen.
+                    ->wrap()
                     ->visibleFrom('lg'),
                 TextColumn::make('pickup_at')
                     ->label('Pickup')
                     ->dateTime('D, M j, g:i A')
                     ->placeholder('None yet')
+                    ->wrap()
                     ->sortable()
                     ->visibleFrom('md'),
                 TextColumn::make('bag_tag')
@@ -89,8 +94,6 @@ class FamiliesTable
                 ScanCard::make()
                     ->label('Scan card'),
                 PrintBagTags::again()
-                    ->iconButton(),
-                ViewAction::make()
                     ->iconButton(),
                 EditAction::make()
                     ->iconButton(),
