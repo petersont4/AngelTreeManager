@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\ColorScheme;
 use App\Models\Family;
-use App\Models\ProgramYear;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -38,27 +37,18 @@ class WarehouseDisplayController extends Controller
     /**
      * The bags to get, first called first.
      *
-     * Only today's calls, so a bag nobody marked as picked up yesterday is not in the way.
-     *
      * @return list<array{number: string, isNew: bool}>
      */
     private function bags(): array
     {
-        $year = ProgramYear::current();
-
-        if ($year === null) {
-            return [];
-        }
-
-        return $year->families()
+        return Family::query()
             ->calledUp()
-            ->where('called_up_at', '>=', today())
+            ->with('programYear')
             ->get()
             ->map(fn (Family $family) => [
-                'number' => $family->setRelation('programYear', $year)->full_number,
+                'number' => $family->full_number,
                 'isNew' => $family->called_up_at->gt(now()->subSeconds(self::NEW_FOR_SECONDS)),
             ])
-            ->values()
             ->all();
     }
 }

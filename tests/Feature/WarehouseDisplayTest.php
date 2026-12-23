@@ -61,6 +61,32 @@ class WarehouseDisplayTest extends TestCase
             ]);
     }
 
+    public function test_a_bag_comes_and_goes_with_the_steps_of_pickup_day(): void
+    {
+        $staff = User::factory()->create();
+        $family = Family::factory()->for($this->year)->create();
+        $family->forceFill(['pickup_at' => '2027-12-18 10:00:00'])->save();
+        $this->openAs('Warehouse display');
+
+        $shows = fn (int $bags) => $this->getJson('/warehouse-display')->assertJsonCount($bags, 'bags');
+
+        $this->assertTrue($family->checkIn($staff));
+        $shows(0);
+
+        $this->assertTrue($family->callUp($staff));
+        $shows(1);
+
+        $this->assertTrue($family->undoCallUp());
+        $shows(0);
+
+        $this->assertTrue($family->callUp($staff));
+        $this->assertTrue($family->markPickedUp($staff));
+        $shows(0);
+
+        $this->assertTrue($family->undoPickedUp());
+        $shows(1);
+    }
+
     public function test_a_bag_stands_out_for_the_first_half_minute(): void
     {
         $this->family('2027-12-18 10:00:00');
