@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Actions;
 
+use App\Filament\OpenPrintRun;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use Filament\Actions\Action;
@@ -44,7 +45,7 @@ class PrintBagTags
                     return;
                 }
 
-                $livewire->redirect(route('filament.admin.print-runs.sheets', $run));
+                OpenPrintRun::inNewTab($run, $livewire);
             });
     }
 
@@ -58,9 +59,11 @@ class PrintBagTags
             ->modalHeading('Print bag tags for the selected families')
             ->modalDescription('Every bag tag gets a new barcode. One printed before is replaced.')
             ->modalSubmitActionLabel('Record and open the pages')
-            ->action(fn (Collection $records, Component $livewire) => $livewire->redirect(
-                route('filament.admin.print-runs.sheets', PrintRun::startBags(ProgramYear::current(), auth()->user(), $records)),
-            ));
+            ->action(fn (Collection $records, Component $livewire) => OpenPrintRun::inNewTab(
+                PrintRun::startBags(ProgramYear::current(), auth()->user(), $records),
+                $livewire,
+            ))
+            ->deselectRecordsAfterCompletion();
     }
 
     private static function waiting(): int

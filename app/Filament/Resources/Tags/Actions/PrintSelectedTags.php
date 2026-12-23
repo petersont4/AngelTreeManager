@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Tags\Actions;
 
+use App\Filament\OpenPrintRun;
 use App\Models\Child;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -40,7 +41,8 @@ class PrintSelectedTags
             ->modalHeading('Print the selected tags')
             ->schema(fn (Collection $records) => self::fields($records))
             ->modalSubmitActionLabel('Record and open the sheets')
-            ->action(fn (Collection $records, array $data, Livewire $livewire) => self::print($records, $data, $livewire));
+            ->action(fn (Collection $records, array $data, Livewire $livewire) => self::print($records, $data, $livewire))
+            ->deselectRecordsAfterCompletion();
     }
 
     /**
@@ -89,6 +91,6 @@ class PrintSelectedTags
         $year = ProgramYear::current();
         $run = PrintRun::start($year, $year->tagLocations()->findOrFail($data['location_id']), auth()->user(), $wishes);
 
-        $livewire->redirect(route('filament.admin.print-runs.sheets', $run));
+        OpenPrintRun::inNewTab($run, $livewire);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Tags\Actions;
 
+use App\Filament\OpenPrintRun;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\Wish;
@@ -51,7 +52,7 @@ class PrintNewTagsAction
                     $action->halt();
                 }
 
-                $livewire->redirect(route('filament.admin.print-runs.sheets', $run));
+                OpenPrintRun::inNewTab($run, $livewire);
             });
     }
 

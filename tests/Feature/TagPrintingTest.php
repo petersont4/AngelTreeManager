@@ -21,6 +21,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -81,6 +82,11 @@ class TagPrintingTest extends TestCase
         return PrintRun::query()->where('id', '>', $before ?? 0)->first();
     }
 
+    private function openInNewTab(PrintRun $run): string
+    {
+        return 'window.open('.Js::from(route('filament.admin.print-runs.sheets', $run)).', "_blank")';
+    }
+
     public function test_every_printed_tag_gets_its_own_random_code(): void
     {
         $wishes = $this->family(3)->children->flatMap->wishes;
@@ -99,7 +105,8 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListTags::class)
             ->callAction('printNewTags', ['location_id' => $this->mall->id, 'count' => 3])
             ->assertHasNoFormErrors()
-            ->assertRedirect('/print-log/'.PrintRun::sole()->id.'/sheets');
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $run = PrintRun::sole();
         $this->assertTrue($run->location->is($this->mall));
@@ -159,7 +166,8 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListTags::class)
             ->callAction(TestAction::make('print')->table($wish), ['location_id' => $this->bank->id])
             ->assertHasNoFormErrors()
-            ->assertRedirect('/print-log/'.PrintRun::max('id').'/sheets');
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $this->assertSame(['Bank', 'Mall'], $wish->printRuns->map(fn (PrintRun $run) => $run->location->name)->all());
 
@@ -378,7 +386,8 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListFamilies::class)
             ->callAction('printNewBagTags', ['count' => 1])
             ->assertHasNoFormErrors()
-            ->assertRedirect('/print-log/'.PrintRun::sole()->id.'/sheets');
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $run = PrintRun::sole();
         $code = $run->families->sole()->pivot->tag_code;
