@@ -30,7 +30,7 @@ class SiteSetupTest extends TestCase
     public function test_administrators_see_every_page(): void
     {
         $this->assertSame(
-            ['Program years', 'Locations', 'Users', 'Permission levels', 'Default colors'],
+            ['Program years', 'Locations', 'Users', 'Permission levels', 'Default colors', 'Waiting room videos'],
             $this->siteSetupMenuFor(Role::ADMINISTRATOR),
         );
     }

@@ -3,10 +3,10 @@
     server for new numbers every few seconds, says so when it can't, and has the full screen button.
 
     Each page adds its own styles, its own parts, and a script with a show() function that puts
-    current.families on the screen. $families and $time come from a DisplayController, and $empty is
-    what $families looks like with nobody in it.
+    current.families on the screen. $data comes from a DisplayController, and $empty is what its
+    families look like with nobody there.
 --}}
-@props(['title', 'heading', 'families', 'empty', 'time', 'colors', 'styles', 'script'])
+@props(['title', 'heading', 'data', 'empty', 'colors', 'styles', 'script'])
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -55,7 +55,7 @@
         const problem = document.getElementById('problem');
         const fullScreen = document.getElementById('full-screen');
 
-        let current = @json(['time' => $time, 'families' => $families]);
+        let current = @json($data);
 
         {{ $script }}
 
@@ -69,23 +69,47 @@
             const shown = families.length > 0 ? families : [{ number: whenEmpty }];
 
             list.classList.toggle('empty', families.length === 0);
-            more.hidden = true;
+            if (more) {
+                more.hidden = true;
+            }
 
             list.replaceChildren(...shown.map((family) => {
                 const item = document.createElement('li');
                 item.textContent = family.number;
                 item.classList.toggle('new', family.isNew ?? false);
 
+                if (family.name) {
+                    const name = document.createElement('span');
+                    name.textContent = family.name;
+                    item.prepend(name);
+                }
+
                 return item;
             }));
 
+            list.style.fontSize = `${biggest}vh`;
+            list.querySelectorAll('span').forEach(fitName);
             shrink(list, biggest, smallest);
 
-            // If they do not all fit at the smallest size, count the rest.
+            // If they do not all fit at the smallest size, drop the last ones, and count them if the page has a place for that.
             for (let left = 1; isTooBig(list) && list.children.length > 1; left++) {
                 list.lastElementChild.remove();
-                more.textContent = `+ ${left} more`;
-                more.hidden = false;
+
+                if (more) {
+                    more.textContent = `+ ${left} more`;
+                    more.hidden = false;
+                }
+            }
+        }
+
+        // A name is sized from the number it goes with, so it still fits when the whole list shrinks.
+        function fitName(name) {
+            for (let size = 50; isTooBig(name) && size > 25; size -= 5) {
+                name.style.fontSize = `${size}%`;
+            }
+
+            if (isTooBig(name)) {
+                name.style.webkitLineClamp = 3;
             }
         }
 
@@ -131,7 +155,7 @@
                     showProblem('');
                 }
             } catch {
-                showProblem(`Not connected. These numbers are from ${current.time}. Trying again.`);
+                showProblem(`Not connected. This is from ${current.time}. Trying again.`);
             }
 
             draw();

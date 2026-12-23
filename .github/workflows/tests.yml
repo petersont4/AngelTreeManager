@@ -76,6 +76,14 @@ jobs:
         run: |
           curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
 
+      - name: Uploaded videos can be saved, are served in parts, and survive a rebuild
+        run: |
+          docker compose exec app php -r 'exit(ini_get("upload_max_filesize") === "2000M" ? 0 : 1);'
+          docker compose exec app sh -c 'mkdir -p storage/app/public/waiting-room-videos && echo 0123456789 > storage/app/public/waiting-room-videos/check.mp4'
+          docker compose up -d --force-recreate app
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/up -o /dev/null
+          test "$(curl --fail --silent -H "Range: bytes=2-4" http://localhost:8080/storage/waiting-room-videos/check.mp4)" = "234"
+
       - name: DuckDB, which loads the addresses, runs in the container
         run: docker compose exec -T app duckdb -c "SELECT 1"
 
