@@ -173,6 +173,24 @@ class CheckInTest extends TestCase
         $this->assertTrue($family->refresh()->isCheckedIn());
     }
 
+    public function test_staff_are_told_when_the_bag_is_not_ready(): void
+    {
+        $this->travelTo('2027-12-18 08:55');
+        $code = $this->cardFor($family = $this->family('2027-12-18 09:00'));
+
+        // It does not keep the family from being checked in.
+        $page = Livewire::test(CheckIn::class)
+            ->call('scan', $code)
+            ->assertSet('result.title', 'Checked in')
+            ->assertSet('result.family.isBagReady', false);
+
+        $this->assertTrue($family->refresh()->markBagReady($this->staff));
+
+        $page->call('scan', $code)
+            ->assertSet('result.title', 'Already checked in')
+            ->assertSet('result.family.isBagReady', true);
+    }
+
     public function test_the_code_can_be_typed_in_any_way(): void
     {
         $this->travelTo('2027-12-18 08:55');

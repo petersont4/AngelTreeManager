@@ -41,4 +41,11 @@ class WishPolicy
             && $wish->child->family->isComplete()
             && $wish->child->family->programYear->is_current;
     }
+
+    /** Gifts come back for the current year only. */
+    public function receive(User $user, Wish $wish): bool
+    {
+        return $user->can(Permission::ReceiveDonations->value)
+            && $wish->child->family->programYear->is_current;
+    }
 }

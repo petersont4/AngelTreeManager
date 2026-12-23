@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Enums\NoteType;
 use App\Support\Barcode;
+use App\Support\PersonName;
 use App\Support\Phone;
 use Closure;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +52,7 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'bag_ready_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'arrived_late' => 'boolean',
             'called_up_at' => 'datetime',
@@ -133,6 +136,122 @@ class Family extends Model
     public function allPrintRuns(): BelongsToMany
     {
         return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Who marked the family's bag ready.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function bagReadyBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'bag_ready_by');
+    }
+
+    public function isBagReady(): bool
+    {
+        return $this->bag_ready_at !== null;
+    }
+
+    /**
+     * The wishes that still keep the bag from being ready: the gift is not back, and nothing was put in its place.
+     *
+     * @return Collection<int, Wish>
+     */
+    public function missingWishes(): Collection
+    {
+        return Wish::query()
+            ->with('child.family.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->notSubstituted()
+            ->get()
+            ->sortBy(fn (Wish $wish) => [$wish->child->number, $wish->position])
+            ->values();
+    }
+
+    /**
+     * The wishes that something else was put in the bag for.
+     *
+     * @return Collection<int, Wish>
+     */
+    public function substitutedWishes(): Collection
+    {
+        return Wish::query()
+            ->with('child.family.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->substituted()
+            ->get()
+            ->sortBy(fn (Wish $wish) => [$wish->child->number, $wish->position])
+            ->values();
+    }
+
+    /**
+     * Mark the bag ready, if every gift is in it.
+     *
+     * @param  array<int>  $substituted  The missing wishes that staff confirmed something else was put in for.
+     * @return bool False when a wish is missing that nobody confirmed. Nothing is saved then.
+     */
+    public function markBagReady(User $user, array $substituted = []): bool
+    {
+        return DB::transaction(function () use ($user, $substituted) {
+            // Lock the row, so two people with the same bag cannot both mark it.
+            $family = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if ($family->isBagReady()) {
+                $this->refresh();
+
+                return true;
+            }
+
+            $missing = $family->missingWishes();
+
+            if ($missing->except($substituted)->isNotEmpty()) {
+                return false;
+            }
+
+            $missing->each(fn (Wish $wish) => $wish->forceFill([
+                'substituted_at' => now(),
+                'substituted_by' => $user->id,
+            ])->save());
+
+            return $this->forceFill(['bag_ready_at' => now(), 'bag_ready_by' => $user->id])->save();
+        });
+    }
+
+    /** Take the mark back when it was a mistake. Its substitutes have to be confirmed again. */
+    public function markBagNotReady(): void
+    {
+        DB::transaction(function () {
+            Wish::query()
+                ->whereIn('child_id', $this->children()->reorder()->select('id'))
+                ->update(['substituted_at' => null, 'substituted_by' => null]);
+
+            $this->forceFill(['bag_ready_at' => null, 'bag_ready_by' => null])->save();
+        });
+    }
+
+    /** Whether this printed copy of the bag tag is from a printing that was cancelled. */
+    public function isBagCodeCancelled(string $code): bool
+    {
+        return $this->allPrintRuns()
+            ->where('family_print_run.tag_code', Barcode::plain($code))
+            ->whereNotNull('cancelled_at')
+            ->exists();
+    }
+
+    /** Find the family by any code its bag tag ever had, also one that was replaced. */
+    public static function findByBagCode(string $code): ?self
+    {
+        return self::query()
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->first();
+    }
+
+    /** The code on the newest bag tag. Null when none was printed, or every printing was cancelled. */
+    public function currentBagCode(): ?string
+    {
+        return $this->printRuns()->first()?->pivot->tag_code;
     }
 
     /**
@@ -378,34 +497,34 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, a family or child number, or the code on a bag tag or appointment card.
+     * Find families by the name of anyone in the household, phone, a family or child number, or the code on a bag tag or appointment card.
      *
      * @param  Builder<self>  $query
      */
     public function scopeSearch(Builder $query, string $search): void
     {
         $query->where(function (Builder $query) use ($search) {
-            $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
+            $query->where(fn (Builder $query) => PersonName::search($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
-                ->orWhereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($search)))
+                ->orWhere(fn (Builder $query) => $query->whereCode($search))
                 // A whole number, however it is typed.
                 ->when(strlen(Phone::digits($search)) >= 10, fn (Builder $query) => $query->orWhere('phone', Phone::format($search)))
-                ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
-                ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
+                ->orWhereHas('children', fn (Builder $query) => PersonName::search($query, $search))
+                ->orWhereHas('householdMembers', fn (Builder $query) => PersonName::search($query, $search))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });
     }
 
     /**
-     * Every word must be in the first or last name, so "maria exa" finds Maria Example.
+     * The family that has this bag tag or appointment card. Any bag tag it ever had counts, so a replaced one is still recognized.
      *
-     * @param  Builder<covariant Model>  $query
+     * @param  Builder<self>  $query
      */
-    private static function whereName(Builder $query, string $search, string $first, string $last): void
+    public function scopeWhereCode(Builder $query, string $code): void
     {
-        foreach (preg_split('/\s+/u', trim($search)) as $word) {
-            $query->where(fn (Builder $query) => $query->whereLike($first, "%{$word}%")->orWhereLike($last, "%{$word}%"));
-        }
+        $query->where(fn (Builder $query) => $query
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($code))));
     }
 
     /**

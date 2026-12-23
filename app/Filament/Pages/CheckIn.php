@@ -49,7 +49,7 @@ class CheckIn extends Page implements HasTable
     /**
      * What came of the last scan. It is drawn in the browser, because it also shows inside the camera window.
      *
-     * @var array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string}, canCheckInAnyway?: bool}|null
+     * @var array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool}|null
      */
     #[Locked]
     public ?array $result = null;
@@ -202,7 +202,7 @@ class CheckIn extends Page implements HasTable
         $this->result = $this->tryCheckIn($family, $onAnotherDay);
     }
 
-    /** @return array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string}, canCheckInAnyway?: bool} */
+    /** @return array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool} */
     private function tryCheckIn(Family $family, bool $onAnotherDay): array
     {
         $year = $family->programYear;
@@ -228,6 +228,7 @@ class CheckIn extends Page implements HasTable
             'number' => $family->full_number,
             'name' => $family->guardian_name,
             'appointment' => $family->pickup_at->format($family->pickup_at->isToday() ? 'g:i A' : 'l, F j \a\t g:i A'),
+            'isBagReady' => $family->isBagReady(),
         ]];
 
         if ($family->isPickedUp()) {
