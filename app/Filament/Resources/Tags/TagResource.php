@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Tags;
 
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Filament\Resources\Tags\Tables\TagsTable;
 use App\Models\Wish;
@@ -37,15 +37,15 @@ class TagResource extends Resource
     }
 
     /**
-     * Tags have no page of their own, so the top search bar and the scan button open the family's registration.
-     * People who may see tags but not families get the Tags list instead.
+     * Tags have no page of their own, so the top search bar and the scan button open the household's registration.
+     * People who may see tags but not households get the Tags list instead.
      *
      * @param  Wish  $record
      */
     public static function getGlobalSearchResultUrl(Model $record): string
     {
-        return FamilyResource::canView($record->child->family)
-            ? FamilyResource::getUrl('view', ['record' => $record->child->family])
+        return HouseholdResource::canView($record->child->household)
+            ? HouseholdResource::getUrl('view', ['record' => $record->child->household])
             : self::getUrl(parameters: ['search' => $record->child->full_number]);
     }
 

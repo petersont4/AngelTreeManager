@@ -1,10 +1,10 @@
-{{-- The button on the CheckIn page that calls the next family up. In the camera window too, see check-in/result. --}}
+{{-- The button on the CheckIn page that calls the next household up. In the camera window too, see check-in/result. --}}
 <div x-data="{ busy: false }">
     <template x-if="$wire.next">
         <div class="check-in-next">
             <div>
                 <p>Next to call</p>
-                <p class="check-in-family" x-text="`${$wire.next.number}, ${$wire.next.name}`"></p>
+                <p class="check-in-household" x-text="`${$wire.next.number}, ${$wire.next.name}`"></p>
                 <p x-text="`Appointment: ${$wire.next.appointment}${$wire.next.isLate ? ', arrived late' : ''}${$wire.next.isBagReady ? '' : ', bag not ready'}`"></p>
             </div>
             <x-filament::button

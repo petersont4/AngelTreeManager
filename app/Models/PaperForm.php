@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * An appointment card: a blank form printed ahead for a family to take home. Its barcode is
- * linked to the family at the interview, and finds the family again on pickup day.
+ * An appointment card: a blank form printed ahead for a household to take home. Its barcode is
+ * linked to the household at the interview, and finds the household again on pickup day.
  */
 class PaperForm extends Model
 {
@@ -44,34 +44,34 @@ class PaperForm extends Model
     }
 
     /**
-     * Give this form to a family, next to any others it has.
+     * Give this form to a household, next to any others it has.
      *
-     * @return bool False when it already belongs to another family.
+     * @return bool False when it already belongs to another household.
      */
-    public function giveTo(Family $family): bool
+    public function giveTo(Household $household): bool
     {
-        return DB::transaction(function () use ($family) {
-            // Lock the row, so the same form cannot go to two families at once.
+        return DB::transaction(function () use ($household) {
+            // Lock the row, so the same form cannot go to two households at once.
             $form = self::query()->lockForUpdate()->findOrFail($this->id);
 
-            if ($form->family_id !== null && $form->family_id !== $family->id) {
+            if ($form->household_id !== null && $form->household_id !== $household->id) {
                 return false;
             }
 
-            return $form->forceFill(['family_id' => $family->id])->save();
+            return $form->forceFill(['household_id' => $household->id])->save();
         });
     }
 
-    /** Take this form away from its family. It can be given out again. */
+    /** Take this form away from its household. It can be given out again. */
     public function takeBack(): void
     {
-        $this->forceFill(['family_id' => null])->save();
+        $this->forceFill(['household_id' => null])->save();
     }
 
-    /** @return BelongsTo<Family, $this> */
-    public function family(): BelongsTo
+    /** @return BelongsTo<Household, $this> */
+    public function household(): BelongsTo
     {
-        return $this->belongsTo(Family::class);
+        return $this->belongsTo(Household::class);
     }
 
     /** @return BelongsTo<User, $this> */

@@ -3,7 +3,7 @@
     <x-scanner
         kind="code"
         label="Scan a bag tag"
-        help="The barcode is on the page attached to the family's bag."
+        help="The barcode is on the page attached to the household's bag."
         instructions="Hold the bag tag's barcode up to the camera."
         failed="No barcode could be read. Try again closer up, or type the code under the barcode."
         x-on:scanned="$wire.scan($event.detail)"

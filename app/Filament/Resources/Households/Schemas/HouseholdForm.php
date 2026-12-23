@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Filament\Resources\Families\Schemas;
+namespace App\Filament\Resources\Households\Schemas;
 
 use App\Enums\Gender;
 use App\Filament\Forms\AddressFields;
 use App\Filament\Forms\AddressInput;
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Note;
 use App\Models\ProgramYear;
 use App\Support\Barcode;
@@ -35,8 +35,8 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
-/** The questions in the family interview. */
-class FamilyForm
+/** The questions in the household interview. */
+class HouseholdForm
 {
     public static function configure(Schema $schema): Schema
     {
@@ -45,13 +45,13 @@ class FamilyForm
                 Section::make('Registration')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->columnSpanFull()
-                    // The family's page starts with the pickup details, which say the same.
-                    ->hidden(fn (?Family $record, string $operation) => $operation === 'create' || ($operation === 'view' && $record->isComplete()))
+                    // The household's page starts with the pickup details, which say the same.
+                    ->hidden(fn (?Household $record, string $operation) => $operation === 'create' || ($operation === 'view' && $record->isComplete()))
                     ->schema(self::registrationEntries()),
-                Section::make('Family')
+                Section::make('Household')
                     ->columns(2)
                     ->columnSpanFull()
-                    ->schema(self::familyFields()),
+                    ->schema(self::householdFields()),
                 Section::make('Children')
                     ->description('Only the children who should get tags.')
                     ->columnSpanFull()
@@ -62,12 +62,12 @@ class FamilyForm
                     ->schema([self::householdMembersField()]),
                 Section::make()
                     ->columnSpanFull()
-                    ->schema([self::registrationNote('Note about the family')]),
+                    ->schema([self::registrationNote('Note about the household')]),
                 Section::make('Changes')
                     ->description('What was changed after the registration was finished, newest first.')
                     ->columnSpanFull()
-                    ->visible(fn (?Family $record, string $operation) => $operation === 'view' && $record->changeNotes->isNotEmpty())
-                    ->schema(fn (?Family $record) => self::changeNotes($record)),
+                    ->visible(fn (?Household $record, string $operation) => $operation === 'view' && $record->changeNotes->isNotEmpty())
+                    ->schema(fn (?Household $record) => self::changeNotes($record)),
             ]);
     }
 
@@ -76,7 +76,7 @@ class FamilyForm
     {
         return [
             TextEntry::make('full_number')
-                ->label('Family number'),
+                ->label('Household number'),
             TextEntry::make('status')
                 ->badge(),
             TextEntry::make('pickup_at')
@@ -92,9 +92,9 @@ class FamilyForm
     }
 
     /** @return array<Component> */
-    private static function changeNotes(?Family $family): array
+    private static function changeNotes(?Household $household): array
     {
-        return $family?->changeNotes()->with('user')->get()
+        return $household?->changeNotes()->with('user')->get()
             ->map(fn (Note $note) => TextEntry::make("change{$note->id}")
                 ->label($note->created_at->format('M j, Y g:i A').($note->user ? " by {$note->user->name}" : ''))
                 ->state(explode("\n", $note->body))
@@ -103,10 +103,10 @@ class FamilyForm
     }
 
     /** @return array<Component> */
-    private static function familyFields(): array
+    private static function householdFields(): array
     {
         return [
-            View::make('families.scan-id')
+            View::make('households.scan-id')
                 ->hiddenOn('view')
                 ->columnSpanFull(),
             TextInput::make('guardian_first_name')
@@ -238,7 +238,7 @@ class FamilyForm
             ]);
     }
 
-    /** One note, for the family or a child. Clearing the box deletes the note. */
+    /** One note, for the household or a child. Clearing the box deletes the note. */
     private static function registrationNote(string $label): Group
     {
         return Group::make([
@@ -397,33 +397,33 @@ class FamilyForm
         return method_exists($livewire, 'isFinishing') && $livewire->isFinishing();
     }
 
-    /** The year this family belongs to, or will belong to once it is saved. */
+    /** The year this household belongs to, or will belong to once it is saved. */
     private static function programYear(Page $livewire): ProgramYear
     {
         return $livewire->getRecord()?->programYear ?? ProgramYear::current();
     }
 
     /**
-     * The address is what tells households apart, so a second family at the same one is probably a mistake.
+     * The address is what tells households apart, so a second household at the same one is probably a mistake.
      *
      * @return array<Component|Action>
      */
     private static function duplicateAddressWarning(Get $get, Page $livewire): array
     {
-        $families = self::programYear($livewire)->familiesAt($get('address'), $get('address_2'), $get('zip'), except: $livewire->getRecord());
+        $households = self::programYear($livewire)->householdsAt($get('address'), $get('address_2'), $get('zip'), except: $livewire->getRecord());
 
-        if ($families->isEmpty()) {
+        if ($households->isEmpty()) {
             return [];
         }
 
         return [
             Text::make('This address is already registered this year:')
                 ->color('warning'),
-            ...$families->map(fn (Family $family) => Action::make("sameAddress{$family->id}")
-                ->label($family->guardian_name)
+            ...$households->map(fn (Household $household) => Action::make("sameAddress{$household->id}")
+                ->label($household->guardian_name)
                 ->link()
                 ->extraAttributes(['style' => 'text-decoration: underline'])
-                ->url(FamilyResource::getUrl('view', ['record' => $family]))
+                ->url(HouseholdResource::getUrl('view', ['record' => $household]))
                 ->openUrlInNewTab()),
         ];
     }

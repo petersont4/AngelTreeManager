@@ -2,14 +2,14 @@
 
 namespace Database\Factories;
 
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\ProgramYear;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<Family>
+ * @extends Factory<Household>
  */
-class FamilyFactory extends Factory
+class HouseholdFactory extends Factory
 {
     /**
      * Define the model's default state.
@@ -41,6 +41,6 @@ class FamilyFactory extends Factory
                 'id_checked' => true,
                 'completed_at' => now(),
             ])
-            ->afterCreating(fn (Family $family) => $family->assignPickupTime());
+            ->afterCreating(fn (Household $household) => $household->assignPickupTime());
     }
 }

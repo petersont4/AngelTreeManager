@@ -1,9 +1,9 @@
-{{-- Part of the ViewFamily page. --}}
+{{-- Part of the ViewHousehold page. --}}
 <div style="display: grid; gap: 1rem">
     <x-scanner
         kind="code"
         label="Scan the appointment card"
-        help="Links this card to the family, so it can be scanned on pickup day."
+        help="Links this card to the household, so it can be scanned on pickup day."
         instructions="Hold the card's barcode up to the camera."
         failed="No barcode could be read. Try again closer up, or type the code under the barcode."
         :start-now="$scanNow"

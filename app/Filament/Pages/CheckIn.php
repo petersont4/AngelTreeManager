@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Alert;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\PaperForm;
 use App\Support\Barcode;
 use BackedEnum;
@@ -25,8 +25,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Pickup day: staff scan a family's appointment card when it arrives, and the
- * family joins the waiting list. The same person calls the families up from there.
+ * Pickup day: staff scan a household's appointment card when it arrives, and the
+ * household joins the waiting list. The same person calls the households up from there.
  */
 class CheckIn extends Page implements HasTable
 {
@@ -38,9 +38,9 @@ class CheckIn extends Page implements HasTable
 
     protected static ?string $title = 'Check-in';
 
-    protected ?string $subheading = 'Scan a family\'s appointment card when it arrives. When a spot opens, call the next one.';
+    protected ?string $subheading = 'Scan a household\'s appointment card when it arrives. When a spot opens, call the next one.';
 
-    /** What was typed: the code on a card or, for a family without its card, a name or number. */
+    /** What was typed: the code on a card or, for a household without its card, a name or number. */
     public string $typed = '';
 
     /** The name or number that was looked up, when it was not a code. */
@@ -50,13 +50,13 @@ class CheckIn extends Page implements HasTable
     /**
      * What came of the last scan. It is drawn in the browser, because it also shows inside the camera window.
      *
-     * @var array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool}|null
+     * @var array{color: string, title: string, body: string, household?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool}|null
      */
     #[Locked]
     public ?array $result = null;
 
     /**
-     * The family to call next, for the button that calls it. Drawn in the browser too, for the same reason.
+     * The household to call next, for the button that calls it. Drawn in the browser too, for the same reason.
      *
      * @var array{id: int, number: string, name: string, appointment: string, isBagReady: bool, isLate: bool}|null
      */
@@ -71,9 +71,9 @@ class CheckIn extends Page implements HasTable
     /** Livewire calls this before the page is drawn, also each time the waiting list refreshes. */
     public function rendering(): void
     {
-        $family = Family::query()->waiting()->with('programYear')->first();
+        $household = Household::query()->waiting()->with('programYear')->first();
 
-        $this->next = $family ? [...$this->describe($family), 'isLate' => $family->arrived_late] : null;
+        $this->next = $household ? [...$this->describe($household), 'isLate' => $household->arrived_late] : null;
     }
 
     public function content(Schema $schema): Schema
@@ -89,23 +89,23 @@ class CheckIn extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Family::query()->waiting()->with(['programYear', 'checkedInBy']))
+            ->query(fn () => Household::query()->waiting()->with(['programYear', 'checkedInBy']))
             ->heading('Waiting list')
-            ->description('In the order to call them: by appointment time, then by family number. Late families wait until the appointments are caught up.')
-            // Other people check families in too, and the order changes as time passes.
+            ->description('In the order to call them: by appointment time, then by household number. Late households wait until the appointments are caught up.')
+            // Other people check households in too, and the order changes as time passes.
             ->poll('15s')
             ->paginated([25, 50, 100])
             ->stackedOnMobile()
             ->emptyStateHeading('Nobody is waiting')
-            ->emptyStateDescription('Families show up here once they are checked in.')
+            ->emptyStateDescription('Households show up here once they are checked in.')
             ->columns([
                 TextColumn::make('full_number')
-                    ->label('Family'),
+                    ->label('Household'),
                 TextColumn::make('guardian_name')
                     ->label('Name'),
                 TextColumn::make('pickup_at')
                     ->label('Appointment')
-                    ->formatStateUsing(fn (Family $record) => $record->pickup_at->format($record->pickup_at->isToday() ? 'g:i A' : 'M j, g:i A')),
+                    ->formatStateUsing(fn (Household $record) => $record->pickup_at->format($record->pickup_at->isToday() ? 'g:i A' : 'M j, g:i A')),
                 TextColumn::make('checked_in_at')
                     ->label('Arrived')
                     ->dateTime('g:i A'),
@@ -113,7 +113,7 @@ class CheckIn extends Page implements HasTable
                     ->label('')
                     ->badge()
                     ->color('warning')
-                    ->state(fn (Family $record) => $record->arrived_late ? 'Late' : null),
+                    ->state(fn (Household $record) => $record->arrived_late ? 'Late' : null),
                 TextColumn::make('checkedInBy.name')
                     ->label('Checked in by')
                     ->visibleFrom('lg'),
@@ -125,20 +125,20 @@ class CheckIn extends Page implements HasTable
                     ->color('gray')
                     ->authorize('callUp')
                     ->requiresConfirmation()
-                    ->modalHeading(fn (Family $record) => "Call up {$record->full_number}, {$record->guardian_name}?")
-                    ->modalDescription('To call a family out of order. "Call next" always takes the first one on the list.')
+                    ->modalHeading(fn (Household $record) => "Call up {$record->full_number}, {$record->guardian_name}?")
+                    ->modalDescription('To call a household out of order. "Call next" always takes the first one on the list.')
                     ->modalSubmitActionLabel('Call up')
-                    ->action(fn (Family $record) => $this->callUp($record)),
+                    ->action(fn (Household $record) => $this->callUp($record)),
                 Action::make('undo')
                     ->label('Undo')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
                     ->color('gray')
                     ->authorize('checkIn')
                     ->requiresConfirmation()
-                    ->modalHeading(fn (Family $record) => "Undo the check-in of {$record->full_number}?")
-                    ->modalDescription('For a family that was checked in by mistake. It leaves the waiting list, and can be checked in again.')
+                    ->modalHeading(fn (Household $record) => "Undo the check-in of {$record->full_number}?")
+                    ->modalDescription('For a household that was checked in by mistake. It leaves the waiting list, and can be checked in again.')
                     ->modalSubmitActionLabel('Undo check-in')
-                    ->action(function (Family $record) {
+                    ->action(function (Household $record) {
                         $this->result = null;
 
                         if (! $record->undoCheckIn()) {
@@ -160,26 +160,26 @@ class CheckIn extends Page implements HasTable
     }
 
     /**
-     * Call up the family that the button showed. If someone else called it in the
+     * Call up the household that the button showed. If someone else called it in the
      * meantime nobody is called, so the name on the screen is always the right one.
      */
     public function callNext(int $id): void
     {
-        $this->callUp(Family::query()->findOrFail($id));
+        $this->callUp(Household::query()->findOrFail($id));
     }
 
-    private function callUp(Family $family): void
+    private function callUp(Household $household): void
     {
-        $this->authorize('callUp', $family);
+        $this->authorize('callUp', $household);
         $this->reset('typed', 'search');
 
-        $isCalled = $family->callUp(auth()->user());
+        $isCalled = $household->callUp(auth()->user());
 
-        if ($isCalled && ! $family->isBagReady()) {
-            Alert::calledUpWithoutBag($family);
+        if ($isCalled && ! $household->isBagReady()) {
+            Alert::calledUpWithoutBag($household);
         }
 
-        $this->result = ['family' => $this->describe($family)] + ($isCalled
+        $this->result = ['household' => $this->describe($household)] + ($isCalled
             ? [
                 'color' => 'success',
                 'title' => 'Called up',
@@ -187,28 +187,28 @@ class CheckIn extends Page implements HasTable
             ]
             : [
                 'color' => 'warning',
-                'title' => 'This family is not waiting any more',
+                'title' => 'This household is not waiting any more',
                 'body' => 'Someone else just called it up or changed it. Nobody was called now.',
             ]);
     }
 
-    /** Check in the family that an appointment card belongs to. */
+    /** Check in the household that an appointment card belongs to. */
     public function scan(string $code): void
     {
         $this->reset('typed', 'search');
 
-        $family = PaperForm::findByCode($code)?->family;
+        $household = PaperForm::findByCode($code)?->household;
 
-        if ($family === null) {
+        if ($household === null) {
             $this->result = $this->explainCode(Barcode::plain($code));
 
             return;
         }
 
-        $this->checkIn($family);
+        $this->checkIn($household);
     }
 
-    /** A code is the same as a scan. Anything else looks for families, for one that lost its card. */
+    /** A code is the same as a scan. Anything else looks for households, for one that lost its card. */
     public function submitTyped(): void
     {
         $typed = trim($this->typed);
@@ -228,9 +228,9 @@ class CheckIn extends Page implements HasTable
     }
 
     /**
-     * This year's finished families that fit what was typed.
+     * This year's finished households that fit what was typed.
      *
-     * @return Collection<int, Family>
+     * @return Collection<int, Household>
      */
     #[Computed]
     public function matches(): Collection
@@ -239,7 +239,7 @@ class CheckIn extends Page implements HasTable
             return collect();
         }
 
-        return Family::query()
+        return Household::query()
             ->whereRelation('programYear', 'is_current', true)
             ->whereNotNull('completed_at')
             ->whereNotNull('pickup_at')
@@ -250,98 +250,98 @@ class CheckIn extends Page implements HasTable
             ->get();
     }
 
-    /** Check in a family picked from the search, or one whose appointment is on another day. */
-    public function checkInFamily(int $id, bool $onAnotherDay = false): void
+    /** Check in a household picked from the search, or one whose appointment is on another day. */
+    public function checkInHousehold(int $id, bool $onAnotherDay = false): void
     {
         $this->reset('typed', 'search');
 
-        $this->checkIn(Family::query()->findOrFail($id), $onAnotherDay);
+        $this->checkIn(Household::query()->findOrFail($id), $onAnotherDay);
     }
 
-    private function checkIn(Family $family, bool $onAnotherDay = false): void
+    private function checkIn(Household $household, bool $onAnotherDay = false): void
     {
-        $this->result = $this->tryCheckIn($family, $onAnotherDay);
+        $this->result = $this->tryCheckIn($household, $onAnotherDay);
     }
 
-    /** @return array{color: string, title: string, body: string, family?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool} */
-    private function tryCheckIn(Family $family, bool $onAnotherDay): array
+    /** @return array{color: string, title: string, body: string, household?: array{id: int, number: string, name: string, appointment: string, isBagReady: bool}, canCheckInAnyway?: bool} */
+    private function tryCheckIn(Household $household, bool $onAnotherDay): array
     {
-        $year = $family->programYear;
+        $year = $household->programYear;
 
         if (! $year->is_current) {
             return $this->problem(
                 "That card is from {$year->year}",
-                'Nobody was checked in. Ask the family for this year\'s card, or look the family up by name.',
+                'Nobody was checked in. Ask the household for this year\'s card, or look the household up by name.',
             );
         }
 
-        if (! $family->isComplete() || $family->pickup_at === null) {
+        if (! $household->isComplete() || $household->pickup_at === null) {
             return $this->problem(
-                "{$family->full_number}, {$family->guardian_name}, has no appointment",
-                'The registration was never finished, so the family was not checked in.',
+                "{$household->full_number}, {$household->guardian_name}, has no appointment",
+                'The registration was never finished, so the household was not checked in.',
             );
         }
 
-        $this->authorize('checkIn', $family);
+        $this->authorize('checkIn', $household);
 
-        $details = ['family' => $this->describe($family)];
+        $details = ['household' => $this->describe($household)];
 
-        if ($family->isPickedUp()) {
+        if ($household->isPickedUp()) {
             return $details + [
                 'color' => 'warning',
-                'title' => 'This family already has its bag',
-                'body' => "It was picked up {$family->picked_up_at->format('M j \a\t g:i A')}, so the family was not checked in again.",
+                'title' => 'This household already has its bag',
+                'body' => "It was picked up {$household->picked_up_at->format('M j \a\t g:i A')}, so the household was not checked in again.",
             ];
         }
 
-        if ($family->isCalledUp()) {
+        if ($household->isCalledUp()) {
             return $details + [
                 'color' => 'info',
                 'title' => 'Already called up',
-                'body' => "This family was called at {$family->called_up_at->format('g:i A')} to get its bag.",
+                'body' => "This household was called at {$household->called_up_at->format('g:i A')} to get its bag.",
             ];
         }
 
-        if ($family->isCheckedIn()) {
+        if ($household->isCheckedIn()) {
             return $details + [
                 'color' => 'info',
                 'title' => 'Already checked in',
-                'body' => "This family arrived at {$family->checked_in_at->format('g:i A')} and keeps its place.",
+                'body' => "This household arrived at {$household->checked_in_at->format('g:i A')} and keeps its place.",
             ];
         }
 
-        if (! $family->pickup_at->isToday() && ! $onAnotherDay) {
+        if (! $household->pickup_at->isToday() && ! $onAnotherDay) {
             return $details + [
                 'color' => 'warning',
                 'title' => 'This appointment is on a different day',
-                'body' => 'The family is not checked in yet.',
+                'body' => 'The household is not checked in yet.',
                 'canCheckInAnyway' => true,
             ];
         }
 
-        if (! $family->checkIn(auth()->user())) {
+        if (! $household->checkIn(auth()->user())) {
             // Someone else checked it in a moment ago.
-            return $this->tryCheckIn($family, $onAnotherDay);
+            return $this->tryCheckIn($household, $onAnotherDay);
         }
 
         return $details + [
             'color' => 'success',
             'title' => 'Checked in',
-            'body' => $family->arrived_late
-                ? 'This family is late, so it waits until the appointments are caught up.'
-                : 'This family is on the waiting list.',
+            'body' => $household->arrived_late
+                ? 'This household is late, so it waits until the appointments are caught up.'
+                : 'This household is on the waiting list.',
         ];
     }
 
     /** @return array{id: int, number: string, name: string, appointment: string, isBagReady: bool} */
-    private function describe(Family $family): array
+    private function describe(Household $household): array
     {
         return [
-            'id' => $family->id,
-            'number' => $family->full_number,
-            'name' => $family->guardian_name,
-            'appointment' => $family->pickup_at->format($family->pickup_at->isToday() ? 'g:i A' : 'l, F j \a\t g:i A'),
-            'isBagReady' => $family->isBagReady(),
+            'id' => $household->id,
+            'number' => $household->full_number,
+            'name' => $household->guardian_name,
+            'appointment' => $household->pickup_at->format($household->pickup_at->isToday() ? 'g:i A' : 'l, F j \a\t g:i A'),
+            'isBagReady' => $household->isBagReady(),
         ];
     }
 
@@ -350,12 +350,12 @@ class CheckIn extends Page implements HasTable
     {
         return match (true) {
             PaperForm::findByCode($code) !== null => $this->problem(
-                'That card was never linked to a family',
-                'Nobody was checked in. Look the family up by name or family number.',
+                'That card was never linked to a household',
+                'Nobody was checked in. Look the household up by name or household number.',
             ),
             str_starts_with($code, 'BAG') => $this->problem(
                 'That is a bag tag',
-                'Nobody was checked in. Scan the family\'s appointment card, or look the family up by name.',
+                'Nobody was checked in. Scan the household\'s appointment card, or look the household up by name.',
             ),
             default => $this->problem(
                 'That is not an appointment card',

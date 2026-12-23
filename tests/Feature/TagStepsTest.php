@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\TagStepType;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -35,9 +35,9 @@ class TagStepsTest extends TestCase
         $this->mall = Location::factory()->create();
         $this->year->locations()->attach($this->mall);
 
-        $family = Family::factory()->for($this->year)->create();
-        $family->forceFill(['completed_at' => now()])->save();
-        $child = $family->children()->create(['first_name' => 'Ana', 'last_name' => 'Example']);
+        $household = Household::factory()->for($this->year)->create();
+        $household->forceFill(['completed_at' => now()])->save();
+        $child = $household->children()->create(['first_name' => 'Ana', 'last_name' => 'Example']);
         $this->wish = $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
     }
 

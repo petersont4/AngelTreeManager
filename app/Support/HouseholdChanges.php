@@ -4,20 +4,20 @@ namespace App\Support;
 
 use App\Enums\NoteType;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\PaperForm;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Writes down what someone changed about a family, by comparing its details
- * from before and after. Wrap anything that changes a family in record().
+ * Writes down what someone changed about a household, by comparing its details
+ * from before and after. Wrap anything that changes a household in record().
  */
-class FamilyChanges
+class HouseholdChanges
 {
     /**
-     * Make a change, and add a note to the family of what is different.
+     * Make a change, and add a note to the household of what is different.
      *
      * Only once the registration is finished: until then it is still being filled in.
      *
@@ -26,19 +26,19 @@ class FamilyChanges
      * @param  Closure(): T  $change
      * @return T
      */
-    public static function record(Family $family, Closure $change): mixed
+    public static function record(Household $household, Closure $change): mixed
     {
-        if (! $family->isComplete()) {
+        if (! $household->isComplete()) {
             return $change();
         }
 
-        return DB::transaction(function () use ($family, $change) {
-            $before = self::details($family->fresh());
+        return DB::transaction(function () use ($household, $change) {
+            $before = self::details($household->fresh());
             $result = $change();
-            $lines = self::compare($before, self::details($family->fresh()));
+            $lines = self::compare($before, self::details($household->fresh()));
 
             if ($lines !== []) {
-                $family->notes()->create(['type' => NoteType::Change, 'body' => implode("\n", $lines)]);
+                $household->notes()->create(['type' => NoteType::Change, 'body' => implode("\n", $lines)]);
             }
 
             return $result;
@@ -46,30 +46,30 @@ class FamilyChanges
     }
 
     /**
-     * Everything worth a note, in parts: the family itself, each child, each other person and each card.
+     * Everything worth a note, in parts: the household itself, each child, each other person and each card.
      *
      * @return array<string, array{name: string, answers: array<string, ?string>}>
      */
-    private static function details(Family $family): array
+    private static function details(Household $household): array
     {
-        $parts = ['family' => ['name' => '', 'answers' => [
-            'Guardian\'s first name' => $family->guardian_first_name,
-            'Guardian\'s last name' => $family->guardian_last_name,
-            'Relationship to the children' => $family->guardian_relationship,
-            'Guardian\'s birthday' => $family->guardian_birthday?->format('M j, Y'),
-            'Address' => $family->address,
-            'Address 2' => $family->address_2,
-            'City' => $family->city,
-            'State' => $family->state,
-            'Zip' => $family->zip,
-            'Phone number' => $family->phone,
-            'Email address' => $family->email,
-            'ID checked' => $family->id_checked ? 'Yes' : 'No',
-            'Pickup appointment' => $family->pickup_at?->format('M j, Y g:i A'),
-            'Note about the family' => $family->registrationNote?->body,
+        $parts = ['household' => ['name' => '', 'answers' => [
+            'Guardian\'s first name' => $household->guardian_first_name,
+            'Guardian\'s last name' => $household->guardian_last_name,
+            'Relationship to the children' => $household->guardian_relationship,
+            'Guardian\'s birthday' => $household->guardian_birthday?->format('M j, Y'),
+            'Address' => $household->address,
+            'Address 2' => $household->address_2,
+            'City' => $household->city,
+            'State' => $household->state,
+            'Zip' => $household->zip,
+            'Phone number' => $household->phone,
+            'Email address' => $household->email,
+            'ID checked' => $household->id_checked ? 'Yes' : 'No',
+            'Pickup appointment' => $household->pickup_at?->format('M j, Y g:i A'),
+            'Note about the household' => $household->registrationNote?->body,
         ]]];
 
-        $family->children->each(function (Child $child) use (&$parts) {
+        $household->children->each(function (Child $child) use (&$parts) {
             $parts["child {$child->id}"] = ['name' => "Child {$child->name}", 'answers' => [
                 'First name' => $child->first_name,
                 'Last name' => $child->last_name,
@@ -84,7 +84,7 @@ class FamilyChanges
             ]];
         });
 
-        $family->householdMembers->each(function (HouseholdMember $member) use (&$parts) {
+        $household->householdMembers->each(function (HouseholdMember $member) use (&$parts) {
             $parts["member {$member->id}"] = ['name' => 'Household member '.trim("{$member->first_name} {$member->last_name}"), 'answers' => [
                 'First name' => $member->first_name,
                 'Last name' => $member->last_name,
@@ -95,7 +95,7 @@ class FamilyChanges
             ]];
         });
 
-        $family->paperForms->each(function (PaperForm $form) use (&$parts) {
+        $household->paperForms->each(function (PaperForm $form) use (&$parts) {
             $parts["card {$form->id}"] = ['name' => 'Appointment card '.Barcode::readable($form->code), 'answers' => []];
         });
 

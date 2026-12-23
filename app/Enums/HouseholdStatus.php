@@ -9,10 +9,10 @@ use Filament\Support\Contracts\HasLabel;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * How far along a family is. It is not stored: Family::status() works it out from
- * its dates, and Family::scopeWhereStatus() finds the families that have it.
+ * How far along a household is. It is not stored: Household::status() works it out from
+ * its dates, and Household::scopeWhereStatus() finds the households that have it.
  */
-enum FamilyStatus: string implements HasColor, HasIcon, HasLabel
+enum HouseholdStatus: string implements HasColor, HasIcon, HasLabel
 {
     /** The interview was saved, but answers are missing. */
     case NotFinished = 'not_finished';
@@ -20,7 +20,7 @@ enum FamilyStatus: string implements HasColor, HasIcon, HasLabel
     /** The registration is finished. This says nothing about the pickup. */
     case Finished = 'finished';
 
-    /** The family has its bag. */
+    /** The household has its bag. */
     case PickedUp = 'picked_up';
 
     public function getLabel(): string

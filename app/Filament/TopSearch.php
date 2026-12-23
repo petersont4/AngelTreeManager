@@ -3,14 +3,14 @@
 namespace App\Filament;
 
 use App\Filament\Pages\DefaultColors;
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Locations\LocationResource;
 use App\Filament\Resources\ProgramYears\ProgramYearResource;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Tags\TagResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -43,7 +43,7 @@ class TopSearch implements GlobalSearchProvider
         // The search bar leaves out empty groups.
         return GlobalSearchResults::make()
             ->category('Children', $year ? $this->children($year, $query) : [])
-            ->category('Families', $year ? $this->families($year, $query) : [])
+            ->category('Households', $year ? $this->households($year, $query) : [])
             ->category('Tags', $year ? $this->tags($year, $query) : [])
             ->category('Locations', $this->fromResource(LocationResource::class, $query))
             ->category('Users', $this->fromResource(UserResource::class, $query))
@@ -53,12 +53,12 @@ class TopSearch implements GlobalSearchProvider
     /** @return Collection<int, GlobalSearchResult> */
     private function children(ProgramYear $year, string $search): Collection
     {
-        if (! FamilyResource::canGloballySearch()) {
+        if (! HouseholdResource::canGloballySearch()) {
             return collect();
         }
 
         return Child::query()
-            ->with('family.programYear')
+            ->with('household.programYear')
             ->where('program_year_id', $year->id)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => PersonName::search($query, $search))
@@ -68,35 +68,35 @@ class TopSearch implements GlobalSearchProvider
             ->get()
             ->map(fn (Child $child) => new GlobalSearchResult(
                 title: $child->name ?: 'No name yet',
-                url: FamilyResource::getUrl('view', ['record' => $child->family]),
-                details: array_filter(['Number' => $child->full_number, 'Guardian' => $child->family->guardian_name]),
+                url: HouseholdResource::getUrl('view', ['record' => $child->household]),
+                details: array_filter(['Number' => $child->full_number, 'Guardian' => $child->household->guardian_name]),
             ));
     }
 
     /** @return Collection<int, GlobalSearchResult> */
-    private function families(ProgramYear $year, string $search): Collection
+    private function households(ProgramYear $year, string $search): Collection
     {
-        if (! FamilyResource::canGloballySearch()) {
+        if (! HouseholdResource::canGloballySearch()) {
             return collect();
         }
 
-        return $year->families()
+        return $year->households()
             ->with(['programYear', 'children', 'householdMembers', 'allPrintRuns'])
             ->search($search)
             ->orderBy('number')
             ->limit(self::LIMIT)
             ->get()
-            ->map(fn (Family $family) => new GlobalSearchResult(
-                title: FamilyResource::getRecordTitle($family),
-                url: FamilyResource::getUrl('view', ['record' => $family]),
+            ->map(fn (Household $household) => new GlobalSearchResult(
+                title: HouseholdResource::getRecordTitle($household),
+                url: HouseholdResource::getUrl('view', ['record' => $household]),
                 details: array_filter([
-                    'Guardian' => $family->guardian_name,
-                    'Children' => $family->children->pluck('name')->filter()->join(', '),
-                    'Others' => $family->householdMembers
+                    'Guardian' => $household->guardian_name,
+                    'Children' => $household->children->pluck('name')->filter()->join(', '),
+                    'Others' => $household->householdMembers
                         ->map(fn (HouseholdMember $member) => trim("{$member->first_name} {$member->last_name}"))
                         ->filter()
                         ->join(', '),
-                    'Note' => PrintRun::whyOutdated($family, $search),
+                    'Note' => PrintRun::whyOutdated($household, $search),
                 ]),
             ));
     }
@@ -113,7 +113,7 @@ class TopSearch implements GlobalSearchProvider
         }
 
         return Wish::query()
-            ->with(['child.family.programYear', 'allPrintRuns.location'])
+            ->with(['child.household.programYear', 'allPrintRuns.location'])
             ->readyForTags()
             ->forYear($year)
             ->where(fn (Builder $query) => $query

@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Enums\TagStepType;
 use App\Filament\Alert;
 use App\Models\Child;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\Location;
 use App\Models\Note;
@@ -16,7 +16,7 @@ use App\Models\Role;
 use App\Models\TagStep;
 use App\Models\User;
 use App\Models\Wish;
-use App\Support\FamilyChanges;
+use App\Support\HouseholdChanges;
 use Closure;
 use Database\Factories\ChildFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -33,30 +33,30 @@ use Illuminate\Support\Str;
  * FOR TEST SITES ONLY: the password of every account is the same as its username. Nothing runs
  * this by itself, and it refuses when the site has anything in it. See the README.
  *
- * The dates count from the moment it runs. Families are handled in the order of their numbers:
+ * The dates count from the moment it runs. Households are handled in the order of their numbers:
  * the first ones have their gifts back and their bags ready, the last ones came in after the
  * tags were printed.
  */
 class DemoSeeder extends Seeder
 {
     /** All of them together, also the unfinished interviews. */
-    private const FAMILIES = 500;
+    private const HOUSEHOLDS = 500;
 
     private const CHILDREN = 2000;
 
     private const UNFINISHED_INTERVIEWS = 5;
 
-    /** The share of the finished families' gift tags and bag tags that were printed. */
+    /** The share of the finished households' gift tags and bag tags that were printed. */
     private const PRINTED = 0.9;
 
     private const READY_BAGS = 300;
 
     private const MOST_CHILDREN = 12;
 
-    /** How many families of every 20 have 1, 2, 3 and 4 guardians. */
+    /** How many households of every 20 have 1, 2, 3 and 4 guardians. */
     private const GUARDIANS = [1 => 5, 2 => 10, 3 => 3, 4 => 2];
 
-    /** The gift card for a family with this many people. */
+    /** The gift card for a household with this many people. */
     private const GIFT_CARDS = [1 => 25, 3 => 50, 5 => 75, 7 => 100];
 
     private Carbon $now;
@@ -65,7 +65,7 @@ class DemoSeeder extends Seeder
 
     private ProgramYear $year;
 
-    private int $lastFamilyNumber = 0;
+    private int $lastHouseholdNumber = 0;
 
     private int $lastChildNumber = 0;
 
@@ -84,20 +84,20 @@ class DemoSeeder extends Seeder
         DB::transaction(function () {
             $this->addAccounts();
             $this->addYear();
-            $this->addFamilies();
+            $this->addHouseholds();
 
             // Count the new records, or PostgreSQL searches them the slow way.
             DB::statement('analyze');
 
             $this->printTags();
             $this->returnTags();
-            $this->changeFamilies();
+            $this->changeHouseholds();
             $this->fillBags();
             $this->runPickupDay();
         });
 
         $this->command?->info('Demo data added. Log in as admin, staff, volunteer, warehouse or waitingroom.');
-        $this->command?->warn('Each password is the same as the username, all in lowercase. Never use this site for real families.');
+        $this->command?->warn('Each password is the same as the username, all in lowercase. Never use this site for real households.');
     }
 
     private function addAccounts(): void
@@ -163,34 +163,34 @@ class DemoSeeder extends Seeder
         $this->year = $year->refresh();
     }
 
-    private function addFamilies(): void
+    private function addHouseholds(): void
     {
-        $finished = self::FAMILIES - self::UNFINISHED_INTERVIEWS;
-        $children = $this->childrenPerFamily($finished, self::CHILDREN - self::UNFINISHED_INTERVIEWS);
+        $finished = self::HOUSEHOLDS - self::UNFINISHED_INTERVIEWS;
+        $children = $this->childrenPerHousehold($finished, self::CHILDREN - self::UNFINISHED_INTERVIEWS);
         $guardians = collect(self::GUARDIANS)->flatMap(fn (int $times, int $count) => array_fill(0, $times, $count));
         $beforePrinting = $this->printedShareOf($finished);
 
         foreach ($children as $index => $count) {
-            // The families without printed tags registered after the printing.
+            // The households without printed tags registered after the printing.
             $day = $index < $beforePrinting
                 ? 42 - intdiv($index * 17, $beforePrinting)
                 : 21 - intdiv(($index - $beforePrinting) * 6, $finished - $beforePrinting);
 
             Carbon::withTestNow(
                 $this->daysAgo($day, 9 + $index % 8, 15),
-                fn () => $this->addFamily($index, $count, $guardians->random()),
+                fn () => $this->addHousehold($index, $count, $guardians->random()),
             );
         }
 
-        $unfinished = Carbon::withTestNow($this->daysAgo(15, 16), fn () => Family::factory()
+        $unfinished = Carbon::withTestNow($this->daysAgo(15, 16), fn () => Household::factory()
             ->count(self::UNFINISHED_INTERVIEWS)
             ->for($this->year)
-            ->sequence(fn () => ['number' => ++$this->lastFamilyNumber])
+            ->sequence(fn () => ['number' => ++$this->lastHouseholdNumber])
             ->has($this->numberedChildren()->state(['shirt_size' => null, 'pants_size' => null, 'shoe_size' => null]), 'children')
             ->create($this->town()));
 
         $this->year->forceFill([
-            'last_family_number' => $this->lastFamilyNumber,
+            'last_household_number' => $this->lastHouseholdNumber,
             'last_child_number' => $this->lastChildNumber,
         ])->save();
 
@@ -207,20 +207,20 @@ class DemoSeeder extends Seeder
     }
 
     /** A finished registration: children with their wishes, the other guardians, mostly a card, and now and then a note. */
-    private function addFamily(int $index, int $children, int $guardians): void
+    private function addHousehold(int $index, int $children, int $guardians): void
     {
-        $family = Family::factory()
+        $household = Household::factory()
             ->finished()
             ->for($this->year)
             ->has($this->numberedChildren()->withWishes()->count($children), 'children')
-            ->create([...$this->town(), ...$this->awkwardDetails($index), 'number' => ++$this->lastFamilyNumber]);
+            ->create([...$this->town(), ...$this->awkwardDetails($index), 'number' => ++$this->lastHouseholdNumber]);
 
-        // The app has one guardian per family. Any others are people in the household.
+        // The app has one guardian per household. Any others are people in the household.
         HouseholdMember::factory()
             ->count($guardians - 1)
-            ->for($family)
+            ->for($household)
             ->state(new Sequence(
-                ['relationship' => 'Father', 'last_name' => $family->guardian_last_name],
+                ['relationship' => 'Father', 'last_name' => $household->guardian_last_name],
                 ['relationship' => 'Grandparent'],
                 ['relationship' => 'Aunt'],
             ))
@@ -233,37 +233,37 @@ class DemoSeeder extends Seeder
                 $index % 20 === 0 => 2,
                 default => 1,
             })
-            ->for($family)
+            ->for($household)
             ->for($this->staff)
             ->create();
 
         if ($index % 5 === 0) {
-            Note::factory()->for($family)->for($this->staff)->create(['body' => 'Speaks Spanish. A neighbor can translate.']);
+            Note::factory()->for($household)->for($this->staff)->create(['body' => 'Speaks Spanish. A neighbor can translate.']);
         }
 
         if ($index % 6 === 0) {
-            Note::factory()->forChild($family->children()->firstOrFail())->for($this->staff)->create(['body' => 'Allergic to wool.']);
+            Note::factory()->forChild($household->children()->firstOrFail())->for($this->staff)->create(['body' => 'Allergic to wool.']);
         }
     }
 
     /**
-     * How many children each family has. Always this many in total, mostly 2 to 6 each, with some
-     * families of one child and a single very big family.
+     * How many children each household has. Always this many in total, mostly 2 to 6 each, with some
+     * households of one child and a single very big household.
      *
      * @return list<int>
      */
-    private function childrenPerFamily(int $families, int $children): array
+    private function childrenPerHousehold(int $households, int $children): array
     {
-        $counts = array_fill(0, $families, 1);
+        $counts = array_fill(0, $households, 1);
         $counts[10] = self::MOST_CHILDREN;
         $left = $children - array_sum($counts);
 
         while ($left > 0) {
-            $family = random_int(0, $families - 1);
+            $household = random_int(0, $households - 1);
 
-            // Two families always keep one child.
-            if (! in_array($family, [11, 12], true) && $counts[$family] < 8) {
-                $counts[$family]++;
+            // Two households always keep one child.
+            if (! in_array($household, [11, 12], true) && $counts[$household] < 8) {
+                $counts[$household]++;
                 $left--;
             }
         }
@@ -272,7 +272,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Names and addresses that are hard to fit, and names that are easy to mix up. Every family
+     * Names and addresses that are hard to fit, and names that are easy to mix up. Every household
      * keeps an address of its own.
      *
      * @return array<string, string>
@@ -286,7 +286,7 @@ class DemoSeeder extends Seeder
                 'address' => (12000 + $index).' Northwest Old Meadowbrook Plantation Boulevard',
                 'address_2' => 'Building 14, Apartment 1203B',
             ],
-            // Different families with the same name.
+            // Different households with the same name.
             13 => ['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Garcia'],
             21 => ['guardian_first_name' => 'Zoë', 'guardian_last_name' => 'O\'Núñez-Smith'],
             default => [],
@@ -305,7 +305,7 @@ class DemoSeeder extends Seeder
 
     private function printTags(): void
     {
-        $families = $this->finishedFamilies();
+        $households = $this->finishedHouseholds();
         $wishes = Wish::query()
             ->with('child')
             ->forYear($this->year)
@@ -329,7 +329,7 @@ class DemoSeeder extends Seeder
         }
 
         Carbon::withTestNow($this->daysAgo(24, 13), fn () => PrintRun::startBags(
-            $this->year, $this->staff, $families->take($this->printedShareOf($families->count())),
+            $this->year, $this->staff, $households->take($this->printedShareOf($households->count())),
         ));
 
         // Started by mistake, so its tags still count as not printed.
@@ -341,13 +341,13 @@ class DemoSeeder extends Seeder
     /** Gifts come back, and some tags need a reprint. */
     private function returnTags(): void
     {
-        $lastReady = $this->finishedFamilies()[self::READY_BAGS - 1]->number;
-        $printed = Wish::query()->with(['child.family', 'printRuns'])->forYear($this->year)->has('printRuns')->orderBy('id')->get();
+        $lastReady = $this->finishedHouseholds()[self::READY_BAGS - 1]->number;
+        $printed = Wish::query()->with(['child.household', 'printRuns'])->forYear($this->year)->has('printRuns')->orderBy('id')->get();
 
-        [$forReadyBags, $others] = $printed->partition(fn (Wish $wish) => $wish->child->family->number <= $lastReady);
+        [$forReadyBags, $others] = $printed->partition(fn (Wish $wish) => $wish->child->household->number <= $lastReady);
 
         // Every eighth ready bag gets something else for one wish, because the tag did not come back.
-        $substituted = $forReadyBags->filter(fn (Wish $wish) => $wish->child->family->number % 8 === 0)->unique('child.family_id');
+        $substituted = $forReadyBags->filter(fn (Wish $wish) => $wish->child->household->number % 8 === 0)->unique('child.household_id');
         [$back, $out] = $others->shuffle()->partition(fn (Wish $wish, int $index) => $index < $others->count() * 0.6);
 
         $this->receive($forReadyBags->diff($substituted)->merge($back));
@@ -385,26 +385,26 @@ class DemoSeeder extends Seeder
             ->each(fn ($steps) => TagStep::query()->insert($steps->values()->all()));
     }
 
-    /** Some families called with other sizes, wishes or phone numbers. Printed tags then no longer match. */
-    private function changeFamilies(): void
+    /** Some households called with other sizes, wishes or phone numbers. Printed tags then no longer match. */
+    private function changeHouseholds(): void
     {
         // The notes of what changed say who did it.
         Auth::setUser($this->staff);
 
-        $wishes = Wish::query()->with('child.family')->forYear($this->year)->notReturned()->get()
-            ->filter(fn (Wish $wish) => $wish->child->family->number > self::READY_BAGS)
-            ->unique('child.family_id')
+        $wishes = Wish::query()->with('child.household')->forYear($this->year)->notReturned()->get()
+            ->filter(fn (Wish $wish) => $wish->child->household->number > self::READY_BAGS)
+            ->unique('child.household_id')
             ->take(10);
 
         foreach ($wishes->values() as $index => $wish) {
-            $this->at(4, fn () => FamilyChanges::record($wish->child->family, fn () => $index % 2 === 0
+            $this->at(4, fn () => HouseholdChanges::record($wish->child->household, fn () => $index % 2 === 0
                 ? $wish->child->update(['shirt_size' => 'Adult S'])
                 : $wish->update(['description' => 'Glow night light'])));
         }
 
-        $this->finishedFamilies()->where('number', '>', self::READY_BAGS)->nth(20)
-            ->each(fn (Family $family) => $this->at(4, fn () => FamilyChanges::record(
-                $family, fn () => $family->update(['phone' => fake()->numerify('(555)555-01##')]),
+        $this->finishedHouseholds()->where('number', '>', self::READY_BAGS)->nth(20)
+            ->each(fn (Household $household) => $this->at(4, fn () => HouseholdChanges::record(
+                $household, fn () => $household->update(['phone' => fake()->numerify('(555)555-01##')]),
             )));
 
         Auth::forgetUser();
@@ -412,60 +412,60 @@ class DemoSeeder extends Seeder
 
     private function fillBags(): void
     {
-        // The family that is up next, so that there is an alert about its bag.
+        // The household that is up next, so that there is an alert about its bag.
         $notReady = $this->pickupGroups()['calledUp']->take(-1);
 
-        $this->finishedFamilies()->take(self::READY_BAGS)->diff($notReady)->values()->each(fn (Family $family, int $index) => Carbon::withTestNow(
+        $this->finishedHouseholds()->take(self::READY_BAGS)->diff($notReady)->values()->each(fn (Household $household, int $index) => Carbon::withTestNow(
             $this->daysAgo(3 - intdiv($index * 3, self::READY_BAGS), 9 + $index % 8, $index % 60),
-            fn () => $family->markBagReady($this->staff, $family->missingWishes()->modelKeys()),
+            fn () => $household->markBagReady($this->staff, $household->missingWishes()->modelKeys()),
         ));
     }
 
-    /** Families at every stage of the pickup day. */
+    /** Households at every stage of the pickup day. */
     private function runPickupDay(): void
     {
         $groups = $this->pickupGroups();
         $signature = 'data:image/png;base64,'.base64_encode(file_get_contents(__DIR__.'/demo-signature.png'));
 
-        foreach ($groups['pickedUp'] as $family) {
-            $arrived = $family->pickup_at->copy()->addMinutes(random_int(-10, 3));
+        foreach ($groups['pickedUp'] as $household) {
+            $arrived = $household->pickup_at->copy()->addMinutes(random_int(-10, 3));
 
-            $this->today($arrived, fn () => $family->checkIn($this->staff));
-            $this->today($arrived->copy()->addMinutes(5), fn () => $family->callUp($this->staff));
-            $this->today($arrived->copy()->addMinutes(7), fn () => $family->checkPickupId($this->staff));
-            $this->today($arrived->copy()->addMinutes(11), fn () => $family->markPickedUp($this->staff, fake()->numerify('####'), $signature));
+            $this->today($arrived, fn () => $household->checkIn($this->staff));
+            $this->today($arrived->copy()->addMinutes(5), fn () => $household->callUp($this->staff));
+            $this->today($arrived->copy()->addMinutes(7), fn () => $household->checkPickupId($this->staff));
+            $this->today($arrived->copy()->addMinutes(11), fn () => $household->markPickedUp($this->staff, fake()->numerify('####'), $signature));
         }
 
-        foreach ($groups['calledUp']->values() as $index => $family) {
-            $this->today($this->now->copy()->subMinutes(15), fn () => $family->checkIn($this->staff));
+        foreach ($groups['calledUp']->values() as $index => $household) {
+            $this->today($this->now->copy()->subMinutes(15), fn () => $household->checkIn($this->staff));
 
-            $this->today($this->now->copy()->subMinutes(5 - $index * 3), function () use ($family, $index) {
-                $family->callUp($this->staff);
+            $this->today($this->now->copy()->subMinutes(5 - $index * 3), function () use ($household, $index) {
+                $household->callUp($this->staff);
 
-                if (! $family->isBagReady()) {
-                    Alert::calledUpWithoutBag($family);
+                if (! $household->isBagReady()) {
+                    Alert::calledUpWithoutBag($household);
                 }
 
                 // The first one is at the gift card spot by now. The other one is up next.
                 if ($index === 0) {
-                    $family->checkPickupId($this->staff);
+                    $household->checkPickupId($this->staff);
                 }
             });
         }
 
-        foreach ($groups['waiting']->values() as $index => $family) {
-            $this->today($this->now->copy()->subMinutes(10 - $index % 10), fn () => $family->checkIn($this->staff));
+        foreach ($groups['waiting']->values() as $index => $household) {
+            $this->today($this->now->copy()->subMinutes(10 - $index % 10), fn () => $household->checkIn($this->staff));
         }
     }
 
     /**
      * Who is where today. Everybody else did not arrive yet.
      *
-     * @return array{pickedUp: Collection<int, Family>, calledUp: Collection<int, Family>, waiting: Collection<int, Family>}
+     * @return array{pickedUp: Collection<int, Household>, calledUp: Collection<int, Household>, waiting: Collection<int, Household>}
      */
     private function pickupGroups(): array
     {
-        $today = $this->year->families()
+        $today = $this->year->households()
             ->whereBetween('pickup_at', [$this->now->copy()->startOfDay(), $this->now->copy()->endOfDay()])
             ->orderBy('number')
             ->get();
@@ -475,7 +475,7 @@ class DemoSeeder extends Seeder
         $done = max(20, min($done, $today->count() - 40));
 
         // One in twenty did not come at its time. The last three of those just arrived.
-        [$missed, $pickedUp] = $today->take($done)->partition(fn (Family $family) => $family->number % 20 === 0);
+        [$missed, $pickedUp] = $today->take($done)->partition(fn (Household $household) => $household->number % 20 === 0);
 
         return [
             'pickedUp' => $pickedUp,
@@ -485,10 +485,10 @@ class DemoSeeder extends Seeder
         ];
     }
 
-    /** @return Collection<int, Family> */
-    private function finishedFamilies(): Collection
+    /** @return Collection<int, Household> */
+    private function finishedHouseholds(): Collection
     {
-        return $this->year->families()->whereNotNull('completed_at')->orderBy('number')->get();
+        return $this->year->households()->whereNotNull('completed_at')->orderBy('number')->get();
     }
 
     private function printedShareOf(int $count): int

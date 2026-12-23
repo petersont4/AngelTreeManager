@@ -30,7 +30,7 @@ class TagStepFactory extends Factory
                 $wishes = Wish::query()->whereKey($attributes['wish_id'])->get();
 
                 return PrintRun::start(
-                    $wishes->sole()->child->family->programYear,
+                    $wishes->sole()->child->household->programYear,
                     Location::factory()->create(),
                     User::query()->findOrFail($attributes['user_id']),
                     $wishes,

@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\Permission;
-use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Tags\TagResource;
 use App\Filament\TopSearch;
 use App\Livewire\ScanToFind;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\PaperForm;
 use App\Models\PrintRun;
@@ -36,7 +36,7 @@ class TopSearchTest extends TestCase
 
     private Location $mall;
 
-    private Family $family;
+    private Household $household;
 
     protected function setUp(): void
     {
@@ -49,19 +49,19 @@ class TopSearchTest extends TestCase
         $this->year->makeCurrent();
         $this->mall = Location::factory()->create(['name' => 'Mall']);
 
-        $this->family = $this->family($this->year, 'Maria', 'Ben');
-        $this->family($this->year, 'Paula', 'Zoe');
+        $this->household = $this->household($this->year, 'Maria', 'Ben');
+        $this->household($this->year, 'Paula', 'Zoe');
     }
 
-    private function family(ProgramYear $year, string $guardian, string $child): Family
+    private function household(ProgramYear $year, string $guardian, string $child): Household
     {
-        $family = Family::factory()->for($year)->create(['guardian_first_name' => $guardian, 'guardian_last_name' => 'Example', 'phone' => null]);
-        $child = $family->children()->create(['first_name' => $child, 'last_name' => 'Sample']);
+        $household = Household::factory()->for($year)->create(['guardian_first_name' => $guardian, 'guardian_last_name' => 'Example', 'phone' => null]);
+        $child = $household->children()->create(['first_name' => $child, 'last_name' => 'Sample']);
         $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
         $child->wishes()->create(['position' => 2, 'description' => 'Soccer ball']);
-        $family->forceFill(['completed_at' => now()])->save();
+        $household->forceFill(['completed_at' => now()])->save();
 
-        return $family;
+        return $household;
     }
 
     /** Someone who only has these permissions. */
@@ -79,18 +79,18 @@ class TopSearchTest extends TestCase
 
     private function printBag(): string
     {
-        return PrintRun::startBags($this->year, auth()->user(), Family::query()->whereKey($this->family->id)->get())
-            ->families->first()->pivot->tag_code;
+        return PrintRun::startBags($this->year, auth()->user(), Household::query()->whereKey($this->household->id)->get())
+            ->households->first()->pivot->tag_code;
     }
 
     private function tag(): Wish
     {
-        return $this->family->children->first()->wishes->first();
+        return $this->household->children->first()->wishes->first();
     }
 
-    private function familyUrl(): string
+    private function householdUrl(): string
     {
-        return FamilyResource::getUrl('view', ['record' => $this->family]);
+        return HouseholdResource::getUrl('view', ['record' => $this->household]);
     }
 
     /** @return array<string, list<string>> the titles found, by group */
@@ -111,7 +111,7 @@ class TopSearchTest extends TestCase
     {
         $everything = [
             'Children' => ['Ben Sample'],
-            'Families' => ['Family 27001'],
+            'Households' => ['Household 27001'],
             'Tags' => ['Tag for 27001-0001', 'Tag for 27001-0001'],
         ];
 
@@ -122,14 +122,14 @@ class TopSearchTest extends TestCase
 
     public function test_it_finds_everyone_in_a_household(): void
     {
-        $this->family->householdMembers()->create(['first_name' => 'Rosa', 'last_name' => 'Grande']);
+        $this->household->householdMembers()->create(['first_name' => 'Rosa', 'last_name' => 'Grande']);
 
-        $this->assertSame(['Families' => ['Family 27001']], $this->search('maria exa'));
-        $this->assertSame(['Families' => ['Family 27001']], $this->search('rosa grande'));
-        $this->assertSame(['Children' => ['Ben Sample'], 'Families' => ['Family 27001']], $this->search('ben'));
+        $this->assertSame(['Households' => ['Household 27001']], $this->search('maria exa'));
+        $this->assertSame(['Households' => ['Household 27001']], $this->search('rosa grande'));
+        $this->assertSame(['Children' => ['Ben Sample'], 'Households' => ['Household 27001']], $this->search('ben'));
         $this->assertSame(
             ['Guardian' => 'Maria Example', 'Children' => 'Ben Sample', 'Others' => 'Rosa Grande'],
-            $this->firstResult('Families', 'rosa')->details,
+            $this->firstResult('Households', 'rosa')->details,
         );
     }
 
@@ -138,14 +138,14 @@ class TopSearchTest extends TestCase
         $tag = $this->printTag();
         $bag = $this->printBag();
         $card = PaperForm::query()->firstWhere('batch', PaperForm::createBatch(1));
-        $card->giveTo($this->family);
+        $card->giveTo($this->household);
 
         foreach ([$tag, Barcode::readable($tag), strtolower($tag)] as $code) {
             $this->assertSame(['Tags' => ['Tag for 27001-0001']], $this->search($code));
         }
 
-        $this->assertSame(['Families' => ['Family 27001']], $this->search($bag));
-        $this->assertSame(['Families' => ['Family 27001']], $this->search($card->code));
+        $this->assertSame(['Households' => ['Household 27001']], $this->search($bag));
+        $this->assertSame(['Households' => ['Household 27001']], $this->search($card->code));
     }
 
     public function test_a_code_that_looks_like_a_huge_number_can_be_searched(): void
@@ -156,12 +156,12 @@ class TopSearchTest extends TestCase
         $this->assertSame(['Tags' => ['Tag for 27001-0001']], $this->search('K7QM-5E9X'));
     }
 
-    public function test_children_and_tags_open_the_familys_registration(): void
+    public function test_children_and_tags_open_the_households_registration(): void
     {
-        $this->assertSame($this->familyUrl(), $this->firstResult('Children', 'ben')->url);
-        $this->assertSame($this->familyUrl(), $this->firstResult('Families', 'ben')->url);
-        $this->assertSame($this->familyUrl(), $this->firstResult('Tags', '27001')->url);
-        $this->get($this->familyUrl())->assertOk();
+        $this->assertSame($this->householdUrl(), $this->firstResult('Children', 'ben')->url);
+        $this->assertSame($this->householdUrl(), $this->firstResult('Households', 'ben')->url);
+        $this->assertSame($this->householdUrl(), $this->firstResult('Tags', '27001')->url);
+        $this->get($this->householdUrl())->assertOk();
     }
 
     public function test_an_old_code_says_that_it_was_replaced(): void
@@ -176,9 +176,9 @@ class TopSearchTest extends TestCase
 
         $note = 'This is an old tag. It was printed again on Dec 3, 2027.';
         $this->assertSame($note, $this->firstResult('Tags', $oldTag)->details['Note']);
-        $this->assertSame($note, $this->firstResult('Families', $oldBag)->details['Note']);
+        $this->assertSame($note, $this->firstResult('Households', $oldBag)->details['Note']);
         $this->assertArrayNotHasKey('Note', $this->firstResult('Tags', $newTag)->details);
-        $this->assertArrayNotHasKey('Note', $this->firstResult('Families', $newBag)->details);
+        $this->assertArrayNotHasKey('Note', $this->firstResult('Households', $newBag)->details);
 
         PrintRun::latest('id')->firstWhere('location_id', $this->mall->id)->cancel();
 
@@ -237,15 +237,15 @@ class TopSearchTest extends TestCase
         $this->get($this->firstResult('Locations', 'mall')->url)->assertOk()->assertSee('Mall');
         $this->get($this->firstResult('Settings', '2027')->url)->assertOk()->assertSee('2027');
 
-        $this->actingWith(Permission::ViewFamilies);
-        $this->assertSame(['Children' => ['Ben Sample'], 'Families' => ['Family 27001']], $this->search('27001'));
+        $this->actingWith(Permission::ViewHouseholds);
+        $this->assertSame(['Children' => ['Ben Sample'], 'Households' => ['Household 27001']], $this->search('27001'));
         $this->assertSame([], $this->search($tag));
 
         $this->actingWith(Permission::ViewTags);
         $this->assertSame([], $this->search('ben'));
         $this->assertSame([], $this->search($bag));
         $this->assertSame(['Tags' => ['Tag for 27001-0001']], $this->search($tag));
-        // Without access to families, a tag opens the Tags list.
+        // Without access to households, a tag opens the Tags list.
         $url = TagResource::getUrl(parameters: ['search' => '27001-0001']);
         $this->assertSame($url, $this->firstResult('Tags', $tag)->url);
         $this->get($url)->assertOk()->assertSee('27001-0001')->assertDontSee('27002-0002');
@@ -255,33 +255,33 @@ class TopSearchTest extends TestCase
     {
         Livewire::test(GlobalSearch::class)
             ->set('search', '27001')
-            ->assertSeeInOrder(['Children', 'Ben Sample', 'Families', 'Family 27001', 'Tags', 'Tag for 27001-0001'])
+            ->assertSeeInOrder(['Children', 'Ben Sample', 'Households', 'Household 27001', 'Tags', 'Tag for 27001-0001'])
             ->assertDontSee('Locations')
             ->set('search', 'nobody')
             ->assertSee('No search results found');
     }
 
-    public function test_scanning_goes_straight_to_the_family(): void
+    public function test_scanning_goes_straight_to_the_household(): void
     {
         $card = PaperForm::query()->firstWhere('batch', PaperForm::createBatch(1));
-        $card->giveTo($this->family);
+        $card->giveTo($this->household);
 
         foreach ([$this->printTag(), $this->printBag(), $card->code] as $code) {
             Livewire::test(ScanToFind::class)
                 ->call('goToCode', $code)
-                ->assertRedirect($this->familyUrl())
+                ->assertRedirect($this->householdUrl())
                 ->assertNotNotified();
         }
     }
 
-    public function test_scanning_an_old_tag_warns_and_still_opens_the_family(): void
+    public function test_scanning_an_old_tag_warns_and_still_opens_the_household(): void
     {
         $old = $this->printTag();
         $this->printTag();
 
         Livewire::test(ScanToFind::class)
             ->call('goToCode', $old)
-            ->assertRedirect($this->familyUrl())
+            ->assertRedirect($this->householdUrl())
             ->assertNotified('This is an old tag. It was printed again on Nov 25, 2027.');
     }
 
@@ -314,7 +314,7 @@ class TopSearchTest extends TestCase
 
     public function test_people_with_one_kind_of_access_still_get_the_search_bar(): void
     {
-        foreach ([Permission::ViewTags, Permission::ViewFamilies] as $permission) {
+        foreach ([Permission::ViewTags, Permission::ViewHouseholds] as $permission) {
             $this->actingWith($permission);
             $this->get('/')->assertOk()->assertSeeLivewire(GlobalSearch::class);
         }

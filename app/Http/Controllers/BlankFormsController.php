@@ -18,7 +18,7 @@ class BlankFormsController extends Controller
         $request->validate(['count' => ['required', 'integer', 'min:1', 'max:'.self::MOST]]);
 
         // A page of its own, so reloading it does not make more cards.
-        return to_route('filament.admin.families.blank-forms', ['batch' => PaperForm::createBatch($request->integer('count'))]);
+        return to_route('filament.admin.households.blank-forms', ['batch' => PaperForm::createBatch($request->integer('count'))]);
     }
 
     public function show(string $batch): View
@@ -27,6 +27,6 @@ class BlankFormsController extends Controller
 
         abort_if($forms->isEmpty(), 404);
 
-        return view('families.blank-forms', ['forms' => $forms]);
+        return view('households.blank-forms', ['forms' => $forms]);
     }
 }

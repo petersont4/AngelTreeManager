@@ -1,19 +1,19 @@
 <?php
 
-namespace App\Filament\Resources\Families\Pages;
+namespace App\Filament\Resources\Households\Pages;
 
-use App\Filament\Resources\Families\FamilyResource;
-use App\Filament\Resources\Families\Pages\Concerns\FinishesRegistration;
-use App\Support\FamilyChanges;
+use App\Filament\Resources\Households\HouseholdResource;
+use App\Filament\Resources\Households\Pages\Concerns\FinishesRegistration;
+use App\Support\HouseholdChanges;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
-class EditFamily extends EditRecord
+class EditHousehold extends EditRecord
 {
     use FinishesRegistration;
 
-    protected static string $resource = FamilyResource::class;
+    protected static string $resource = HouseholdResource::class;
 
     protected ?bool $hasUnsavedDataChangesAlert = true;
 
@@ -38,7 +38,7 @@ class EditFamily extends EditRecord
 
     public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
     {
-        FamilyChanges::record($this->getRecord(), fn () => parent::save($shouldRedirect, $shouldSendSavedNotification));
+        HouseholdChanges::record($this->getRecord(), fn () => parent::save($shouldRedirect, $shouldSendSavedNotification));
     }
 
     protected function getSubmitFormLivewireMethodName(): string

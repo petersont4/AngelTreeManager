@@ -41,7 +41,7 @@
                         <h1>{{ config('app.name') }}</h1>
                         <div class="barcode">{!! App\Support\Barcode::svg($form->code) !!}{{ App\Support\Barcode::readable($form->code) }}</div>
                     </header>
-                    <div class="line">Family number <span></span></div>
+                    <div class="line">Household number <span></span></div>
                     <div class="line">Name <span></span></div>
                     <div class="line">Pickup date <span></span> Time <span></span></div>
                     <p>Please keep this card and bring it with you when you pick up your gifts.</p>

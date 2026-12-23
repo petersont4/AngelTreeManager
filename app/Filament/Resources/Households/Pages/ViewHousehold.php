@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Filament\Resources\Families\Pages;
+namespace App\Filament\Resources\Households\Pages;
 
 use App\Filament\Pages\PickUpBag;
-use App\Filament\Resources\Families\Actions\PrintBagTags;
-use App\Filament\Resources\Families\FamilyResource;
-use App\Models\Family;
+use App\Filament\Resources\Households\Actions\PrintBagTags;
+use App\Filament\Resources\Households\HouseholdResource;
+use App\Models\Household;
 use App\Models\PaperForm;
 use App\Support\Barcode;
-use App\Support\FamilyChanges;
+use App\Support\HouseholdChanges;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Infolists\Components\TextEntry;
@@ -25,12 +25,12 @@ use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
 /**
- * Everything about a family. Once the registration is finished, it starts with
- * what staff copy onto the family's appointment card, and links that card to the family.
+ * Everything about a household. Once the registration is finished, it starts with
+ * what staff copy onto the household's appointment card, and links that card to the household.
  */
-class ViewFamily extends ViewRecord
+class ViewHousehold extends ViewRecord
 {
-    protected static string $resource = FamilyResource::class;
+    protected static string $resource = HouseholdResource::class;
 
     /** The interview was finished a moment ago, so staff still have to fill in the card. */
     #[Url(as: 'registered')]
@@ -42,18 +42,18 @@ class ViewFamily extends ViewRecord
 
     public string $typedCode = '';
 
-    /** Whether to scan another appointment card, for a family that already has one. */
+    /** Whether to scan another appointment card, for a household that already has one. */
     public bool $isAddingForm = false;
 
     public function getTitle(): string|Htmlable
     {
-        return $this->justRegistered ? "Family {$this->getRecord()->full_number} is registered" : parent::getTitle();
+        return $this->justRegistered ? "Household {$this->getRecord()->full_number} is registered" : parent::getTitle();
     }
 
     public function getSubheading(): string|Htmlable|null
     {
         return $this->justRegistered
-            ? 'Copy the number, name and pickup appointment onto the family\'s appointment card, then scan the card.'
+            ? 'Copy the number, name and pickup appointment onto the household\'s appointment card, then scan the card.'
             : null;
     }
 
@@ -79,12 +79,12 @@ class ViewFamily extends ViewRecord
                     ->hiddenLabel()
                     ->badge()
                     ->size(TextSize::Large)
-                    ->visible(fn (Family $record) => $record->isPickedUp()),
+                    ->visible(fn (Household $record) => $record->isPickedUp()),
             ])
             ->columns(['default' => 1, 'lg' => 3])
             ->schema([
                 $this->largeEntry('full_number')
-                    ->label('Family number'),
+                    ->label('Household number'),
                 $this->largeEntry('guardian_name')
                     ->label('Name'),
                 $this->largeEntry('pickup_at')
@@ -96,7 +96,7 @@ class ViewFamily extends ViewRecord
     private function paperFormSection(): Section
     {
         $forms = $this->getRecord()->paperForms;
-        $canEdit = FamilyResource::canEdit($this->getRecord());
+        $canEdit = HouseholdResource::canEdit($this->getRecord());
         $isAdding = fn () => $canEdit && ($forms->isEmpty() || $this->isAddingForm);
 
         return Section::make('Appointment cards')
@@ -114,7 +114,7 @@ class ViewFamily extends ViewRecord
                             ->visible($canEdit)
                             ->requiresConfirmation()
                             ->modalHeading('Remove '.Barcode::readable($form->code).'?')
-                            ->modalDescription('For a card that was lost or added by mistake. It will no longer find this family on pickup day.')
+                            ->modalDescription('For a card that was lost or added by mistake. It will no longer find this household on pickup day.')
                             ->action(fn () => $this->removePaperForm($form)),
                     )),
                 Actions::make([
@@ -123,7 +123,7 @@ class ViewFamily extends ViewRecord
                         ->color('gray')
                         ->action(fn () => $this->isAddingForm = true),
                 ])->visible(fn () => $canEdit && ! $isAdding()),
-                View::make('families.add-paper-form')
+                View::make('households.add-paper-form')
                     ->viewData(['scanNow' => $this->scanNow])
                     ->visible($isAdding),
             ]);
@@ -131,9 +131,9 @@ class ViewFamily extends ViewRecord
 
     private function removePaperForm(PaperForm $form): void
     {
-        abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
+        abort_unless(HouseholdResource::canEdit($this->getRecord()), 403);
 
-        FamilyChanges::record($this->getRecord(), fn () => $form->takeBack());
+        HouseholdChanges::record($this->getRecord(), fn () => $form->takeBack());
 
         Notification::make()
             ->success()
@@ -143,10 +143,10 @@ class ViewFamily extends ViewRecord
         $this->reload();
     }
 
-    /** Link an appointment card to this family by its code, scanned or typed. */
+    /** Link an appointment card to this household by its code, scanned or typed. */
     public function addPaperForm(string $code): void
     {
-        abort_unless($this->getRecord()->isComplete() && FamilyResource::canEdit($this->getRecord()), 403);
+        abort_unless($this->getRecord()->isComplete() && HouseholdResource::canEdit($this->getRecord()), 403);
 
         $form = PaperForm::findByCode($code);
 
@@ -160,14 +160,14 @@ class ViewFamily extends ViewRecord
             return;
         }
 
-        if (! FamilyChanges::record($this->getRecord(), fn () => $form->giveTo($this->getRecord()))) {
-            $other = $form->refresh()->family;
+        if (! HouseholdChanges::record($this->getRecord(), fn () => $form->giveTo($this->getRecord()))) {
+            $other = $form->refresh()->household;
 
             Notification::make()
                 ->danger()
                 ->persistent()
-                ->title('That card belongs to another family')
-                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank card for this family.")
+                ->title('That card belongs to another household')
+                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank card for this household.")
                 ->send();
 
             return;
@@ -192,7 +192,7 @@ class ViewFamily extends ViewRecord
     /** Show the page again with what has changed, and with the camera closed. */
     private function reload(): void
     {
-        $this->redirect(FamilyResource::getUrl('view', [
+        $this->redirect(HouseholdResource::getUrl('view', [
             'record' => $this->getRecord(),
             ...$this->justRegistered ? ['registered' => 1] : [],
         ]));
@@ -205,11 +205,11 @@ class ViewFamily extends ViewRecord
                 ->label('Give a new pickup time')
                 ->color('warning')
                 ->authorize('update')
-                ->visible(fn (Family $record) => $record->needsNewPickupTime())
+                ->visible(fn (Household $record) => $record->needsNewPickupTime())
                 ->requiresConfirmation()
-                ->modalDescription('The pickup hours have changed and no longer include this family\'s time. They will get the next open time, so let them know.')
-                ->action(function (Family $record, Action $action) {
-                    if (! FamilyChanges::record($record, fn () => $record->assignPickupTime())) {
+                ->modalDescription('The pickup hours have changed and no longer include this household\'s time. They will get the next open time, so let them know.')
+                ->action(function (Household $record, Action $action) {
+                    if (! HouseholdChanges::record($record, fn () => $record->assignPickupTime())) {
                         $action->failure();
 
                         return;
@@ -226,9 +226,9 @@ class ViewFamily extends ViewRecord
             PrintBagTags::again(),
             EditAction::make(),
             Action::make('next')
-                ->label('Register another family')
-                ->visible(fn () => $this->justRegistered && FamilyResource::canCreate())
-                ->url(FamilyResource::getUrl('create')),
+                ->label('Register another household')
+                ->visible(fn () => $this->justRegistered && HouseholdResource::canCreate())
+                ->url(HouseholdResource::getUrl('create')),
         ];
     }
 }

@@ -88,12 +88,12 @@ class AdminPanelProvider extends PanelProvider
                 Route::redirect('/colors', '/profile');
                 Route::get('/address-suggestions', AddressSuggestionsController::class)
                     ->name('address-suggestions');
-                Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
-                    ->can(Permission::ManageFamilies->value)
-                    ->name('families.blank-forms.store');
-                Route::get('/families/blank-forms/{batch}', [BlankFormsController::class, 'show'])
-                    ->can(Permission::ManageFamilies->value)
-                    ->name('families.blank-forms');
+                Route::post('/households/blank-forms', [BlankFormsController::class, 'store'])
+                    ->can(Permission::ManageHouseholds->value)
+                    ->name('households.blank-forms.store');
+                Route::get('/households/blank-forms/{batch}', [BlankFormsController::class, 'show'])
+                    ->can(Permission::ManageHouseholds->value)
+                    ->name('households.blank-forms');
                 Route::get('/tags/test-sheet', [TagSheetController::class, 'test'])
                     ->can('create', PrintRun::class)
                     ->name('tags.test-sheet');

@@ -28,7 +28,7 @@ class TagsTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->readyForTags()
-                ->with(['child.family.programYear', 'printRuns.location', 'steps.user']))
+                ->with(['child.household.programYear', 'printRuns.location', 'steps.user']))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderByDesc(Child::query()->select('program_year_id')->whereColumn('children.id', 'wishes.child_id'))
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
@@ -37,7 +37,7 @@ class TagsTable
             ->searchPlaceholder('Number, wish or tag code')
             ->searchUsing(fn (Builder $query, string $search) => $query->search($search))
             ->emptyStateHeading('No tags')
-            ->emptyStateDescription('Tags appear here when a family\'s registration is finished.')
+            ->emptyStateDescription('Tags appear here when a household\'s registration is finished.')
             ->columns([
                 TextColumn::make('child.full_number')
                     ->label('Number'),

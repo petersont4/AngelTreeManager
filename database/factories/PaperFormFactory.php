@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * An appointment card that no family has yet. Use for($family) to give it to one.
+ * An appointment card that no household has yet. Use for($household) to give it to one.
  *
  * @extends Factory<PaperForm>
  */

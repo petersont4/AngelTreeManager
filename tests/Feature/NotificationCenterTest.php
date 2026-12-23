@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Enums\Permission;
 use App\Filament\Pages\CheckIn;
-use App\Filament\Resources\Families\Pages\CreateFamily;
-use App\Filament\Resources\Families\Pages\ListFamilies;
+use App\Filament\Resources\Households\Pages\CreateHousehold;
+use App\Filament\Resources\Households\Pages\ListHouseholds;
 use App\Filament\Resources\ProgramYears\Pages\EditProgramYear;
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\Location;
 use App\Models\ProgramYear;
 use App\Models\Role;
@@ -48,12 +48,12 @@ class NotificationCenterTest extends TestCase
         $this->year->makeCurrent();
     }
 
-    private function family(string $pickupAt = '2027-12-18 09:00'): Family
+    private function household(string $pickupAt = '2027-12-18 09:00'): Household
     {
-        $family = Family::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
-        $family->forceFill(['pickup_at' => $pickupAt, 'completed_at' => '2027-11-05 10:00'])->save();
+        $household = Household::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
+        $household->forceFill(['pickup_at' => $pickupAt, 'completed_at' => '2027-11-05 10:00'])->save();
 
-        return $family;
+        return $household;
     }
 
     private function userWith(Permission ...$permissions): User
@@ -74,22 +74,22 @@ class NotificationCenterTest extends TestCase
         $this->get('/')->assertOk()->assertSeeLivewire(DatabaseNotifications::class);
     }
 
-    public function test_calling_up_a_family_whose_bag_is_not_ready_alerts_the_people_who_fill_bags(): void
+    public function test_calling_up_a_household_whose_bag_is_not_ready_alerts_the_people_who_fill_bags(): void
     {
         $bags = $this->userWith(Permission::MarkBagsReady);
         $pickup = $this->userWith(Permission::RunPickup);
         $gone = $this->userWith(Permission::MarkBagsReady);
         $gone->update(['is_active' => false]);
 
-        $family = $this->family();
-        $child = $family->children()->create(['first_name' => 'Ana', 'last_name' => 'Example']);
+        $household = $this->household();
+        $child = $household->children()->create(['first_name' => 'Ana', 'last_name' => 'Example']);
         $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
-        $family->checkIn($this->staff);
+        $household->checkIn($this->staff);
 
-        // A second call of the same family calls nobody, so it sends nothing either.
-        Livewire::test(CheckIn::class)->call('callNext', $family->id)->call('callNext', $family->id);
+        // A second call of the same household calls nobody, so it sends nothing either.
+        Livewire::test(CheckIn::class)->call('callNext', $household->id)->call('callNext', $household->id);
 
-        $title = "Family {$family->full_number} was called up, but its bag isn't ready";
+        $title = "Household {$household->full_number} was called up, but its bag isn't ready";
         $this->assertSame([$title], $this->titles($bags));
         $this->assertSame([$title], $this->titles($this->staff));
         $this->assertSame([], $this->titles($pickup));
@@ -104,13 +104,13 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, $bags->unreadNotifications()->count());
     }
 
-    public function test_a_family_whose_bag_is_ready_causes_no_alert(): void
+    public function test_a_household_whose_bag_is_ready_causes_no_alert(): void
     {
-        $family = $this->family();
-        $family->checkIn($this->staff);
-        $family->markBagReady($this->staff);
+        $household = $this->household();
+        $household->checkIn($this->staff);
+        $household->markBagReady($this->staff);
 
-        Livewire::test(CheckIn::class)->call('callNext', $family->id)->assertSet('result.title', 'Called up');
+        Livewire::test(CheckIn::class)->call('callNext', $household->id)->assertSet('result.title', 'Called up');
 
         $this->assertDatabaseEmpty('notifications');
     }
@@ -122,7 +122,7 @@ class NotificationCenterTest extends TestCase
         $this->year->pickupDays()->delete();
 
         $register = function (string $name) {
-            Livewire::test(CreateFamily::class)
+            Livewire::test(CreateHousehold::class)
                 ->fillForm([
                     'guardian_first_name' => $name, 'guardian_last_name' => 'Example', 'guardian_relationship' => 'Mother', 'guardian_birthday' => '1990-02-03',
                     'address' => "1 {$name} Street", 'city' => 'Springfield', 'state' => 'il', 'zip' => '62701', 'phone' => '(555)555-0100', 'id_checked' => true,
@@ -136,7 +136,7 @@ class NotificationCenterTest extends TestCase
                 ->assertHasNoFormErrors()
                 ->assertNotified('There are no open pickup times left');
 
-            return "There was no pickup time left for family {$this->year->families()->latest('id')->first()->full_number}";
+            return "There was no pickup time left for household {$this->year->households()->latest('id')->first()->full_number}";
         };
 
         $first = $register('Maria');
@@ -150,11 +150,11 @@ class NotificationCenterTest extends TestCase
         $this->assertEqualsCanonicalizing([$first, 'There are no open pickup times left'], $this->titles($administrator));
     }
 
-    public function test_changing_the_pickup_hours_alerts_about_families_that_need_a_new_time(): void
+    public function test_changing_the_pickup_hours_alerts_about_households_that_need_a_new_time(): void
     {
         $planner = $this->userWith(Permission::ManageProgramYears, Permission::ViewProgramYears);
-        $moved = $this->family('2027-12-18 09:00');
-        $this->family('2027-12-18 11:00');
+        $moved = $this->household('2027-12-18 09:00');
+        $this->household('2027-12-18 11:00');
         $this->actingAs($planner);
 
         $save = function (string $opensAt) {
@@ -169,19 +169,19 @@ class NotificationCenterTest extends TestCase
         $this->assertDatabaseEmpty('notifications');
 
         $save('10:00');
-        $this->assertSame(['One family needs a new pickup time'], $this->titles($this->staff));
+        $this->assertSame(['One household needs a new pickup time'], $this->titles($this->staff));
         $this->assertSame([], $this->titles($planner));
 
-        // Nothing is new for that family, so it is not announced again.
+        // Nothing is new for that household, so it is not announced again.
         $save('10:30');
         $this->assertCount(1, $this->titles($this->staff));
 
-        // The button opens the list with only that family.
+        // The button opens the list with only that household.
         $this->actingAs($this->staff);
         $url = $this->staff->notifications()->sole()->data['actions'][0]['url'];
         parse_str(parse_url($url, PHP_URL_QUERY), $query);
-        $this->assertStringStartsWith('/families?', $url);
-        Livewire::withQueryParams($query)->test(ListFamilies::class)->assertCanSeeTableRecords([$moved])->assertCountTableRecords(1);
+        $this->assertStringStartsWith('/households?', $url);
+        Livewire::withQueryParams($query)->test(ListHouseholds::class)->assertCanSeeTableRecords([$moved])->assertCountTableRecords(1);
     }
 
     public function test_popups_that_report_a_problem_are_kept_as_read(): void

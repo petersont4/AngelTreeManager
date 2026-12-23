@@ -114,7 +114,7 @@ class Wish extends Model
     {
         return $this->receivedStep() === null
             && ! $this->isSubstituted()
-            && $this->child->family->programYear->is_current
+            && $this->child->household->programYear->is_current
             && $this->changesSincePrinted() !== [];
     }
 
@@ -148,7 +148,7 @@ class Wish extends Model
             'Pants' => $details['pants'],
             'Shoes' => $details['shoes'],
             'Gender' => Gender::tryFrom($details['gender'] ?? '')?->getLabel(),
-            'Age' => $birthday === null ? null : $this->child->family->programYear->ageOf(Carbon::parse($birthday), $printedAt),
+            'Age' => $birthday === null ? null : $this->child->household->programYear->ageOf(Carbon::parse($birthday), $printedAt),
         ]);
     }
 
@@ -292,7 +292,7 @@ class Wish extends Model
         return $this->belongsTo(User::class, 'substituted_by');
     }
 
-    /** True when the tag did not come back and something else was put in the bag, see Family::markBagReady(). */
+    /** True when the tag did not come back and something else was put in the bag, see Household::markBagReady(). */
     public function isSubstituted(): bool
     {
         return $this->substituted_at !== null;
@@ -317,7 +317,7 @@ class Wish extends Model
      */
     public function scopeReadyForTags(Builder $query): void
     {
-        $query->whereHas('child.family', fn (Builder $query) => $query->whereNotNull('completed_at'));
+        $query->whereHas('child.household', fn (Builder $query) => $query->whereNotNull('completed_at'));
     }
 
     /** @param  Builder<self>  $query */
@@ -347,9 +347,9 @@ class Wish extends Model
     {
         // The database finds the few records saved since they were printed, and the details decide.
         $changed = self::query()
-            ->with(['child.family.programYear', 'printRuns', 'steps'])
+            ->with(['child.household.programYear', 'printRuns', 'steps'])
             ->readyForTags()
-            ->whereRelation('child.family.programYear', 'is_current', true)
+            ->whereRelation('child.household.programYear', 'is_current', true)
             ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('printRuns', fn (Builder $query) => $query
@@ -448,7 +448,7 @@ class Wish extends Model
     public static function lastSentTo(Location $location, Collection $wishes): Collection
     {
         return self::query()
-            ->with('child.family.programYear')
+            ->with('child.household.programYear')
             ->atLocation($location)
             ->whereKey($wishes->modelKeys())
             ->orderBy('id')
@@ -498,11 +498,11 @@ class Wish extends Model
 
         $twice = $wishes->pluck('child_id')->merge($alreadyThere)->duplicates()->unique();
 
-        return Child::query()->with('family.programYear')->whereKey($twice)->orderBy('number')->get();
+        return Child::query()->with('household.programYear')->whereKey($twice)->orderBy('number')->get();
     }
 
     /**
-     * Find tags by family or child number, by wish, or by the code under the barcode.
+     * Find tags by household or child number, by wish, or by the code under the barcode.
      *
      * @param  Builder<self>  $query
      */

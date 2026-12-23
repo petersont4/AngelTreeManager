@@ -52,9 +52,9 @@ class ProgramYearForm
                 ->label('Which year is this for?')
                 ->validationAttribute('year')
                 ->helperText(fn (TextInput $component) => $component->isDisabled()
-                    ? 'This cannot change any more, because families already have numbers that start with it.'
-                    : 'The last two digits start every family number, such as 27001.')
-                ->disabled(fn (?ProgramYear $record) => $record?->families()->exists() ?? false)
+                    ? 'This cannot change any more, because households already have numbers that start with it.'
+                    : 'The last two digits start every household number, such as 27001.')
+                ->disabled(fn (?ProgramYear $record) => $record?->households()->exists() ?? false)
                 ->required()
                 ->integer()
                 ->minValue(2020)
@@ -63,11 +63,11 @@ class ProgramYearForm
                 ->default(fn () => max(today()->year, ProgramYear::max('year') + 1))
                 ->columnSpanFull(),
             DatePicker::make('registration_opens_on')
-                ->label('When does family registration open?')
+                ->label('When does household registration open?')
                 ->validationAttribute('registration opening date')
                 ->required(),
             DatePicker::make('registration_closes_on')
-                ->label('When does family registration close?')
+                ->label('When does household registration close?')
                 ->validationAttribute('registration closing date')
                 ->required()
                 ->afterOrEqual('registration_opens_on'),
@@ -93,7 +93,7 @@ class ProgramYearForm
     {
         return [
             Repeater::make('pickupDays')
-                ->label('When can families pick up their gifts?')
+                ->label('When can households pick up their gifts?')
                 ->validationAttribute('pickup days')
                 ->helperText('Add the same date twice if you close partway through the day.')
                 ->relationship()
@@ -130,10 +130,10 @@ class ProgramYearForm
                         ->minValue(1)
                         ->maxValue(240)
                         ->default(5),
-                    TextInput::make('families_per_appointment')
-                        ->label('How many families can come at the same time?')
-                        ->validationAttribute('number of families')
-                        ->suffix('families')
+                    TextInput::make('households_per_appointment')
+                        ->label('How many households can come at the same time?')
+                        ->validationAttribute('number of households')
+                        ->suffix('households')
                         ->required()
                         ->integer()
                         ->minValue(1)
@@ -148,27 +148,27 @@ class ProgramYearForm
     {
         return [
             Repeater::make('giftCardAmounts')
-                ->label('How much is the gift card for each family size?')
+                ->label('How much is the gift card for each household size?')
                 ->validationAttribute('gift card amounts')
-                ->helperText('Family size counts everyone in the household, adults included. A size that isn\'t on the list gets the amount of the next smaller one, so the last line also covers bigger families. Leave the list empty if you don\'t give gift cards.')
+                ->helperText('Household size counts everyone in the household, adults included. A size that isn\'t on the list gets the amount of the next smaller one, so the last line also covers bigger households. Leave the list empty if you don\'t give gift cards.')
                 ->relationship()
                 ->columns(['default' => 2])
                 // Start from last year's amounts, since they are often the same.
                 ->default(fn () => ProgramYear::query()->latest('year')->first()
                     ?->giftCardAmounts->map->only(['people', 'amount'])->all() ?? [])
                 ->reorderable(false)
-                ->addActionLabel('Add a family size')
+                ->addActionLabel('Add a household size')
                 ->rule(fn () => function (string $attribute, mixed $value, Closure $fail) {
                     $sizes = array_column($value ?? [], 'people');
 
                     if ($sizes !== [] && ! in_array(1, array_map(intval(...), $sizes), true)) {
-                        $fail('Add an amount for a family of 1, so that every family gets one.');
+                        $fail('Add an amount for a household of 1, so that every household gets one.');
                     }
                 })
                 ->schema([
                     TextInput::make('people')
-                        ->label('Family size')
-                        ->validationAttribute('family size')
+                        ->label('Household size')
+                        ->validationAttribute('household size')
                         ->suffix('people')
                         ->required()
                         ->integer()

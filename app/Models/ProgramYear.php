@@ -15,13 +15,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One run of the angel tree program. Families, children and tags belong to a
+ * One run of the angel tree program. Households, children and tags belong to a
  * program year, so starting a new year leaves the old records untouched.
  *
  * is_current is not fillable on purpose: use makeCurrent(). Nor are the
  * last_..._number columns: use takeNextNumber().
  */
-#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline', 'appointment_minutes', 'families_per_appointment', 'child_age_limit'])]
+#[Fillable(['year', 'registration_opens_on', 'registration_closes_on', 'return_deadline', 'appointment_minutes', 'households_per_appointment', 'child_age_limit'])]
 class ProgramYear extends Model
 {
     /** @use HasFactory<ProgramYearFactory> */
@@ -41,7 +41,7 @@ class ProgramYear extends Model
             'registration_closes_on' => 'date',
             'return_deadline' => 'date',
             'appointment_minutes' => 'integer',
-            'families_per_appointment' => 'integer',
+            'households_per_appointment' => 'integer',
             'child_age_limit' => 'integer',
             'is_current' => 'boolean',
         ];
@@ -60,7 +60,7 @@ class ProgramYear extends Model
     }
 
     /**
-     * The gift card for a family with this many people. A size that is not on the list
+     * The gift card for a household with this many people. A size that is not on the list
      * gets the amount of the next smaller one.
      *
      * @return float|null Null when this year has no gift cards.
@@ -89,10 +89,10 @@ class ProgramYear extends Model
             ->orderBy('name');
     }
 
-    /** @return HasMany<Family, $this> */
-    public function families(): HasMany
+    /** @return HasMany<Household, $this> */
+    public function households(): HasMany
     {
-        return $this->hasMany(Family::class);
+        return $this->hasMany(Household::class);
     }
 
     public static function current(): ?self
@@ -119,12 +119,12 @@ class ProgramYear extends Model
     }
 
     /**
-     * Give out the next family or child number.
+     * Give out the next household or child number.
      *
      * The database locks this row while it adds one, so two people saving at
      * the same moment always get different numbers.
      *
-     * @param  'last_family_number'|'last_child_number'  $counter
+     * @param  'last_household_number'|'last_child_number'  $counter
      */
     public function takeNextNumber(string $counter): int
     {
@@ -162,32 +162,32 @@ class ProgramYear extends Model
     }
 
     /**
-     * Families already registered this year at an address. A missing zip code matches any.
+     * Households already registered this year at an address. A missing zip code matches any.
      *
-     * @return Collection<int, Family>
+     * @return Collection<int, Household>
      */
-    public function familiesAt(?string $address, ?string $address2 = null, ?string $zip = null, ?Family $except = null): Collection
+    public function householdsAt(?string $address, ?string $address2 = null, ?string $zip = null, ?Household $except = null): Collection
     {
         if (blank($address)) {
             return collect();
         }
 
-        return $this->families()
+        return $this->households()
             ->whereNotNull('address')
             ->when($except, fn (Builder $query) => $query->whereKeyNot($except->getKey()))
             ->orderBy('number')
             ->get()
-            ->filter(fn (Family $family) => Address::isSame("{$family->address} {$family->address_2}", "{$address} {$address2}")
-                && (blank($zip) || blank($family->zip) || substr($family->zip, 0, 5) === substr($zip, 0, 5)))
+            ->filter(fn (Household $household) => Address::isSame("{$household->address} {$household->address_2}", "{$address} {$address2}")
+                && (blank($zip) || blank($household->zip) || substr($household->zip, 0, 5) === substr($zip, 0, 5)))
             ->each->setRelation('programYear', $this)
             ->values()
             ->toBase();
     }
 
-    /** The earliest appointment still to come that has room for another family. */
+    /** The earliest appointment still to come that has room for another household. */
     public function nextOpenAppointment(): ?Carbon
     {
-        $bookings = $this->families()
+        $bookings = $this->households()
             ->whereNotNull('pickup_at')
             ->toBase()
             ->selectRaw('pickup_at, count(*) as bookings')
@@ -195,6 +195,6 @@ class ProgramYear extends Model
             ->pluck('bookings', 'pickup_at');
 
         return $this->appointmentTimes()->first(fn (Carbon $time) => $time->isFuture()
-            && $bookings->get($time->format(self::APPOINTMENT_FORMAT), 0) < $this->families_per_appointment);
+            && $bookings->get($time->format(self::APPOINTMENT_FORMAT), 0) < $this->households_per_appointment);
     }
 }

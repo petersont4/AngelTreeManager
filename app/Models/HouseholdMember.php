@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Someone who lives with the family but does not get tags. */
+/** Someone who lives with the household but does not get tags. */
 #[Fillable(['first_name', 'last_name', 'birthday', 'relationship', 'phone', 'email'])]
 class HouseholdMember extends Model
 {
@@ -33,9 +33,9 @@ class HouseholdMember extends Model
         return Attribute::set(fn (?string $value) => Phone::format($value));
     }
 
-    /** @return BelongsTo<Family, $this> */
-    public function family(): BelongsTo
+    /** @return BelongsTo<Household, $this> */
+    public function household(): BelongsTo
     {
-        return $this->belongsTo(Family::class);
+        return $this->belongsTo(Household::class);
     }
 }

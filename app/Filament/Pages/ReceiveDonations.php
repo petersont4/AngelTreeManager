@@ -127,7 +127,7 @@ class ReceiveDonations extends Page
     {
         $wish = $this->code === '' ? null : Wish::findByTagCode($this->code);
 
-        return $wish?->child->family->programYear->is_current ? $wish : null;
+        return $wish?->child->household->programYear->is_current ? $wish : null;
     }
 
     /** The printed copy of the tag that has the scanned code. */
@@ -144,12 +144,12 @@ class ReceiveDonations extends Page
     /** Why the code is not a gift tag that can be received. */
     private function explain(): string
     {
-        $year = Wish::findByTagCode($this->code)?->child->family->programYear->year;
+        $year = Wish::findByTagCode($this->code)?->child->household->programYear->year;
 
         return match (true) {
             $year !== null => "This gift tag is from {$year}, not from the current year.",
-            Str::startsWith($this->code, 'BAG') && strlen($this->code) === 11 => 'This is a family\'s bag tag, not a gift tag.',
-            Str::startsWith($this->code, ['APMT', 'FORM']) && strlen($this->code) === 12 => 'This is a family\'s appointment card, not a gift tag.',
+            Str::startsWith($this->code, 'BAG') && strlen($this->code) === 11 => 'This is a household\'s bag tag, not a gift tag.',
+            Str::startsWith($this->code, ['APMT', 'FORM']) && strlen($this->code) === 12 => 'This is a household\'s appointment card, not a gift tag.',
             default => 'This is not the code of a gift tag. If it was typed, check it against the tag.',
         };
     }

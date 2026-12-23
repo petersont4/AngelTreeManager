@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Models\Family;
+use App\Models\Household;
 use App\Models\HouseholdMember;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -19,7 +19,7 @@ class HouseholdMemberFactory extends Factory
     public function definition(): array
     {
         return [
-            'family_id' => Family::factory(),
+            'household_id' => Household::factory(),
             'first_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
             'birthday' => fake()->dateTimeBetween('-80 years', '-18 years')->format('Y-m-d'),

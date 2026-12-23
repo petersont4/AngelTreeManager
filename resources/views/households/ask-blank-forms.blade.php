@@ -1,7 +1,7 @@
 {{-- An ordinary form, because browsers block a new tab that opens after a Livewire request. --}}
 <form
     method="post"
-    action="{{ route('filament.admin.families.blank-forms.store') }}"
+    action="{{ route('filament.admin.households.blank-forms.store') }}"
     target="_blank"
     x-on:submit="setTimeout(() => $wire.unmountAction())"
     style="display: grid; gap: 1rem"

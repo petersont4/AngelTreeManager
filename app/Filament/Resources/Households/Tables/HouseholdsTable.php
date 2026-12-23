@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Filament\Resources\Families\Tables;
+namespace App\Filament\Resources\Households\Tables;
 
-use App\Enums\FamilyStatus;
-use App\Filament\Resources\Families\Actions\PrintBagTags;
-use App\Filament\Resources\Families\Actions\ScanCard;
-use App\Models\Family;
+use App\Enums\HouseholdStatus;
+use App\Filament\Resources\Households\Actions\PrintBagTags;
+use App\Filament\Resources\Households\Actions\ScanCard;
+use App\Models\Household;
 use App\Models\ProgramYear;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -16,7 +16,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-class FamiliesTable
+class HouseholdsTable
 {
     public static function configure(Table $table): Table
     {
@@ -26,8 +26,8 @@ class FamiliesTable
             ->searchable()
             ->searchPlaceholder('Name, phone or number')
             ->searchUsing(fn (Builder $query, string $search) => $query->search($search))
-            ->emptyStateHeading('No families')
-            ->emptyStateDescription(fn () => ProgramYear::current() ? null : 'Set up a program year first. Families are registered for the current year.')
+            ->emptyStateHeading('No households')
+            ->emptyStateDescription(fn () => ProgramYear::current() ? null : 'Set up a program year first. Households are registered for the current year.')
             ->columns([
                 TextColumn::make('full_number')
                     ->label('Number'),
@@ -52,7 +52,7 @@ class FamiliesTable
                     ->visibleFrom('md'),
                 TextColumn::make('bag_tag')
                     ->label('Bag tag')
-                    ->state(fn (Family $record) => match ($record->print_runs_count) {
+                    ->state(fn (Household $record) => match ($record->print_runs_count) {
                         0 => 'Not yet',
                         1 => 'Once',
                         default => "{$record->print_runs_count} times",
@@ -65,10 +65,10 @@ class FamiliesTable
                     ->options(fn () => ProgramYear::query()->latest('year')->pluck('year', 'id'))
                     ->default(fn () => ProgramYear::current()?->id),
                 SelectFilter::make('status')
-                    ->options(FamilyStatus::class)
+                    ->options(HouseholdStatus::class)
                     ->query(fn (Builder $query, array $data) => $query->when(
-                        FamilyStatus::tryFrom($data['value'] ?? ''),
-                        fn (Builder $query, FamilyStatus $status) => $query->whereStatus($status),
+                        HouseholdStatus::tryFrom($data['value'] ?? ''),
+                        fn (Builder $query, HouseholdStatus $status) => $query->whereStatus($status),
                     )),
                 TernaryFilter::make('bag_tag')
                     ->label('Bag tag printed')
@@ -98,6 +98,6 @@ class FamiliesTable
             ->toolbarActions([
                 PrintBagTags::forSelected(),
             ])
-            ->checkIfRecordIsSelectableUsing(fn (Family $record) => auth()->user()->can('printBagTag', $record));
+            ->checkIfRecordIsSelectableUsing(fn (Household $record) => auth()->user()->can('printBagTag', $record));
     }
 }

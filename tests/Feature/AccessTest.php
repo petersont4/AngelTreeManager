@@ -96,7 +96,7 @@ class AccessTest extends TestCase
         $this->get('/program-years')->assertOk();
         $this->get('/receive-donations')->assertOk();
         $this->get('/bag-ready')->assertOk();
-        foreach (['/families', '/tags', '/tags-not-returned', '/print-log', '/check-in', '/up-next', '/gift-cards'] as $url) {
+        foreach (['/households', '/tags', '/tags-not-returned', '/print-log', '/check-in', '/up-next', '/gift-cards'] as $url) {
             $this->get($url)->assertForbidden();
         }
         $this->get('/program-years/create')->assertForbidden();

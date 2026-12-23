@@ -3,8 +3,8 @@
     server for new numbers every few seconds, says so when it can't, and has the full screen button.
 
     Each page adds its own styles, its own parts, and a script with a show() function that puts
-    current.families on the screen. $data comes from a DisplayController, and $empty is what its
-    families look like with nobody there.
+    current.households on the screen. $data comes from a DisplayController, and $empty is what its
+    households look like with nobody there.
 --}}
 @props(['title', 'heading', 'data', 'empty', 'colors', 'styles', 'script'])
 <!DOCTYPE html>
@@ -64,23 +64,23 @@
             show();
         }
 
-        function showList(list, families, biggest, smallest, whenEmpty = 'None') {
+        function showList(list, households, biggest, smallest, whenEmpty = 'None') {
             const more = list.nextElementSibling;
-            const shown = families.length > 0 ? families : [{ number: whenEmpty }];
+            const shown = households.length > 0 ? households : [{ number: whenEmpty }];
 
-            list.classList.toggle('empty', families.length === 0);
+            list.classList.toggle('empty', households.length === 0);
             if (more) {
                 more.hidden = true;
             }
 
-            list.replaceChildren(...shown.map((family) => {
+            list.replaceChildren(...shown.map((household) => {
                 const item = document.createElement('li');
-                item.textContent = family.number;
-                item.classList.toggle('new', family.isNew ?? false);
+                item.textContent = household.number;
+                item.classList.toggle('new', household.isNew ?? false);
 
-                if (family.name) {
+                if (household.name) {
                     const name = document.createElement('span');
-                    name.textContent = family.name;
+                    name.textContent = household.name;
                     item.prepend(name);
                 }
 
@@ -147,7 +147,7 @@
 
                 if (response.status === 403) {
                     showProblem('This account can no longer see this display.');
-                    current.families = @json($empty);
+                    current.households = @json($empty);
                 } else if (! response.ok) {
                     throw new Error(`The server answered ${response.status}`);
                 } else {

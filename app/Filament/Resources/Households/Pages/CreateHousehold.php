@@ -1,22 +1,22 @@
 <?php
 
-namespace App\Filament\Resources\Families\Pages;
+namespace App\Filament\Resources\Households\Pages;
 
-use App\Filament\Resources\Families\FamilyResource;
-use App\Filament\Resources\Families\Pages\Concerns\FinishesRegistration;
+use App\Filament\Resources\Households\HouseholdResource;
+use App\Filament\Resources\Households\Pages\Concerns\FinishesRegistration;
 use App\Models\ProgramYear;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Contracts\Support\Htmlable;
 
 /** The interview. */
-class CreateFamily extends CreateRecord
+class CreateHousehold extends CreateRecord
 {
     use FinishesRegistration;
 
-    protected static string $resource = FamilyResource::class;
+    protected static string $resource = HouseholdResource::class;
 
-    protected static ?string $title = 'Register a family';
+    protected static ?string $title = 'Register a household';
 
     protected static bool $canCreateAnother = false;
 
@@ -95,6 +95,6 @@ class CreateFamily extends CreateRecord
     {
         return $this->getRecord()->isComplete()
             ? null // The next screen says so.
-            : "Saved as family {$this->getRecord()->full_number}, not finished yet";
+            : "Saved as household {$this->getRecord()->full_number}, not finished yet";
     }
 }

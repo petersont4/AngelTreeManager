@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** The gift card amount for families of one size, and for bigger ones up to the next size on the list. */
+/** The gift card amount for households of one size, and for bigger ones up to the next size on the list. */
 #[Fillable(['people', 'amount'])]
 class GiftCardAmount extends Model
 {

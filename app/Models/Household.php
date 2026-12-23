@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
-use App\Enums\FamilyStatus;
+use App\Enums\HouseholdStatus;
 use App\Enums\NoteType;
 use App\Models\Concerns\HasAddress;
 use App\Support\Barcode;
 use App\Support\PersonName;
 use App\Support\Phone;
 use Closure;
-use Database\Factories\FamilyFactory;
+use Database\Factories\HouseholdFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -25,22 +25,22 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * One household's registration for one program year. Everyone in it shares the
- * address. A family that comes back another year gets a new record.
+ * address. A household that comes back another year gets a new record.
  *
  * number, pickup_at, completed_at and the check-in columns are not fillable on
  * purpose: the number is given out when the record is created, complete() sets the
  * next two, and checkIn() sets the rest. callUp(), checkPickupId() and markPickedUp() set the ones after that.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
-class Family extends Model
+class Household extends Model
 {
-    /** @use HasFactory<FamilyFactory> */
+    /** @use HasFactory<HouseholdFactory> */
     use HasAddress, HasFactory;
 
     protected static function booted(): void
     {
-        static::creating(function (self $family) {
-            $family->number ??= $family->programYear->takeNextNumber('last_family_number');
+        static::creating(function (self $household) {
+            $household->number ??= $household->programYear->takeNextNumber('last_household_number');
         });
     }
 
@@ -110,7 +110,7 @@ class Family extends Model
     }
 
     /**
-     * The appointment cards the family took home. Scanning any of them on pickup day finds the family.
+     * The appointment cards the household took home. Scanning any of them on pickup day finds the household.
      *
      * @return HasMany<PaperForm, $this>
      */
@@ -126,7 +126,7 @@ class Family extends Model
     }
 
     /**
-     * The times this family's bag tag was printed, newest first.
+     * The times this household's bag tag was printed, newest first.
      *
      * @return BelongsToMany<PrintRun, $this>
      */
@@ -142,7 +142,7 @@ class Family extends Model
     }
 
     /**
-     * Who marked the family's bag ready.
+     * Who marked the household's bag ready.
      *
      * @return BelongsTo<User, $this>
      */
@@ -164,8 +164,8 @@ class Family extends Model
     public function missingWishes(): Collection
     {
         return Wish::query()
-            ->with('child.family.programYear')
-            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->with('child.household.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('household_id', $this->id))
             ->whereNot(fn (Builder $query) => $query->received())
             ->notSubstituted()
             ->get()
@@ -181,8 +181,8 @@ class Family extends Model
     public function substitutedWishes(): Collection
     {
         return Wish::query()
-            ->with('child.family.programYear')
-            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->with('child.household.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('household_id', $this->id))
             ->substituted()
             ->get()
             ->sortBy(fn (Wish $wish) => [$wish->child->number, $wish->position])
@@ -199,15 +199,15 @@ class Family extends Model
     {
         return DB::transaction(function () use ($user, $substituted) {
             // Lock the row, so two people with the same bag cannot both mark it.
-            $family = self::query()->lockForUpdate()->findOrFail($this->id);
+            $household = self::query()->lockForUpdate()->findOrFail($this->id);
 
-            if ($family->isBagReady()) {
+            if ($household->isBagReady()) {
                 $this->refresh();
 
                 return true;
             }
 
-            $missing = $family->missingWishes();
+            $missing = $household->missingWishes();
 
             if ($missing->except($substituted)->isNotEmpty()) {
                 return false;
@@ -238,16 +238,16 @@ class Family extends Model
     public function isBagCodeCancelled(string $code): bool
     {
         return $this->allPrintRuns()
-            ->where('family_print_run.tag_code', Barcode::plain($code))
+            ->where('household_print_run.tag_code', Barcode::plain($code))
             ->whereNotNull('cancelled_at')
             ->exists();
     }
 
-    /** Find the family by any code its bag tag ever had, also one that was replaced. */
+    /** Find the household by any code its bag tag ever had, also one that was replaced. */
     public static function findByBagCode(string $code): ?self
     {
         return self::query()
-            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('household_print_run.tag_code', Barcode::plain($code)))
             ->first();
     }
 
@@ -268,7 +268,7 @@ class Family extends Model
     }
 
     /**
-     * This year's families called up today that don't have their bag yet, the first one called first.
+     * This year's households called up today that don't have their bag yet, the first one called first.
      *
      * @param  Builder<self>  $query
      */
@@ -300,7 +300,7 @@ class Family extends Model
     }
 
     /**
-     * The gift card the family got, with its signature.
+     * The gift card the household got, with its signature.
      *
      * @return HasOne<GiftCard, $this>
      */
@@ -309,17 +309,17 @@ class Family extends Model
         return $this->hasOne(GiftCard::class);
     }
 
-    /** How many people the family counts as for its gift card: the guardian, the children and everyone else in the household. */
+    /** How many people the household counts as for its gift card: the guardian, the children and everyone else in the household. */
     public function householdSize(): int
     {
-        // A list of families can count them all at once, with withCount().
+        // A list of households can count them all at once, with withCount().
         return 1
             + ($this->children_count ?? $this->children()->count())
             + ($this->household_members_count ?? $this->householdMembers()->count());
     }
 
     /**
-     * How much the family's gift card is for. Once it was given, this stays what it was.
+     * How much the household's gift card is for. Once it was given, this stays what it was.
      *
      * @return float|null Null when this year has no gift cards.
      */
@@ -333,7 +333,7 @@ class Family extends Model
         return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
     }
 
-    /** The number people see, such as 27001: the year, then the family. */
+    /** The number people see, such as 27001: the year, then the household. */
     protected function fullNumber(): Attribute
     {
         return Attribute::get(fn () => sprintf('%02d%03d', $this->programYear->year % 100, $this->number));
@@ -344,34 +344,34 @@ class Family extends Model
         return $this->completed_at !== null;
     }
 
-    /** @return Attribute<FamilyStatus, never> */
+    /** @return Attribute<HouseholdStatus, never> */
     protected function status(): Attribute
     {
         return Attribute::get(fn () => match (true) {
-            $this->isPickedUp() => FamilyStatus::PickedUp,
-            $this->isComplete() => FamilyStatus::Finished,
-            default => FamilyStatus::NotFinished,
+            $this->isPickedUp() => HouseholdStatus::PickedUp,
+            $this->isComplete() => HouseholdStatus::Finished,
+            default => HouseholdStatus::NotFinished,
         });
     }
 
     /**
-     * The families that show this status.
+     * The households that show this status.
      *
      * @param  Builder<self>  $query
      */
-    public function scopeWhereStatus(Builder $query, FamilyStatus $status): void
+    public function scopeWhereStatus(Builder $query, HouseholdStatus $status): void
     {
         match ($status) {
-            FamilyStatus::PickedUp => $query->whereNotNull('picked_up_at'),
-            FamilyStatus::Finished => $query->whereNotNull('completed_at')->whereNull('picked_up_at'),
-            FamilyStatus::NotFinished => $query->whereNull('completed_at')->whereNull('picked_up_at'),
+            HouseholdStatus::PickedUp => $query->whereNotNull('picked_up_at'),
+            HouseholdStatus::Finished => $query->whereNotNull('completed_at')->whereNull('picked_up_at'),
+            HouseholdStatus::NotFinished => $query->whereNull('completed_at')->whereNull('picked_up_at'),
         };
     }
 
     /**
-     * Finish the registration and give the family the next open pickup time.
+     * Finish the registration and give the household the next open pickup time.
      *
-     * @return bool False when every pickup time is taken. The family then stays unfinished.
+     * @return bool False when every pickup time is taken. The household then stays unfinished.
      */
     public function complete(): bool
     {
@@ -386,18 +386,18 @@ class Family extends Model
         });
     }
 
-    /** Give the family the next open pickup time, in place of any it had. */
+    /** Give the household the next open pickup time, in place of any it had. */
     public function assignPickupTime(): bool
     {
         return DB::transaction(function () {
-            // Lock the year, so two families finishing together cannot both take the last place.
+            // Lock the year, so two households finishing together cannot both take the last place.
             $time = ProgramYear::query()->lockForUpdate()->findOrFail($this->program_year_id)->nextOpenAppointment();
 
             return $time !== null && $this->forceFill(['pickup_at' => $time])->save();
         });
     }
 
-    /** True when the pickup hours were changed after this family got its time. */
+    /** True when the pickup hours were changed after this household got its time. */
     public function needsNewPickupTime(): bool
     {
         return $this->pickup_at !== null
@@ -405,7 +405,7 @@ class Family extends Model
     }
 
     /**
-     * Families for which needsNewPickupTime() is true.
+     * Households for which needsNewPickupTime() is true.
      *
      * @param  Builder<self>  $query
      */
@@ -417,14 +417,14 @@ class Family extends Model
     }
 
     /**
-     * Put the family on today's waiting list.
+     * Put the household on today's waiting list.
      *
      * @return bool False when it is already on it. It then keeps its arrival time.
      */
     public function checkIn(User $user): bool
     {
         return DB::transaction(function () use ($user) {
-            // Lock the row, so two people scanning the same family cannot both check it in.
+            // Lock the row, so two people scanning the same household cannot both check it in.
             $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
 
             if ($this->isCheckedIn() || $this->isPickedUp()) {
@@ -445,7 +445,7 @@ class Family extends Model
     }
 
     /**
-     * Take the family off the waiting list again, for one that was checked in by mistake.
+     * Take the household off the waiting list again, for one that was checked in by mistake.
      *
      * @return bool False when it was called up already. Undo that first.
      */
@@ -464,7 +464,7 @@ class Family extends Model
     }
 
     /**
-     * Call a waiting family up to get its bag. The bag number then shows in the warehouse.
+     * Call a waiting household up to get its bag. The bag number then shows in the warehouse.
      *
      * @return bool False when it is not waiting, such as when someone else just called it up.
      */
@@ -477,7 +477,7 @@ class Family extends Model
     }
 
     /**
-     * Put a family that was called up back in its place on the waiting list.
+     * Put a household that was called up back in its place on the waiting list.
      *
      * @return bool False when it is not called up, or already has its bag.
      */
@@ -492,7 +492,7 @@ class Family extends Model
     /**
      * Someone compared the name to the ID of the person who came up.
      *
-     * @return bool False when the family is not called up, or its ID was already checked.
+     * @return bool False when the household is not called up, or its ID was already checked.
      */
     public function checkPickupId(User $user): bool
     {
@@ -512,11 +512,11 @@ class Family extends Model
     }
 
     /**
-     * The family has its gift card and its bag, and signed. The bag number then leaves the warehouse display.
+     * The household has its gift card and its bag, and signed. The bag number then leaves the warehouse display.
      *
      * The gift card is saved with it, unless this year has none.
      *
-     * @return bool False when nothing was saved: the family is not called up any more, such as when someone else already
+     * @return bool False when nothing was saved: the household is not called up any more, such as when someone else already
      *              clicked it, its ID is not checked, or the last 4 digits or the signature are missing.
      */
     public function markPickedUp(User $user, ?string $lastFour = null, ?string $signature = null): bool
@@ -558,7 +558,7 @@ class Family extends Model
     }
 
     /**
-     * Make a change if the family is still at the right step. Several people work on
+     * Make a change if the household is still at the right step. Several people work on
      * pickup day at once, so it looks at the newest data and locks it until it is done.
      *
      * @param  Closure(): bool  $when
@@ -589,17 +589,17 @@ class Family extends Model
         return $this->picked_up_at !== null;
     }
 
-    /** When the family's time slot is over. Arriving from then on is late. */
+    /** When the household's time slot is over. Arriving from then on is late. */
     public function appointmentEndsAt(): ?Carbon
     {
         return $this->pickup_at?->copy()->addMinutes($this->programYear->appointment_minutes);
     }
 
     /**
-     * This year's families that are checked in today and not called up yet, the one to call next first.
+     * This year's households that are checked in today and not called up yet, the one to call next first.
      *
-     * Families go by appointment time, then by family number. Late ones wait until every
-     * on-time family whose appointment has started was called, and then go before families
+     * Households go by appointment time, then by household number. Late ones wait until every
+     * on-time household whose appointment has started was called, and then go before households
      * that are early for a later appointment.
      *
      * @param  Builder<self>  $query
@@ -616,7 +616,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by the name of anyone in the household, phone, a family or child number, or the code on a bag tag or appointment card.
+     * Find households by the name of anyone in the household, phone, a household or child number, or the code on a bag tag or appointment card.
      *
      * @param  Builder<self>  $query
      */
@@ -635,19 +635,19 @@ class Family extends Model
     }
 
     /**
-     * The family that has this bag tag or appointment card. Any bag tag it ever had counts, so a replaced one is still recognized.
+     * The household that has this bag tag or appointment card. Any bag tag it ever had counts, so a replaced one is still recognized.
      *
      * @param  Builder<self>  $query
      */
     public function scopeWhereCode(Builder $query, string $code): void
     {
         $query->where(fn (Builder $query) => $query
-            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('household_print_run.tag_code', Barcode::plain($code)))
             ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($code))));
     }
 
     /**
-     * Match a number as people write it: 27001 for a family, 27001-0001 for a child.
+     * Match a number as people write it: 27001 for a household, 27001-0001 for a child.
      *
      * @param  Builder<self>  $query
      */

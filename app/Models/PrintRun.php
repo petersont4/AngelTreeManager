@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * replaces. It is random, so scanning it tells a donor nothing, not even that
  * the child has a second tag.
  *
- * Bag tags have runs of their own, without a location: one page per family. Their codes start with
+ * Bag tags have runs of their own, without a location: one page per household. Their codes start with
  * BAG, so scanning tells a bag from a gift.
  *
  * A run that was started by mistake is cancelled, not deleted.
@@ -70,13 +70,13 @@ class PrintRun extends Model
     }
 
     /**
-     * The families whose bag tags are in this run.
+     * The households whose bag tags are in this run.
      *
-     * @return BelongsToMany<Family, $this>
+     * @return BelongsToMany<Household, $this>
      */
-    public function families(): BelongsToMany
+    public function households(): BelongsToMany
     {
-        return $this->belongsToMany(Family::class)->withPivot('tag_code');
+        return $this->belongsToMany(Household::class)->withPivot('tag_code');
     }
 
     public function isForBags(): bool
@@ -85,35 +85,35 @@ class PrintRun extends Model
     }
 
     /**
-     * Record that these families' bag tags are being printed.
+     * Record that these households' bag tags are being printed.
      *
-     * @param  Collection<int, Family>  $families
+     * @param  Collection<int, Household>  $households
      */
-    public static function startBags(ProgramYear $year, User $user, Collection $families): self
+    public static function startBags(ProgramYear $year, User $user, Collection $households): self
     {
-        return DB::transaction(function () use ($year, $user, $families) {
+        return DB::transaction(function () use ($year, $user, $households) {
             $run = self::create(['program_year_id' => $year->id, 'user_id' => $user->id]);
 
-            $run->families()->attach($families->mapWithKeys(fn (Family $family) => [$family->id => ['tag_code' => Barcode::newCode('BAG')]]));
+            $run->households()->attach($households->mapWithKeys(fn (Household $household) => [$household->id => ['tag_code' => Barcode::newCode('BAG')]]));
 
             return $run;
         });
     }
 
     /**
-     * Print a bag tag for every family that has none yet.
+     * Print a bag tag for every household that has none yet.
      *
      * @return self|null Null when every finished registration has one.
      */
     public static function startWithNewBags(ProgramYear $year, User $user): ?self
     {
         return DB::transaction(function () use ($year, $user) {
-            // Lock the year, so two people printing together cannot both take the same families.
+            // Lock the year, so two people printing together cannot both take the same households.
             ProgramYear::query()->lockForUpdate()->findOrFail($year->id);
 
-            $families = $year->families()->withoutBagTag()->orderBy('number')->get();
+            $households = $year->households()->withoutBagTag()->orderBy('number')->get();
 
-            return $families->isEmpty() ? null : self::startBags($year, $user, $families);
+            return $households->isEmpty() ? null : self::startBags($year, $user, $households);
         });
     }
 
@@ -162,7 +162,7 @@ class PrintRun extends Model
      * Why a printed code should no longer be in use, or null when it is the newest one.
      * An appointment card's code is never outdated, because those are not reprinted.
      */
-    public static function whyOutdated(Wish|Family $printed, string $code): ?string
+    public static function whyOutdated(Wish|Household $printed, string $code): ?string
     {
         $runs = $printed->allPrintRuns;
         $run = $runs->first(fn (self $run) => $run->pivot->tag_code === Barcode::plain($code));
@@ -195,7 +195,7 @@ class PrintRun extends Model
     public function sheets(): array
     {
         $wishes = $this->wishes()
-            ->with('child.family.programYear')
+            ->with('child.household.programYear')
             ->get()
             ->sortBy(fn (Wish $wish) => [$wish->position, $wish->child->number]);
 
