@@ -3,17 +3,189 @@
 namespace App\Filament\Resources\Families\Pages;
 
 use App\Filament\Resources\Families\Actions\PrintBagTags;
-use App\Filament\Resources\Families\Actions\ScanCard;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
+use App\Models\PaperForm;
+use App\Support\Barcode;
 use App\Support\FamilyChanges;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
+use Livewire\Attributes\Url;
 
+/**
+ * Everything about a family. Once the registration is finished, it starts with
+ * what staff copy onto the family's appointment card, and links that card to the family.
+ */
 class ViewFamily extends ViewRecord
 {
     protected static string $resource = FamilyResource::class;
+
+    /** The interview was finished a moment ago, so staff still have to fill in the card. */
+    #[Url(as: 'registered')]
+    public bool $justRegistered = false;
+
+    /** Open the camera straight away. */
+    #[Url(as: 'scan')]
+    public bool $scanNow = false;
+
+    public string $typedCode = '';
+
+    /** Whether to scan another appointment card, for a family that already has one. */
+    public bool $isAddingForm = false;
+
+    public function getTitle(): string|Htmlable
+    {
+        return $this->justRegistered ? "Family {$this->getRecord()->full_number} is registered" : parent::getTitle();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        return $this->justRegistered
+            ? 'Copy the number, name and pickup appointment onto the family\'s appointment card, then scan the card.'
+            : null;
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        $isComplete = $this->getRecord()->isComplete();
+
+        return $schema
+            ->record($this->getRecord())
+            ->components([
+                ...$isComplete ? [$this->pickupSection(), $this->paperFormSection()] : [],
+                $this->getFormContentComponent(),
+            ]);
+    }
+
+    private function pickupSection(): Section
+    {
+        return Section::make('Pickup details')
+            ->columns(['default' => 1, 'lg' => 3])
+            ->schema([
+                $this->largeEntry('full_number')
+                    ->label('Family number'),
+                $this->largeEntry('guardian_name')
+                    ->label('Name'),
+                $this->largeEntry('pickup_at')
+                    ->label('Pickup appointment')
+                    ->dateTime('l, F j \a\t g:i A'),
+            ]);
+    }
+
+    private function paperFormSection(): Section
+    {
+        $forms = $this->getRecord()->paperForms;
+        $canEdit = FamilyResource::canEdit($this->getRecord());
+        $isAdding = fn () => $canEdit && ($forms->isEmpty() || $this->isAddingForm);
+
+        return Section::make('Appointment cards')
+            ->schema([
+                ...$forms->isEmpty() && ! $canEdit ? [Text::make('None')] : [],
+                ...$forms->map(fn (PaperForm $form) => TextEntry::make("card{$form->id}")
+                    ->hiddenLabel()
+                    ->state(Barcode::readable($form->code))
+                    ->afterContent(
+                        Action::make("removeCard{$form->id}")
+                            ->label('Remove')
+                            ->link()
+                            ->icon(Heroicon::OutlinedTrash)
+                            ->color('danger')
+                            ->visible($canEdit)
+                            ->requiresConfirmation()
+                            ->modalHeading('Remove '.Barcode::readable($form->code).'?')
+                            ->modalDescription('For a card that was lost or added by mistake. It will no longer find this family on pickup day.')
+                            ->action(fn () => $this->removePaperForm($form)),
+                    )),
+                Actions::make([
+                    Action::make('addAnotherCard')
+                        ->label('Add another card')
+                        ->color('gray')
+                        ->action(fn () => $this->isAddingForm = true),
+                ])->visible(fn () => $canEdit && ! $isAdding()),
+                View::make('families.add-paper-form')
+                    ->viewData(['scanNow' => $this->scanNow])
+                    ->visible($isAdding),
+            ]);
+    }
+
+    private function removePaperForm(PaperForm $form): void
+    {
+        abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
+
+        FamilyChanges::record($this->getRecord(), fn () => $form->takeBack());
+
+        Notification::make()
+            ->success()
+            ->title('Appointment card removed')
+            ->send();
+
+        $this->reload();
+    }
+
+    /** Link an appointment card to this family by its code, scanned or typed. */
+    public function addPaperForm(string $code): void
+    {
+        abort_unless($this->getRecord()->isComplete() && FamilyResource::canEdit($this->getRecord()), 403);
+
+        $form = PaperForm::findByCode($code);
+
+        if ($form === null) {
+            Notification::make()
+                ->danger()
+                ->title('That is not one of the printed cards')
+                ->body('Check the code under the barcode. It starts with APMT.')
+                ->send();
+
+            return;
+        }
+
+        if (! FamilyChanges::record($this->getRecord(), fn () => $form->giveTo($this->getRecord()))) {
+            $other = $form->refresh()->family;
+
+            Notification::make()
+                ->danger()
+                ->persistent()
+                ->title('That card belongs to another family')
+                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank card for this family.")
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->success()
+            ->title('Appointment card added')
+            ->send();
+
+        $this->reload();
+    }
+
+    private function largeEntry(string $name): TextEntry
+    {
+        return TextEntry::make($name)
+            ->extraAttributes(['style' => 'font-size: 2rem; line-height: 1.25; font-weight: 700'])
+            // Filament sets a small size on the text itself, so let it follow the line above.
+            ->size('inherit');
+    }
+
+    /** Show the page again with what has changed, and with the camera closed. */
+    private function reload(): void
+    {
+        $this->redirect(FamilyResource::getUrl('view', [
+            'record' => $this->getRecord(),
+            ...$this->justRegistered ? ['registered' => 1] : [],
+        ]));
+    }
 
     protected function getHeaderActions(): array
     {
@@ -32,17 +204,20 @@ class ViewFamily extends ViewRecord
                         return;
                     }
 
-                    $this->redirect(FamilyResource::getUrl('pickup', ['record' => $record]));
+                    Notification::make()
+                        ->success()
+                        ->title('New pickup time: '.$record->pickup_at->format('l, F j \a\t g:i A'))
+                        ->send();
+
+                    $this->reload();
                 })
                 ->failureNotificationTitle('There are no open pickup times left'),
-            Action::make('pickup')
-                ->label('Pickup details')
-                ->color('gray')
-                ->visible(fn (Family $record) => $record->isComplete())
-                ->url(fn (Family $record) => FamilyResource::getUrl('pickup', ['record' => $record])),
-            ScanCard::make(),
             PrintBagTags::again(),
             EditAction::make(),
+            Action::make('next')
+                ->label('Register another family')
+                ->visible(fn () => $this->justRegistered && FamilyResource::canCreate())
+                ->url(FamilyResource::getUrl('create')),
         ];
     }
 }
