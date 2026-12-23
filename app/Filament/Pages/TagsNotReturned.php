@@ -40,7 +40,7 @@ class TagsNotReturned extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQuestionMarkCircle;
 
-    /** Right after Tags. Pages come before resources with the same number. */
+    /** Between Bag ready and the print log. Pages come before resources with the same number. */
     protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool

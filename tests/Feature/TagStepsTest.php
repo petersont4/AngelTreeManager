@@ -107,7 +107,7 @@ class TagStepsTest extends TestCase
 
         // Not even with every printing cancelled is it printed as a new tag.
         $old->cancel();
-        $this->assertCount(0, Wish::newTagsFor($this->year, $this->mall));
+        $this->assertCount(0, Wish::pendingTagsFor($this->year, $this->mall));
     }
 
     public function test_a_mistake_can_be_taken_back(): void

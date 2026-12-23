@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Gender;
 use App\Enums\NoteType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -85,5 +86,18 @@ class Child extends Model
     protected function fullNumber(): Attribute
     {
         return Attribute::get(fn () => sprintf('%s-%04d', $this->family->full_number, $this->number));
+    }
+
+    /**
+     * Match a number as people write it: 27001-0001 for one child, or 27001 for all of a family's children.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereFullNumber(Builder $query, string $number): void
+    {
+        $query
+            ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($number))
+            // Digits only: a tag code can end in something like 5E9, which PHP reads as five billion.
+            ->when(preg_match('/-(\d{1,6})$/', trim($number), $parts), fn (Builder $query) => $query->where('number', (int) $parts[1]));
     }
 }

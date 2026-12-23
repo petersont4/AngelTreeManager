@@ -96,16 +96,16 @@ class FamilyRegistrationTest extends TestCase
 
     public function test_a_finished_interview_is_numbered_and_given_a_pickup_time(): void
     {
-        Livewire::test(CreateFamily::class)
+        $page = Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
                 'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
                 'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'birthday' => '1957-03-02', 'relationship' => 'Grandparent', 'phone' => '555 555 0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
-            ->assertHasNoFormErrors()
-            ->assertRedirect('/families/1/pickup');
+            ->assertHasNoFormErrors();
 
         $family = Family::sole();
+        $page->assertRedirect("/families/{$family->id}/pickup");
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
         $this->assertSame('Mother', $family->guardian_relationship);
@@ -115,8 +115,8 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
         $this->assertSame('(555)555-0101', $family->householdMembers->sole()->phone);
 
-        $this->get('/families/1/pickup')->assertOk()->assertSee('27001')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM');
-        $this->get('/families/1')->assertOk()->assertSee('27001-0002');
+        $this->get("/families/{$family->id}/pickup")->assertOk()->assertSee('27001')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM');
+        $this->get("/families/{$family->id}")->assertOk()->assertSee('27001-0002');
     }
 
     public function test_child_numbers_continue_from_one_family_to_the_next(): void
@@ -606,15 +606,14 @@ class FamilyRegistrationTest extends TestCase
     {
         $family = $this->register();
 
-        foreach (['/families/create', "/families/{$family->id}/edit"] as $url) {
-            $input = str($this->get($url)->assertOk()->getContent())->match('/<input type="file"[^>]*>/')->toString();
+        // Every page has one for the scan button at the top. The pages with a form also have one for the ID.
+        foreach (['/families/create' => 2, "/families/{$family->id}/edit" => 2, "/families/{$family->id}" => 1] as $url => $count) {
+            $inputs = str($this->get($url)->assertOk()->getContent())->matchAll('/<input type="file"[^>]*>/');
 
-            $this->assertNotSame('', $input);
-            $this->assertStringNotContainsString('name=', $input);
-            $this->assertStringNotContainsString('wire:', $input);
+            $this->assertCount($count, $inputs);
+            $this->assertStringNotContainsString('name=', $inputs->join(''));
+            $this->assertStringNotContainsString('wire:', $inputs->join(''));
         }
-
-        $this->get("/families/{$family->id}")->assertOk()->assertDontSee('type="file"', escape: false);
     }
 
     public function test_there_is_no_registration_without_a_current_year(): void

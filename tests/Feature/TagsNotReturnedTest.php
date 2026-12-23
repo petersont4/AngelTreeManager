@@ -100,6 +100,18 @@ class TagsNotReturnedTest extends TestCase
         Livewire::test(TagsNotReturned::class)->assertCanSeeTableRecords([$wish])->assertSee('2027: 1 tag still out');
     }
 
+    public function test_a_substituted_tag_leaves_the_list(): void
+    {
+        [$art, $ball] = [$this->wish('Art set'), $this->wish('Soccer ball')];
+        $this->print($this->mall, $art, $ball);
+        $art->forceFill(['substituted_at' => now(), 'substituted_by' => auth()->id()])->save();
+
+        Livewire::test(TagsNotReturned::class)
+            ->assertCanSeeTableRecords([$ball])
+            ->assertCanNotSeeTableRecords([$art])
+            ->assertSee('1 tag not returned');
+    }
+
     public function test_only_the_newest_printing_that_is_not_cancelled_counts(): void
     {
         $wish = $this->wish('Art set');

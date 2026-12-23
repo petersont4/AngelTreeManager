@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Tags\Pages;
 
 use App\Filament\Resources\Tags\Actions\PaperMeasurementsAction;
-use App\Filament\Resources\Tags\Actions\PrintNewTagsAction;
+use App\Filament\Resources\Tags\Actions\PrintPendingTagsAction;
 use App\Filament\Resources\Tags\TagResource;
 use App\Models\PrintRun;
 use Filament\Actions\Action;
@@ -25,7 +25,7 @@ class ListTags extends ListRecords
                 ->url(route('filament.admin.tags.test-sheet'))
                 ->openUrlInNewTab(),
             PaperMeasurementsAction::make(),
-            PrintNewTagsAction::make(),
+            PrintPendingTagsAction::make(),
         ];
     }
 }
