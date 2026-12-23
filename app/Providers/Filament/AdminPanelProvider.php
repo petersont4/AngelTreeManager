@@ -51,7 +51,10 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
-                Route::get('/families/blank-forms/{batch}', BlankFormsController::class)
+                Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
+                    ->can(Permission::ManageFamilies->value)
+                    ->name('families.blank-forms.store');
+                Route::get('/families/blank-forms/{batch}', [BlankFormsController::class, 'show'])
                     ->can(Permission::ManageFamilies->value)
                     ->name('families.blank-forms');
                 Route::get('/tags/test-sheet', [TagSheetController::class, 'test'])

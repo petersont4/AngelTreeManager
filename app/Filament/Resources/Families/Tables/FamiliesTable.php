@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Families\Tables;
 
 use App\Filament\Resources\Families\Actions\PrintBagTags;
+use App\Filament\Resources\Families\Actions\ScanCard;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use Filament\Actions\EditAction;
@@ -19,7 +20,7 @@ class FamiliesTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'children'])->withCount('printRuns'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'children', 'paperForm'])->withCount('printRuns'))
             ->defaultSort('id', 'desc')
             ->searchable()
             ->searchPlaceholder('Name, phone or number')
@@ -75,7 +76,7 @@ class FamiliesTable
                         false: fn (Builder $query) => $query->whereDoesntHave('printRuns'),
                     ),
                 Filter::make('no_paper_form')
-                    ->label('Finished without scanning a paper form')
+                    ->label('Finished without an appointment card')
                     ->toggle()
                     ->query(fn (Builder $query) => $query->whereNotNull('completed_at')->whereDoesntHave('paperForm')),
                 Filter::make('needs_new_pickup_time')
@@ -87,8 +88,12 @@ class FamiliesTable
                         ->whereNotIn('pickup_at', ProgramYear::current()?->appointmentTimes() ?? [])),
             ])
             ->recordActions([
-                ViewAction::make(),
-                EditAction::make(),
+                ScanCard::make()
+                    ->label('Scan card'),
+                ViewAction::make()
+                    ->iconButton(),
+                EditAction::make()
+                    ->iconButton(),
             ])
             ->toolbarActions([
                 PrintBagTags::forSelected(),

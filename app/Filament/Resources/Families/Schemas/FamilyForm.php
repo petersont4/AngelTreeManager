@@ -11,6 +11,7 @@ use App\Support\Barcode;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -26,6 +27,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /** The questions in the family interview. */
@@ -74,7 +76,7 @@ class FamilyForm
                 ->dateTime('D, M j, Y \a\t g:i A')
                 ->placeholder('Given when the registration is finished'),
             TextEntry::make('paperForm.code')
-                ->label('Paper form')
+                ->label('Appointment card')
                 ->formatStateUsing(fn (string $state) => Barcode::readable($state))
                 ->placeholder('Not scanned yet'),
             TextEntry::make('previousFamily.full_number')
@@ -183,15 +185,8 @@ class FamilyForm
                 self::neededToFinish(self::lastName())
                     ->live(onBlur: true)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
-                self::neededToFinish(TextInput::make('age'))
-                    ->integer()
-                    ->minValue(0)
-                    ->maxValue(99)
-                    ->live(onBlur: true)
-                    ->belowContent(fn (Get $get, $livewire) => self::isTooOld($get('age'), $livewire)
-                        ? Text::make('Over the age limit of '.self::programYear($livewire)->child_age_limit)
-                            ->color('warning')
-                        : 'Use 0 for a baby under one')
+                self::neededToFinish(self::birthday())
+                    ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('birthday'), $livewire, self::programYear($livewire)->child_age_limit))
                     ->columnSpan(['default' => 'full', 'md' => 3]),
                 self::neededToFinish(Select::make('gender'))
                     ->options(Gender::class)
@@ -262,10 +257,8 @@ class FamilyForm
                     ->columnSpan(['default' => 'full', 'md' => 3]),
                 self::lastName()
                     ->columnSpan(['default' => 'full', 'md' => 3]),
-                TextInput::make('age')
-                    ->integer()
-                    ->minValue(0)
-                    ->maxValue(120)
+                self::birthday()
+                    ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('birthday'), $livewire))
                     ->columnSpan(['default' => 'full', 'md' => 2]),
                 TextInput::make('relationship')
                     ->placeholder('Grandparent, partner')
@@ -293,6 +286,36 @@ class FamilyForm
             ->default(fn (Get $get) => $get('../../guardian_last_name'))
             // Select the whole name, so that typing replaces it.
             ->extraInputAttributes(['x-on:focus' => '$el.select()']);
+    }
+
+    private static function birthday(): DatePicker
+    {
+        return DatePicker::make('birthday')
+            ->minDate('1900-01-01')
+            ->maxDate(today())
+            ->validationMessages([
+                'after_or_equal' => 'Check the year of this birthday.',
+                'before_or_equal' => 'A birthday cannot be in the future.',
+            ])
+            ->live(onBlur: true);
+    }
+
+    /** The age, so that staff can see whether they typed the right birthday, with a warning if it is over the limit. */
+    private static function describeAge(?string $birthday, Page $livewire, ?int $limit = null): ?Text
+    {
+        $date = rescue(fn () => blank($birthday) ? null : Carbon::parse($birthday), report: false);
+
+        // Leave out a year that is still being typed, such as 0201.
+        if ($date === null || $date->year < 1900 || $date->isFuture()) {
+            return null;
+        }
+
+        $age = self::programYear($livewire)->ageOf($date);
+        $text = $age === 0 ? 'Under one year old' : "{$age} ".Str::plural('year', $age).' old';
+
+        return $limit !== null && $age > $limit
+            ? Text::make("{$text}, over the age limit of {$limit}")->color('warning')
+            : Text::make($text);
     }
 
     /**
@@ -360,12 +383,5 @@ class FamilyForm
                 ->url(FamilyResource::getUrl('view', ['record' => $family]))
                 ->openUrlInNewTab()),
         ];
-    }
-
-    private static function isTooOld(mixed $age, Page $livewire): bool
-    {
-        $limit = self::programYear($livewire)->child_age_limit;
-
-        return $limit !== null && is_numeric($age) && $age > $limit;
     }
 }

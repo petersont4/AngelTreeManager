@@ -4,11 +4,24 @@ namespace App\Http\Controllers;
 
 use App\Models\PaperForm;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
-/** The page that prints a batch of blank paper forms. */
+/** Makes blank appointment cards, and shows the page that prints them. */
 class BlankFormsController extends Controller
 {
-    public function __invoke(string $batch): View
+    /** The most cards to make at once. */
+    public const MOST = 500;
+
+    public function store(Request $request): RedirectResponse
+    {
+        $request->validate(['count' => ['required', 'integer', 'min:1', 'max:'.self::MOST]]);
+
+        // A page of its own, so reloading it does not make more cards.
+        return to_route('filament.admin.families.blank-forms', ['batch' => PaperForm::createBatch($request->integer('count'))]);
+    }
+
+    public function show(string $batch): View
     {
         $forms = PaperForm::query()->where('batch', $batch)->orderBy('id')->get();
 

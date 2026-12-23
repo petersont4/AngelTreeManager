@@ -84,7 +84,7 @@ class Family extends Model
     }
 
     /**
-     * The form the family took home, whose barcode is scanned on pickup day.
+     * The appointment card the family took home, whose barcode is scanned on pickup day.
      *
      * @return HasOne<PaperForm, $this>
      */
@@ -243,7 +243,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, a family or child number, or the code on a bag tag or paper form.
+     * Find families by guardian, phone, child's name, a family or child number, or the code on a bag tag or appointment card.
      *
      * @param  Builder<self>  $query
      */

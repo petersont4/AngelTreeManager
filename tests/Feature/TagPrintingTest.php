@@ -59,7 +59,7 @@ class TagPrintingTest extends TestCase
 
         foreach (range(1, $children) as $number) {
             $child = $family->children()->create([
-                'first_name' => 'Secretname', 'last_name' => 'Secretname', 'age' => 6, 'gender' => 'girl',
+                'first_name' => 'Secretname', 'last_name' => 'Secretname', 'birthday' => '2021-03-04', 'gender' => 'girl',
                 'shirt_size' => 'Youth S', 'pants_size' => '6X', 'shoe_size' => '12',
             ]);
             $child->wishes()->create(['position' => 1, 'description' => 'Art set']);
@@ -259,6 +259,21 @@ class TagPrintingTest extends TestCase
             ->assertDontSee('Maria');
 
         $this->assertSame(1, PrintRun::count());
+    }
+
+    public function test_the_tag_shows_an_age_worked_out_from_the_birthday(): void
+    {
+        $child = $this->family()->children->sole();
+        $run = $this->printNew($this->mall, 1);
+
+        foreach (['2027-02-01' => 'Girl, under 1', '2020-11-24' => 'Girl, age 7'] as $birthday => $text) {
+            $child->update(['birthday' => $birthday]);
+            $this->get("/print-log/{$run->id}/sheets")->assertSee($text)->assertDontSee($birthday);
+        }
+
+        // Families finished before birthdays were asked for have none.
+        $child->update(['birthday' => null]);
+        $this->get("/print-log/{$run->id}/sheets")->assertOk()->assertSee('Girl')->assertDontSee('age 7');
     }
 
     public function test_a_cancelled_run_stays_in_the_log_but_no_longer_counts(): void

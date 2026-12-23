@@ -93,11 +93,16 @@ class TagSheetController extends Controller
     /** @return array<string, string> */
     private function details(Child $child): array
     {
-        $age = $child->age === 0 ? 'under 1' : "age {$child->age}";
+        $age = match ($child->age) {
+            null => null, // Registered before birthdays were asked for.
+            0 => 'under 1',
+            default => "age {$child->age}",
+        };
+        $gender = $child->gender === Gender::NotSpecified ? null : $child->gender->getLabel();
 
         return [
             'number' => $child->full_number,
-            'person' => ucfirst($child->gender === Gender::NotSpecified ? $age : "{$child->gender->getLabel()}, {$age}"),
+            'person' => ucfirst(collect([$gender, $age])->filter()->join(', ')),
             'shirt' => $child->shirt_size,
             'pants' => $child->pants_size,
             'shoes' => $child->shoe_size,

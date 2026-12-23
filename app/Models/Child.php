@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** A child in one year's registration. Numbered in order across all families of the year. */
-#[Fillable(['first_name', 'last_name', 'age', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
+#[Fillable(['first_name', 'last_name', 'birthday', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
 class Child extends Model
 {
     /** Each wish becomes one tag. */
@@ -35,7 +35,7 @@ class Child extends Model
     protected function casts(): array
     {
         return [
-            'age' => 'integer',
+            'birthday' => 'date',
             'gender' => Gender::class,
         ];
     }
@@ -79,6 +79,12 @@ class Child extends Model
     protected function name(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}"));
+    }
+
+    /** In whole years, 0 for a baby under one. Null until the birthday is known. */
+    protected function age(): Attribute
+    {
+        return Attribute::get(fn () => $this->birthday === null ? null : $this->family->programYear->ageOf($this->birthday));
     }
 
     /** The number people see, such as 27001-0001: the year and family, then the child. */

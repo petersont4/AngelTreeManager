@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * A blank form that was printed ahead for a family to take home. Its barcode is
+ * An appointment card: a blank form printed ahead for a family to take home. Its barcode is
  * linked to the family at the interview, and finds the family again on pickup day.
  */
 class PaperForm extends Model
