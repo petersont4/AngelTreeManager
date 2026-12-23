@@ -26,6 +26,16 @@ class Wish extends Model
     /** @use HasFactory<WishFactory> */
     use HasFactory;
 
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'substituted_at' => 'datetime',
+        ];
+    }
+
     /** @return BelongsTo<Child, $this> */
     public function child(): BelongsTo
     {
@@ -80,7 +90,7 @@ class Wish extends Model
      */
     public function needsReprintStep(): ?TagStep
     {
-        return $this->receivedStep() === null
+        return $this->receivedStep() === null && ! $this->isSubstituted()
             ? $this->steps->first(fn (TagStep $step) => $step->step === TagStepType::NeedsReprint
                 && $step->print_run_id === $this->printRuns->first()?->id)
             : null;
@@ -127,13 +137,14 @@ class Wish extends Model
     }
 
     /**
-     * Tags whose newest copy was marked as needing a reprint, and that are not received since.
+     * Tags whose newest copy was marked as needing a reprint, and that are not received or substituted since.
      *
      * @param  Builder<self>  $query
      */
     public function scopeNeedsReprint(Builder $query): void
     {
         $query
+            ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('steps', fn (Builder $query) => $query
                 ->where('step', TagStepType::NeedsReprint)
@@ -144,6 +155,34 @@ class Wish extends Model
                     ->whereNull('print_runs.cancelled_at')
                     ->latest('print_runs.id')
                     ->limit(1)));
+    }
+
+    /**
+     * Who confirmed that something else is in the bag for this wish.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function substitutedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'substituted_by');
+    }
+
+    /** True when the tag did not come back and something else was put in the bag, see Family::markBagReady(). */
+    public function isSubstituted(): bool
+    {
+        return $this->substituted_at !== null;
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeSubstituted(Builder $query): void
+    {
+        $query->whereNotNull('substituted_at');
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeNotSubstituted(Builder $query): void
+    {
+        $query->whereNull('substituted_at');
     }
 
     /**
@@ -196,13 +235,14 @@ class Wish extends Model
     }
 
     /**
-     * Tags waiting to be printed: not printed yet, or marked as needing a reprint.
+     * Tags waiting to be printed: not printed yet, or marked as needing a reprint, and nothing else was put in the bag.
      *
      * @param  Builder<self>  $query
      */
     public function scopePending(Builder $query): void
     {
         $query
+            ->notSubstituted()
             // A gift can come back with a tag whose printing was cancelled.
             ->whereNot(fn (Builder $query) => $query->received())
             ->where(fn (Builder $query) => $query

@@ -28,13 +28,15 @@ use Illuminate\Support\Str;
  * Nothing runs this by itself, and it refuses when the site has anything in it. See the README.
  *
  * The dates are counted from today: registration is still open, some tags are printed, and some
- * gifts are back. There is also a finished program from the year before.
+ * gifts are back, and a few bags are ready. There is also a finished program from the year before.
  */
 class DemoSeeder extends Seeder
 {
     private const FAMILIES = 60;
 
     private const FAMILIES_LAST_YEAR = 15;
+
+    private const READY_BAGS = 9;
 
     private User $staff;
 
@@ -101,8 +103,12 @@ class DemoSeeder extends Seeder
             $this->printTags($year, 10);
         });
 
-        Carbon::withTestNow($today, fn () => $this->printedTags($year)
-            ->each(fn (Wish $wish) => $wish->addStep(TagStepType::Received, $wish->printRuns->first(), $this->staff)));
+        Carbon::withTestNow($today, function () use ($year) {
+            $this->printedTags($year)->each(fn (Wish $wish) => $wish->addStep(TagStepType::Received, $wish->printRuns->first(), $this->staff));
+
+            // Something else was put in the bags for the tags that were never printed.
+            $year->families->each(fn (Family $family) => $family->markBagReady($this->staff, $family->missingWishes()->modelKeys()));
+        });
     }
 
     /** @param  Collection<int, Location>  $locations */
@@ -129,9 +135,9 @@ class DemoSeeder extends Seeder
             $year, $year->tagLocations()->firstOrFail(), $this->staff, 6,
         )?->cancel());
 
-        // The gifts that are back: about a third, and a few tags without a gift.
+        // The gifts that are back: about a fifth, and a few tags without a gift.
         $printed = $this->printedTags($year)->shuffle();
-        [$received, $rest] = $printed->partition(fn (Wish $wish, int $index) => $index < intdiv($printed->count(), 3));
+        [$received, $rest] = $printed->partition(fn (Wish $wish, int $index) => $index < intdiv($printed->count(), 5));
 
         $received->each(fn (Wish $wish) => $this->scan($wish, TagStepType::Received, daysAgo: fake()->numberBetween(4, 9)));
         $rest->take(8)->each(fn (Wish $wish) => $this->scan($wish, TagStepType::NeedsReprint, daysAgo: 4));
@@ -140,6 +146,8 @@ class DemoSeeder extends Seeder
         Carbon::withTestNow(today()->subDays(3)->setTime(10, 0), fn () => PrintRun::startWithPendingTags(
             $year, $year->tagLocations()->get()->last(), $this->staff, 4,
         ));
+
+        Carbon::withTestNow(today()->subDays(2)->setTime(14, 0), fn () => $this->fillBags($year));
 
         // The families that came in after the tags were printed, and interviews that are not finished.
         Carbon::withTestNow(today()->subDay()->setTime(11, 0), function () use ($year, $before) {
@@ -213,6 +221,21 @@ class DemoSeeder extends Seeder
     {
         $year->tagLocations()->get()
             ->each(fn (Location $location) => PrintRun::startWithPendingTags($year, $location, $this->staff, $perLocation));
+    }
+
+    /** The first families' bags are ready. In some of them, something else was put in for one wish. */
+    private function fillBags(ProgramYear $year): void
+    {
+        $year->families()->orderBy('number')->take(self::READY_BAGS)->get()->each(function (Family $family, int $index) {
+            $wishes = $family->missingWishes()->toBase();
+
+            // Every third bag misses its last gift.
+            $wishes->take($index % 3 === 2 ? $wishes->count() - 1 : $wishes->count())
+                ->filter(fn (Wish $wish) => $wish->printRuns->isNotEmpty())
+                ->each(fn (Wish $wish) => $wish->addStep(TagStepType::Received, $wish->printRuns->first(), $this->staff));
+
+            $family->markBagReady($this->staff, $family->missingWishes()->modelKeys());
+        });
     }
 
     /** @return Collection<int, Wish> */

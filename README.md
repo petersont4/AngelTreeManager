@@ -5,7 +5,8 @@ gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
-print log, and receiving donations by scanning their tags. More tracking and displays come next.
+print log, and receiving donations and marking bags ready by scanning. More tracking and
+displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -43,7 +44,7 @@ docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ## Try it with made-up data
 
 This fills a test site with about 60 made-up families, with printed tags, gifts that
-came back, and a finished program from last year:
+came back, bags that are ready, and a finished program from last year:
 
 ```sh
 docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder

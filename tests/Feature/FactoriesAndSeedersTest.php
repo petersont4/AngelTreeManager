@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Wish;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +26,10 @@ use Tests\TestCase;
 class FactoriesAndSeedersTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected string $seeder = RolesAndPermissionsSeeder::class;
+
+    protected bool $seed = true;
 
     /** @param  class-string<Model>  $model */
     #[DataProvider('models')]
@@ -83,6 +88,8 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertGreaterThan(0, $wishes()->needsReprint()->count());
         $this->assertGreaterThan(0, $wishes()->has('printRuns', '>=', 2)->count());
         $this->assertGreaterThan(0, $wishes()->readyForTags()->pending()->count());
+        $this->assertGreaterThan(0, $wishes()->substituted()->count());
+        $this->assertSame(9, $year->families()->whereNotNull('bag_ready_at')->count());
         $this->assertGreaterThan(0, PrintRun::query()->whereNotNull('cancelled_at')->count());
         $this->assertSame(10, PaperForm::query()->whereNull('family_id')->count());
     }
