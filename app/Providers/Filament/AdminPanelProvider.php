@@ -2,10 +2,11 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
+use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
-use App\Models\Family;
 use App\Models\PrintRun;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -50,9 +51,9 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
-                Route::view('/families/blank-form', 'families.blank-form')
-                    ->can('viewAny', Family::class)
-                    ->name('families.blank-form');
+                Route::get('/families/blank-forms/{batch}', BlankFormsController::class)
+                    ->can(Permission::ManageFamilies->value)
+                    ->name('families.blank-forms');
                 Route::get('/tags/test-sheet', [TagSheetController::class, 'test'])
                     ->can('create', PrintRun::class)
                     ->name('tags.test-sheet');

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\PrintRun;
+use App\Support\Barcode;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +22,7 @@ return new class extends Migration
             DB::table('print_run_wish')
                 ->where('print_run_id', $tag->print_run_id)
                 ->where('wish_id', $tag->wish_id)
-                ->update(['tag_code' => $codes->pull($tag->wish_id) ?? PrintRun::newTagCode()]);
+                ->update(['tag_code' => $codes->pull($tag->wish_id) ?? Barcode::newCode()]);
         }
 
         Schema::table('print_run_wish', function (Blueprint $table) {
@@ -42,7 +42,7 @@ return new class extends Migration
         });
 
         DB::table('wishes')->orderBy('id')->each(function (object $wish) {
-            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => PrintRun::newTagCode()]);
+            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => Barcode::newCode()]);
         });
 
         Schema::table('print_run_wish', function (Blueprint $table) {

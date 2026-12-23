@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Barcode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -126,7 +127,7 @@ class Wish extends Model
             ->whereLike('description', "%{$search}%")
             // Any code the tag ever had, so a replaced tag is still recognized.
             ->orWhereHas('allPrintRuns', fn (Builder $query) => $query
-                ->where('print_run_wish.tag_code', PrintRun::plainCode($search)))
+                ->where('print_run_wish.tag_code', Barcode::plain($search)))
             ->orWhereHas('child', fn (Builder $query) => $query
                 ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($search))
                 ->when(str_contains($search, '-'), fn (Builder $query) => $query

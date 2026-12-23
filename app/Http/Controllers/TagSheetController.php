@@ -8,10 +8,7 @@ use App\Models\Family;
 use App\Models\PrintRun;
 use App\Models\TagLayout;
 use App\Models\Wish;
-use chillerlan\QRCode\Common\EccLevel;
-use chillerlan\QRCode\Output\QROutputInterface;
-use chillerlan\QRCode\QRCode;
-use chillerlan\QRCode\QROptions;
+use App\Support\Barcode;
 use Illuminate\Contracts\View\View;
 
 /** The pages that are sent to the printer. */
@@ -110,17 +107,9 @@ class TagSheetController extends Controller
     /** @return array{barcode: string, code: string} */
     private function barcode(string $code): array
     {
-        $options = new QROptions([
-            'outputType' => QROutputInterface::MARKUP_SVG,
-            'outputBase64' => false,
-            'eccLevel' => EccLevel::Q, // Still readable when about a quarter is damaged.
-            'addQuietzone' => true,
-            'svgUseFillAttributes' => true,
-        ]);
-
         return [
-            'barcode' => (new QRCode($options))->render($code),
-            'code' => PrintRun::readableCode($code),
+            'barcode' => Barcode::svg($code),
+            'code' => Barcode::readable($code),
         ];
     }
 }

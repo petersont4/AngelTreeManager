@@ -8,6 +8,7 @@ use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\Wish;
+use App\Support\Barcode;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Support\Icons\Heroicon;
@@ -92,7 +93,7 @@ class TagsTable
                         TextEntry::make('log')
                             ->hiddenLabel()
                             ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user'])->get()
-                                ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".PrintRun::readableCode($run->pivot->tag_code))
+                                ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".Barcode::readable($run->pivot->tag_code))
                                 ->all())
                             ->listWithLineBreaks(),
                     ])

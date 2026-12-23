@@ -45,7 +45,7 @@ class CreateFamily extends CreateRecord
         }
     }
 
-    /** The form starts with one empty child. Leave it out if the interview stops before the children. */
+    /** The form starts with one child, empty except for the guardian's last name. Leave it out if the interview stops before the children. */
     protected function beforeValidate(): void
     {
         if ($this->finishing) {
@@ -54,7 +54,9 @@ class CreateFamily extends CreateRecord
 
         $this->data['children'] = array_filter(
             $this->data['children'] ?? [],
-            fn (array $child) => collect($child)->flatten()->contains(fn (mixed $answer) => filled($answer)),
+            fn (array $child) => collect($child)
+                ->reject(fn (mixed $answer, string $field) => $field === 'last_name' && $answer === $this->data['guardian_last_name'])
+                ->flatten()->contains(fn (mixed $answer) => filled($answer)),
         );
     }
 

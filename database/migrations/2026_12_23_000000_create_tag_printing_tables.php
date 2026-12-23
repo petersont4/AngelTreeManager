@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\PrintRun;
+use App\Support\Barcode;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +16,7 @@ return new class extends Migration
         });
 
         DB::table('wishes')->orderBy('id')->each(function (object $wish) {
-            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => PrintRun::newTagCode()]);
+            DB::table('wishes')->where('id', $wish->id)->update(['tag_code' => Barcode::newCode()]);
         });
 
         // One row each time tags are printed.

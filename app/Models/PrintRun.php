@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
+use App\Support\Barcode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Tags printed together for one location: the print log. Printing a tag again
@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
  * replaces. It is random, so scanning it tells a donor nothing, not even that
  * the child has a second tag.
  *
- * Bag tags have runs of their own, without a location: one page per family.
+ * Bag tags have runs of their own, without a location: one page per family. Their codes start with
+ * BAG, so scanning tells a bag from a gift.
  *
  * A run that was started by mistake is cancelled, not deleted.
  */
@@ -28,17 +29,6 @@ use Illuminate\Support\Str;
 class PrintRun extends Model
 {
     public const TAGS_PER_SHEET = 3;
-
-    /** Letters and digits that are hard to mix up when typed by hand: no 0, O, 1, I or L. */
-    private const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-
-    /** About 850 billion are possible, and the database refuses a duplicate. */
-    public static function newTagCode(): string
-    {
-        return collect(range(1, 8))
-            ->map(fn () => self::CODE_CHARACTERS[random_int(0, strlen(self::CODE_CHARACTERS) - 1)])
-            ->join('');
-    }
 
     /**
      * @return array<string, string>
@@ -48,24 +38,6 @@ class PrintRun extends Model
         return [
             'cancelled_at' => 'datetime',
         ];
-    }
-
-    /** Bag codes start with BAG, so scanning tells a bag from a gift. */
-    public static function newBagCode(): string
-    {
-        return 'BAG'.self::newTagCode();
-    }
-
-    /** A code as it is printed under the barcode, such as K7QM-4XWP or BAG-K7QM-4XWP. */
-    public static function readableCode(string $code): string
-    {
-        return ltrim(preg_replace('/(.{4})(.{4})$/', '-$1-$2', $code), '-');
-    }
-
-    /** The code as the barcode holds it, from what someone typed. */
-    public static function plainCode(string $code): string
-    {
-        return Str::of($code)->upper()->remove([' ', '-'])->toString();
     }
 
     /** @return BelongsTo<ProgramYear, $this> */
@@ -117,7 +89,7 @@ class PrintRun extends Model
         return DB::transaction(function () use ($year, $user, $families) {
             $run = self::create(['program_year_id' => $year->id, 'user_id' => $user->id]);
 
-            $run->families()->attach($families->mapWithKeys(fn (Family $family) => [$family->id => ['tag_code' => self::newBagCode()]]));
+            $run->families()->attach($families->mapWithKeys(fn (Family $family) => [$family->id => ['tag_code' => Barcode::newCode('BAG')]]));
 
             return $run;
         });
@@ -154,7 +126,7 @@ class PrintRun extends Model
                 'user_id' => $user->id,
             ]);
 
-            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => ['tag_code' => self::newTagCode()]]));
+            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => ['tag_code' => Barcode::newCode()]]));
 
             return $run;
         });

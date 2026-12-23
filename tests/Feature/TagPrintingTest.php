@@ -15,6 +15,7 @@ use App\Models\Role;
 use App\Models\TagLayout;
 use App\Models\User;
 use App\Models\Wish;
+use App\Support\Barcode;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
@@ -170,7 +171,7 @@ class TagPrintingTest extends TestCase
             ->assertMountedActionModalSee('Nov 26, 2027, 10:00 AM: printed by Sam Staff for Bank');
 
         // The reprint has a new barcode, and both codes lead to the tag.
-        [$new, $old] = $wish->printRuns->map(fn (PrintRun $run) => PrintRun::readableCode($run->pivot->tag_code))->all();
+        [$new, $old] = $wish->printRuns->map(fn (PrintRun $run) => Barcode::readable($run->pivot->tag_code))->all();
         $this->assertNotSame($old, $new);
         $this->get('/print-log/'.PrintRun::max('id').'/sheets')->assertSee($new)->assertDontSee($old);
         Livewire::test(ListTags::class)->searchTable($old)->assertCanSeeTableRecords([$wish]);
@@ -244,7 +245,7 @@ class TagPrintingTest extends TestCase
         $this->get("/print-log/{$run->id}/sheets")
             ->assertOk()
             ->assertSeeInOrder(['27001-0001', 'Girl, age 6', 'Youth S', '6X', '12', '<b>Art</b> set', '<svg'])
-            ->assertSee(PrintRun::readableCode($run->wishes->sole()->pivot->tag_code))
+            ->assertSee(Barcode::readable($run->wishes->sole()->pivot->tag_code))
             ->assertDontSee('Soccer ball')
             ->assertDontSee('Secretname')
             ->assertDontSee('Maria');
@@ -282,7 +283,7 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListTags::class)->searchTable('soccer')->assertCanSeeTableRecords([$ball])->assertCanNotSeeTableRecords([$art]);
 
         PrintRun::start($this->year, $this->mall, auth()->user(), Wish::findMany([$art->id, $ball->id]));
-        $code = strtolower(PrintRun::readableCode($ball->printRuns()->sole()->pivot->tag_code));
+        $code = strtolower(Barcode::readable($ball->printRuns()->sole()->pivot->tag_code));
         Livewire::test(ListTags::class)->searchTable($code)->assertCanSeeTableRecords([$ball])->assertCanNotSeeTableRecords([$art, ...$others]);
     }
 
@@ -386,7 +387,7 @@ class TagPrintingTest extends TestCase
         $this->get("/print-log/{$run->id}/sheets")
             ->assertOk()
             ->assertSee('size: letter portrait')
-            ->assertSeeInOrder(['27001', 'Maria Example', 'Saturday, December 18, 9:00 AM', '<svg', PrintRun::readableCode($code)], escape: false)
+            ->assertSeeInOrder(['27001', 'Maria Example', 'Saturday, December 18, 9:00 AM', '<svg', Barcode::readable($code)], escape: false)
             ->assertSeeInOrder(['27001-0001', 'Girl, age 6', 'Youth S', '6X', '12', 'Art set', 'Soccer ball', '27001-0002', 'Art set', 'Soccer ball'])
             ->assertDontSee('27002')
             ->assertDontSee('Secretname');
@@ -416,7 +417,7 @@ class TagPrintingTest extends TestCase
         [$new, $old] = $family->printRuns->map(fn (PrintRun $run) => $run->pivot->tag_code)->all();
         $this->assertNotSame($old, $new);
 
-        foreach ([$new, PrintRun::readableCode($old)] as $code) {
+        foreach ([$new, Barcode::readable($old)] as $code) {
             Livewire::test(ListFamilies::class)->searchTable($code)
                 ->assertCanSeeTableRecords([$family])
                 ->assertCanNotSeeTableRecords([$unfinished]);
