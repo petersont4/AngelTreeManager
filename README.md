@@ -68,6 +68,20 @@ can't open anything else. On the TV's computer, go to `/warehouse-display`, log 
 with "Remember me" checked, and click "Full screen". Over HTTPS the page also
 keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
 
+### Set up the waiting room display
+
+This screen plays your videos, with the families that have been called in a strip
+beside them. Set it up the same way, with a second user whose permission level only
+has "See the waiting room display", and go to `/waiting-room-display`. Clicking "Full
+screen" also turns the sound on.
+
+Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
+up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
+The TV downloads each
+video once and keeps it, which needs HTTPS and enough free space on that computer;
+otherwise it plays them from the server each time. The files are in the `uploads` Docker volume. Anyone who has the long, random address
+of a video can open it without logging in.
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -92,7 +106,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `Location`, `StreetAddress`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
@@ -101,8 +115,9 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Filament/Forms` | Our own form fields, such as the address box with suggestions |
 | `app/Console/Commands` | Commands to run on the server, such as loading addresses |
 | `app/Livewire` | The scan button next to the search bar |
-| `resources/views` | Pages for printing, the warehouse display, and the scan button |
+| `resources/views` | Pages for printing, the pickup day displays, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
+| `public/js/saved-videos.js` | Keeps the waiting room videos on the TV |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
 | `tests/Feature` | The tests |
