@@ -11,14 +11,17 @@ use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Filament\Resources\ProgramYears\Pages\EditProgramYear;
 use App\Models\Child;
 use App\Models\Family;
+use App\Models\PaperForm;
 use App\Models\ProgramYear;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Barcode;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -95,7 +98,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
                 'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
-                'householdMembers' => [['name' => 'Rosa', 'age' => 70, 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
+                'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'age' => 70, 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
             ->assertHasNoFormErrors()
@@ -157,7 +160,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'children' => [['first_name' => 'Ana']]])
             ->call('finish')
-            ->assertHasFormErrors(['guardian_relationship', 'address', 'city', 'state', 'zip', 'phone', 'id_checked', 'children.0.last_name', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
+            ->assertHasFormErrors(['guardian_relationship', 'address', 'city', 'state', 'zip', 'phone', 'id_checked', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect('/families');
@@ -252,6 +255,96 @@ class FamilyRegistrationTest extends TestCase
 
         $this->assertSame(0, $family->notes()->count());
         $this->assertSame(['Allergic to wool and nuts', 'Something else'], $ana->notes()->pluck('body')->all());
+    }
+
+    public function test_blank_forms_are_printed_with_a_different_barcode_each(): void
+    {
+        Livewire::test(ListFamilies::class)
+            ->callAction('blankForms', ['count' => 0])
+            ->assertHasActionErrors(['count']);
+        $page = Livewire::test(ListFamilies::class)->callAction('blankForms', ['count' => 3]);
+
+        $forms = PaperForm::all();
+        $page->assertRedirect('/families/blank-forms/'.$forms[0]->batch);
+        $this->assertCount(3, $forms->pluck('code')->unique());
+
+        $page = $this->get('/families/blank-forms/'.$forms[0]->batch)->assertOk();
+        $forms->each(fn (PaperForm $form) => $page->assertSee(Barcode::readable($form->code)));
+        $this->assertSame(3, substr_count($page->getContent(), '<svg'));
+        $this->get('/families/blank-forms/unknown')->assertNotFound();
+    }
+
+    public function test_staff_link_a_paper_form_to_the_family_by_its_barcode(): void
+    {
+        PaperForm::createBatch(2);
+        [$form, $spare] = PaperForm::all();
+        $family = $this->register();
+        $other = $this->register();
+        $noForm = fn () => Livewire::test(ListFamilies::class)->filterTable('no_paper_form');
+        $noForm()->assertCanSeeTableRecords([$family, $other]);
+
+        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+            ->call('addPaperForm', 'FORM-0000-0000')
+            ->assertNotified('That is not one of the printed forms')
+            // Typed by hand, so the case and dashes do not matter.
+            ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
+            ->assertRedirect("/families/{$family->id}/pickup");
+        $this->assertTrue($family->paperForm->is($form));
+
+        Livewire::test(ShowPickupDetails::class, ['record' => $other->id])
+            ->call('addPaperForm', $form->code)
+            ->assertNotified('That form belongs to another family');
+        $this->assertNull($other->fresh()->paperForm);
+
+        $noForm()->assertCanSeeTableRecords([$other])->assertCanNotSeeTableRecords([$family]);
+        Livewire::test(ListFamilies::class)->searchTable($form->code)
+            ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$other]);
+
+        // A lost or spoiled form can be replaced, and the old one no longer finds the family.
+        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+            ->callAction(TestAction::make('changeForm')->schemaComponent(schema: 'content'))
+            ->assertSee('Scan the paper form')
+            ->call('addPaperForm', $spare->code);
+        $this->assertTrue($family->fresh()->paperForm->is($spare));
+        $this->assertNull($form->fresh()->family_id);
+    }
+
+    public function test_the_guardians_last_name_is_filled_in_for_everyone_else(): void
+    {
+        $page = Livewire::test(CreateFamily::class);
+        $child = array_key_first($page->get('data.children'));
+
+        $page->set('data.guardian_last_name', 'Exmaple')
+            ->assertSet("data.children.{$child}.last_name", 'Exmaple')
+            // Correcting a typo corrects it everywhere.
+            ->set('data.guardian_last_name', 'Example')
+            ->assertSet("data.children.{$child}.last_name", 'Example')
+            ->callAction(TestAction::make('add')->schemaComponent('children'))
+            ->callAction(TestAction::make('add')->schemaComponent('householdMembers'));
+        $member = array_key_first($page->get('data.householdMembers'));
+        $second = array_key_last($page->get('data.children'));
+
+        $page->assertSet("data.children.{$second}.last_name", 'Example')
+            ->assertSet("data.householdMembers.{$member}.last_name", 'Example')
+            // A name that staff changed is left alone.
+            ->set("data.children.{$second}.last_name", 'Sample')
+            ->set('data.guardian_last_name', 'Other')
+            ->assertSet("data.children.{$child}.last_name", 'Other')
+            ->assertSet("data.children.{$second}.last_name", 'Sample')
+            ->assertSet("data.householdMembers.{$member}.last_name", 'Other');
+
+        // A child with nothing but the filled-in name does not count as entered.
+        Livewire::test(CreateFamily::class)
+            ->set('data.guardian_first_name', 'Maria')
+            ->set('data.guardian_last_name', 'Example')
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertSame(0, Family::sole()->children()->count());
+
+        // Later, a new name for the guardian does not rename children already saved.
+        $family = $this->register();
+        $page = Livewire::test(EditFamily::class, ['record' => $family->id])->set('data.guardian_last_name', 'New');
+        $this->assertSame(['Example'], array_values(array_column($page->get('data.children'), 'last_name')));
     }
 
     public function test_an_address_already_registered_this_year_gives_a_warning(): void
@@ -465,7 +558,7 @@ class FamilyRegistrationTest extends TestCase
     public function test_only_people_with_permission_see_families(): void
     {
         $family = $this->register();
-        $urls = ['/families', '/families/create', '/families/blank-form', "/families/{$family->id}", "/families/{$family->id}/edit", "/families/{$family->id}/pickup"];
+        $urls = ['/families', '/families/create', '/families/blank-forms/'.PaperForm::createBatch(1), "/families/{$family->id}", "/families/{$family->id}/edit", "/families/{$family->id}/pickup"];
 
         foreach ($urls as $url) {
             $this->get($url)->assertOk();
@@ -477,7 +570,7 @@ class FamilyRegistrationTest extends TestCase
         }
 
         auth()->logout();
-        $this->get('/families/blank-form')->assertRedirect('/login');
+        $this->get('/families/blank-forms/x')->assertRedirect('/login');
     }
 
     public function test_an_id_can_be_scanned_while_interviewing_but_the_photo_is_not_a_form_field(): void

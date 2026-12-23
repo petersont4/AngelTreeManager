@@ -59,6 +59,10 @@ class FamiliesTable
                     ->nullable()
                     ->trueLabel('Finished')
                     ->falseLabel('Not finished'),
+                Filter::make('no_paper_form')
+                    ->label('Finished without scanning a paper form')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereNotNull('completed_at')->whereDoesntHave('paperForm')),
                 Filter::make('needs_new_pickup_time')
                     ->label('Pickup time no longer in the pickup hours')
                     ->toggle()

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\Barcode;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * A blank form that was printed ahead for a family to take home. Its barcode is
+ * linked to the family at the interview, and finds the family again on pickup day.
+ */
+class PaperForm extends Model
+{
+    /**
+     * Create the forms for one printing, each with its own code.
+     *
+     * @return string the batch to print
+     */
+    public static function createBatch(int $count): string
+    {
+        $batch = (string) Str::ulid();
+
+        DB::transaction(fn () => Collection::times($count, fn () => (new self)->forceFill([
+            'code' => Barcode::newCode('FORM'),
+            'batch' => $batch,
+            'user_id' => auth()->id(),
+        ])->save()));
+
+        return $batch;
+    }
+
+    public static function findByCode(string $code): ?self
+    {
+        return self::query()->firstWhere('code', Barcode::plain($code));
+    }
+
+    /**
+     * Give this form to a family, in place of any other form it had.
+     *
+     * @return bool False when it already belongs to another family.
+     */
+    public function giveTo(Family $family): bool
+    {
+        return DB::transaction(function () use ($family) {
+            // Lock the row, so the same form cannot go to two families at once.
+            $form = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if ($form->family_id !== null && $form->family_id !== $family->id) {
+                return false;
+            }
+
+            self::query()->where('family_id', $family->id)->whereKeyNot($form->id)->update(['family_id' => null]);
+
+            return $form->forceFill(['family_id' => $family->id])->save();
+        });
+    }
+
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}

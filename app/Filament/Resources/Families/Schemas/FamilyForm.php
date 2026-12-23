@@ -7,6 +7,7 @@ use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
 use App\Models\Family;
 use App\Models\ProgramYear;
+use App\Support\Barcode;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -22,6 +23,7 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
@@ -34,7 +36,7 @@ class FamilyForm
         return $schema
             ->components([
                 Section::make('Registration')
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->columnSpanFull()
                     ->hiddenOn('create')
                     ->schema(self::registrationEntries()),
@@ -71,6 +73,10 @@ class FamilyForm
                 ->label('Pickup appointment')
                 ->dateTime('D, M j, Y \a\t g:i A')
                 ->placeholder('Given when the registration is finished'),
+            TextEntry::make('paperForm.code')
+                ->label('Paper form')
+                ->formatStateUsing(fn (string $state) => Barcode::readable($state))
+                ->placeholder('Not scanned yet'),
             TextEntry::make('previousFamily.full_number')
                 ->label('Earlier record')
                 ->visible(fn (?Family $record) => $record?->previous_family_id !== null)
@@ -97,7 +103,9 @@ class FamilyForm
                 ->validationAttribute('guardian\'s last name')
                 ->required()
                 ->trim()
-                ->maxLength(255),
+                ->maxLength(255)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (Get $get, Set $set, ?string $state, ?string $old, string $operation) => self::fillInLastNames($get, $set, $state, $old, $operation)),
             self::neededToFinish(TextInput::make('guardian_relationship'))
                 ->label('Relationship to the children')
                 ->validationAttribute('relationship')
@@ -156,9 +164,9 @@ class FamilyForm
             ->validationMessages(['min' => 'Add at least one child before finishing.'])
             ->addActionLabel('Add another child')
             ->deleteAction(fn (Action $action) => $action->requiresConfirmation())
-            ->itemLabel(fn (Schema $item, array $state) => trim(
-                ($item->getRecord() instanceof Child ? $item->getRecord()->full_number.' ' : '').($state['first_name'] ?? '').' '.($state['last_name'] ?? ''),
-            ) ?: 'New child')
+            ->itemLabel(fn (Schema $item, array $state) => blank($state['first_name'] ?? null) ? 'New child' : trim(
+                ($item->getRecord() instanceof Child ? $item->getRecord()->full_number.' ' : '').$state['first_name'].' '.($state['last_name'] ?? ''),
+            ))
             ->schema([
                 TextInput::make('first_name')
                     ->required()
@@ -166,9 +174,7 @@ class FamilyForm
                     ->maxLength(255)
                     ->live(onBlur: true)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
-                self::neededToFinish(TextInput::make('last_name'))
-                    ->trim()
-                    ->maxLength(255)
+                self::neededToFinish(self::lastName())
                     ->live(onBlur: true)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
                 self::neededToFinish(TextInput::make('age'))
@@ -243,19 +249,22 @@ class FamilyForm
             ->defaultItems(0)
             ->addActionLabel('Add a person')
             ->schema([
-                TextInput::make('name')
+                TextInput::make('first_name')
                     ->required()
+                    ->trim()
                     ->maxLength(255)
+                    ->columnSpan(['default' => 'full', 'md' => 3]),
+                self::lastName()
                     ->columnSpan(['default' => 'full', 'md' => 3]),
                 TextInput::make('age')
                     ->integer()
                     ->minValue(0)
                     ->maxValue(120)
-                    ->columnSpan(['default' => 'full', 'md' => 1]),
+                    ->columnSpan(['default' => 'full', 'md' => 2]),
                 TextInput::make('relationship')
                     ->placeholder('Grandparent, partner')
                     ->maxLength(255)
-                    ->columnSpan(['default' => 'full', 'md' => 2]),
+                    ->columnSpan(['default' => 'full', 'md' => 4]),
                 TextInput::make('phone')
                     ->label('Phone number')
                     ->tel()
@@ -267,6 +276,34 @@ class FamilyForm
                     ->maxLength(255)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
             ]);
+    }
+
+    /** The last name of a child or household member, which starts out as the guardian's. */
+    private static function lastName(): TextInput
+    {
+        return TextInput::make('last_name')
+            ->trim()
+            ->maxLength(255)
+            ->default(fn (Get $get) => $get('../../guardian_last_name'))
+            // Select the whole name, so that typing replaces it.
+            ->extraInputAttributes(['x-on:focus' => '$el.select()']);
+    }
+
+    /**
+     * Give the guardian's last name to everyone who has none yet. During the first
+     * interview, also correct those who still have the name it was changed from.
+     */
+    private static function fillInLastNames(Get $get, Set $set, ?string $name, ?string $oldName, string $operation): void
+    {
+        foreach (['children', 'householdMembers'] as $list) {
+            foreach ($get($list) ?? [] as $key => $person) {
+                $current = $person['last_name'] ?? null;
+
+                if (blank($current) || ($operation === 'create' && $current === $oldName)) {
+                    $set("{$list}.{$key}.last_name", $name);
+                }
+            }
+        }
     }
 
     /**

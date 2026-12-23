@@ -2,9 +2,10 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
-use App\Models\Family;
+use App\Http\Controllers\BlankFormsController;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -48,9 +49,9 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
-                Route::view('/families/blank-form', 'families.blank-form')
-                    ->can('viewAny', Family::class)
-                    ->name('families.blank-form');
+                Route::get('/families/blank-forms/{batch}', BlankFormsController::class)
+                    ->can(Permission::ManageFamilies->value)
+                    ->name('families.blank-forms');
             })
             ->middleware([
                 DisableBladeIconComponents::class,

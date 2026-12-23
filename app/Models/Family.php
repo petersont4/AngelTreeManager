@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\NoteType;
+use App\Support\Barcode;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -79,6 +80,16 @@ class Family extends Model
     public function registrationNote(): HasOne
     {
         return $this->hasOne(Note::class)->withAttributes(['type' => NoteType::Registration]);
+    }
+
+    /**
+     * The form the family took home, whose barcode is scanned on pickup day.
+     *
+     * @return HasOne<PaperForm, $this>
+     */
+    public function paperForm(): HasOne
+    {
+        return $this->hasOne(PaperForm::class);
     }
 
     /** @return HasMany<HouseholdMember, $this> */
@@ -205,7 +216,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, or a family or child number.
+     * Find families by guardian, phone, child's name, a family or child number, or the paper form's code.
      *
      * @param  Builder<self>  $query
      */
@@ -214,6 +225,7 @@ class Family extends Model
         $query->where(function (Builder $query) use ($search) {
             $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
+                ->orWhereHas('paperForm', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
                 ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });

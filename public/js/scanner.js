@@ -1,10 +1,7 @@
 /**
- * Reads the barcode on the back of a US or Canadian driver's license or ID card.
+ * Reads barcodes from a camera or a photo.
  *
- * Everything happens in the browser: the picture is never uploaded, and only the
- * name and address are taken from the barcode. The rest is thrown away.
- *
- * @typedef {{firstName: string, lastName: string, address: string, address2: string, city: string, state: string, zip: string}} IdDetails
+ * Everything happens in the browser: no picture is ever uploaded.
  */
 
 const folder = new URL('./zxing-wasm/', import.meta.url)
@@ -32,17 +29,31 @@ function loadReader() {
     return reader
 }
 
-// The library only reads this kind of barcode when it is within a few degrees of
-// level, and nobody holds a card or a phone that straight. So the picture is
-// tried several times, turned a little further each time.
-const ANGLES = [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]
-
 /**
- * Read a photo.
- *
- * @returns {Promise<IdDetails | null>} null when no ID barcode was found
+ * What can be read. Each kind has the barcode format to look for, the angles to
+ * try, and a function that turns the barcode's text into a result, or null if
+ * it is some other barcode.
  */
-export async function readId(photo) {
+const KINDS = {
+    // The back of a US or Canadian driver's license or ID card. The library only
+    // reads this kind of barcode when it is within a few degrees of level, and
+    // nobody holds a card or a phone that straight. So the picture is tried
+    // several times, turned a little further each time.
+    id: {
+        format: 'PDF417',
+        angles: [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15],
+        parse: parseId,
+    },
+    // The codes this software prints. These can be read at any angle.
+    code: {
+        format: 'QRCode',
+        angles: [0],
+        parse: (text) => text.trim() || null,
+    },
+}
+
+/** Read a photo. Gives null when it has no barcode of this kind. */
+export async function readPhoto(kind, photo) {
     const { readBarcodes } = await loadReader()
     const image = await createImageBitmap(photo)
 
@@ -50,12 +61,12 @@ export async function readId(photo) {
         for (const size of [1600, 2600]) {
             const scale = Math.min(1, size / Math.max(image.width, image.height))
 
-            for (const angle of ANGLES) {
+            for (const angle of KINDS[kind].angles) {
                 const picture = draw(image, image.width, image.height, image.width * scale, image.height * scale, scale, angle)
-                const details = await read(readBarcodes, picture)
+                const result = await read(kind, readBarcodes, picture)
 
-                if (details) {
-                    return details
+                if (result) {
+                    return result
                 }
             }
         }
@@ -67,27 +78,29 @@ export async function readId(photo) {
 }
 
 /**
- * Watch a camera until an ID is held up to it, or until the signal is aborted.
+ * Watch a camera until a barcode of this kind is held up to it. Gives null when
+ * the signal is aborted first.
  *
+ * @param {'id' | 'code'} kind
  * @param {HTMLVideoElement} video already playing
  * @param {AbortSignal} signal
- * @returns {Promise<IdDetails | null>} null when aborted
  */
-export async function watchForId(video, signal) {
+export async function watchCamera(kind, video, signal) {
     const { readBarcodes } = await loadReader()
+    const { angles } = KINDS[kind]
 
     for (let turn = 0; ! signal.aborted; turn++) {
         const { videoWidth: width, videoHeight: height } = video
-        const angle = ANGLES[turn % ANGLES.length]
+        const angle = angles[turn % angles.length]
 
         if (width) {
             // Look at the whole picture, then at the middle of it doubled in size:
-            // webcams have few pixels to spare for the barcode's narrow bars.
-            const details = await read(readBarcodes, draw(video, width, height, width, height, 1, angle))
-                ?? await read(readBarcodes, draw(video, width, height, width * 1.3, height * 1.3, 2, angle))
+            // webcams have few pixels to spare for a barcode's narrow bars.
+            const result = await read(kind, readBarcodes, draw(video, width, height, width, height, 1, angle))
+                ?? await read(kind, readBarcodes, draw(video, width, height, width * 1.3, height * 1.3, 2, angle))
 
-            if (details && ! signal.aborted) {
-                return details
+            if (result && ! signal.aborted) {
+                return result
             }
         }
 
@@ -98,10 +111,11 @@ export async function watchForId(video, signal) {
     return null
 }
 
-async function read(readBarcodes, picture) {
-    const barcodes = await readBarcodes(picture, { formats: ['PDF417'], tryHarder: true, textMode: 'Plain' })
+async function read(kind, readBarcodes, picture) {
+    const { format, parse } = KINDS[kind]
+    const barcodes = await readBarcodes(picture, { formats: [format], tryHarder: true, textMode: 'Plain' })
 
-    return barcodes.map((barcode) => parseId(barcode.text)).find(Boolean) ?? null
+    return barcodes.map((barcode) => parse(barcode.text)).find(Boolean) ?? null
 }
 
 /** Draw the middle of a photo or video on a canvas of the given size, scaled and turned by some degrees. */
@@ -121,10 +135,13 @@ function draw(source, sourceWidth, sourceHeight, width, height, scale, degrees) 
 }
 
 /**
- * Pick the name and address out of the barcode's text.
+ * Pick the name and address out of an ID's barcode. The rest, such as the
+ * license number, is thrown away.
  *
  * Every state follows the AAMVA card standard: after a header, each line is a
  * three-letter code followed by its value, such as "DAISPRINGFIELD" for the city.
+ *
+ * @returns {{firstName: string, lastName: string, address: string, address2: string, city: string, state: string, zip: string} | null}
  */
 export function parseId(text) {
     if (!text.includes('ANSI ') && !text.includes('AAMVA')) {

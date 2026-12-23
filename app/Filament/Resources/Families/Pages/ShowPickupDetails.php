@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Families\Pages;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
 use App\Models\Family;
+use App\Models\PaperForm;
+use App\Support\Barcode;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -12,6 +14,7 @@ use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
@@ -34,6 +37,11 @@ class ShowPickupDetails extends Page
     #[Url(as: 'earlier')]
     public bool $askAgain = false;
 
+    public string $typedCode = '';
+
+    /** Whether to scan another paper form, for a family that already has one. */
+    public bool $isChangingForm = false;
+
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
@@ -49,7 +57,7 @@ class ShowPickupDetails extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Copy these onto the family\'s paper form.';
+        return 'Copy these onto the family\'s paper form, then scan the form.';
     }
 
     public function content(Schema $schema): Schema
@@ -68,7 +76,69 @@ class ShowPickupDetails extends Page
                             ->label('Pickup appointment')
                             ->dateTime('l, F j \a\t g:i A'),
                     ]),
+                $this->paperFormSection(),
             ]);
+    }
+
+    private function paperFormSection(): Section
+    {
+        $hasForm = $this->getRecord()->paperForm !== null;
+        $canEdit = FamilyResource::canEdit($this->getRecord());
+        $isAdding = fn () => $canEdit && (! $hasForm || $this->isChangingForm);
+
+        return Section::make('Paper form')
+            ->schema([
+                TextEntry::make('paperForm.code')
+                    ->label('This family has form')
+                    ->formatStateUsing(fn (string $state) => Barcode::readable($state))
+                    ->visible($hasForm),
+                Actions::make([
+                    Action::make('changeForm')
+                        ->label('Use a different form')
+                        ->color('gray')
+                        ->action(fn () => $this->isChangingForm = true),
+                ])->visible(fn () => $canEdit && ! $isAdding()),
+                View::make('families.add-paper-form')
+                    ->visible($isAdding),
+            ]);
+    }
+
+    /** Link a paper form to this family by its code, scanned or typed. */
+    public function addPaperForm(string $code): void
+    {
+        abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
+
+        $form = PaperForm::findByCode($code);
+
+        if ($form === null) {
+            Notification::make()
+                ->danger()
+                ->title('That is not one of the printed forms')
+                ->body('Check the code under the barcode. It starts with FORM.')
+                ->send();
+
+            return;
+        }
+
+        if (! $form->giveTo($this->getRecord())) {
+            $other = $form->refresh()->family;
+
+            Notification::make()
+                ->danger()
+                ->persistent()
+                ->title('That form belongs to another family')
+                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank form for this family.")
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->success()
+            ->title('Paper form added')
+            ->send();
+
+        $this->redirect(FamilyResource::getUrl('pickup', ['record' => $this->getRecord()]));
     }
 
     /** @return array<Section> */

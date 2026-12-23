@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Someone who lives with the family but does not get tags. */
-#[Fillable(['name', 'age', 'relationship', 'phone', 'email'])]
+#[Fillable(['first_name', 'last_name', 'age', 'relationship', 'phone', 'email'])]
 class HouseholdMember extends Model
 {
     /**
