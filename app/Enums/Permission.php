@@ -18,6 +18,7 @@ enum Permission: string
     case MarkBagsReady = 'bags.mark-ready';
     case RunPickup = 'pickup.run';
     case ViewWarehouseDisplay = 'warehouse-display.view';
+    case ViewWaitingRoomDisplay = 'waiting-room-display.view';
     case ViewProgramYears = 'program-years.view';
     case ManageProgramYears = 'program-years.manage';
     case ViewLocations = 'locations.view';
@@ -35,6 +36,7 @@ enum Permission: string
             self::MarkBagsReady => 'Mark bags ready',
             self::RunPickup => 'Work on pickup day',
             self::ViewWarehouseDisplay => 'See the warehouse display',
+            self::ViewWaitingRoomDisplay => 'See the waiting room display',
             self::ViewProgramYears => 'See program years',
             self::ManageProgramYears => 'Set up and change program years',
             self::ViewLocations => 'See locations',
@@ -54,6 +56,7 @@ enum Permission: string
             self::MarkBagsReady => 'Scan bag tags, see which gifts are missing, and confirm substitutes. Shows wishes, but no names.',
             self::RunPickup => 'Check families in when they arrive, call them up, check their ID, and mark bags as picked up. This shows names, phone numbers and appointment times, but not the rest of the registration.',
             self::ViewWarehouseDisplay => 'Open the pickup day screen with the numbers of the bags to get. It shows no names.',
+            self::ViewWaitingRoomDisplay => 'Open the pickup day screen with the family numbers that have been called. It shows no names.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',
             self::ViewLocations => 'Look at store addresses and contacts.',

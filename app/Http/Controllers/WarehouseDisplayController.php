@@ -2,44 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\ColorScheme;
 use App\Models\Family;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 
-/**
- * The screen in the warehouse that shows whose bags are needed on pickup day.
- *
- * The page asks this same address for the numbers again every few seconds. Only family
- * numbers are sent, never names, because anyone walking by can read the screen.
- */
-class WarehouseDisplayController extends Controller
+/** The screen in the warehouse that shows whose bags are needed on pickup day. */
+class WarehouseDisplayController extends DisplayController
 {
     /** How long a family that was just called up stands out. */
     private const NEW_FOR_SECONDS = 30;
 
-    public function __invoke(Request $request): Response|JsonResponse
-    {
-        $data = [
-            'time' => now()->format('g:i A'),
-            'families' => $this->families(),
-        ];
-
-        $response = $request->expectsJson()
-            ? response()->json($data)
-            : response()->view('warehouse-display', [...$data, 'colors' => ColorScheme::current()->shades()]);
-
-        // The page and the numbers share an address, so the browser must not mix them up.
-        return $response->header('Cache-Control', 'no-store')->header('Vary', 'Accept');
-    }
+    protected string $view = 'warehouse-display';
 
     /**
      * The families on each part of the screen, the one to serve first at the top.
      *
      * @return array{ready: string|null, upNext: list<array{number: string, isNew: bool}>, checkedIn: list<string>}
      */
-    private function families(): array
+    protected function families(): array
     {
         // Families whose ID is checked are getting their gift card, so they go before the rest.
         [$idChecked, $called] = Family::query()->calledUp()->with('programYear')->get()

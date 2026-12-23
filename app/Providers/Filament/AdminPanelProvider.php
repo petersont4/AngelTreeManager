@@ -11,6 +11,7 @@ use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
+use App\Http\Controllers\WaitingRoomDisplayController;
 use App\Http\Controllers\WarehouseDisplayController;
 use App\Livewire\ScanToFind;
 use App\Models\PrintRun;
@@ -71,6 +72,11 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(100)
                     ->url(fn () => route('filament.admin.warehouse-display'), shouldOpenInNewTab: true)
                     ->visible(fn () => auth()->user()->can(Permission::ViewWarehouseDisplay->value)),
+                NavigationItem::make('Waiting room display')
+                    ->icon(Heroicon::OutlinedTv)
+                    ->sort(101)
+                    ->url(fn () => route('filament.admin.waiting-room-display'), shouldOpenInNewTab: true)
+                    ->visible(fn () => auth()->user()->can(Permission::ViewWaitingRoomDisplay->value)),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -95,6 +101,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/warehouse-display', WarehouseDisplayController::class)
                     ->can(Permission::ViewWarehouseDisplay->value)
                     ->name('warehouse-display');
+                Route::get('/waiting-room-display', WaitingRoomDisplayController::class)
+                    ->can(Permission::ViewWaitingRoomDisplay->value)
+                    ->name('waiting-room-display');
             })
             ->middleware([
                 DisableBladeIconComponents::class,
