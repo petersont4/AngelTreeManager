@@ -6,8 +6,11 @@
         help="The camera stays open, so you can scan one family after another."
         instructions="Hold the barcode on the family's appointment card up to the camera."
         failed="No barcode could be read. Try again closer up, or type the code under the barcode."
+        keep-open
         x-on:scanned="$wire.scan($event.detail)"
-    />
+    >
+        @include('check-in.result')
+    </x-scanner>
 
     <form wire:submit="submitTyped" style="display: flex; flex-wrap: wrap; align-items: end; gap: .75rem">
         <label style="flex: 1 1 14rem; max-width: 26rem">
