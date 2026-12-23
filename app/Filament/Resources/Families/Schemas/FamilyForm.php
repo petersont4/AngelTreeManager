@@ -382,8 +382,9 @@ class FamilyForm
             Text::make('This address is already registered this year:')
                 ->color('warning'),
             ...$families->map(fn (Family $family) => Action::make("sameAddress{$family->id}")
-                ->label("{$family->full_number}, {$family->guardian_name}")
+                ->label($family->guardian_name)
                 ->link()
+                ->extraAttributes(['style' => 'text-decoration: underline'])
                 ->url(FamilyResource::getUrl('view', ['record' => $family]))
                 ->openUrlInNewTab()),
         ];
