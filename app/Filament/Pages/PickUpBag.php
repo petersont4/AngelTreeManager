@@ -127,7 +127,7 @@ class PickUpBag extends Page
     /** What was saved when the family left. The View Family page shows it too. */
     public static function savedSection(): Section
     {
-        return Section::make('Pickup')
+        return Section::make('Gift card and pickup')
             ->visible(fn (Family $record) => $record->isPickedUp())
             ->columns(['default' => 1, 'sm' => 3])
             ->schema([

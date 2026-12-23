@@ -6,8 +6,8 @@ gift tags, tag tracking and pickup day.
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
 print log, receiving donations and marking bags ready by scanning, a list of the tags
-that are not returned, checking families in and calling them up on pickup day, and
-gift cards with a signature. Displays come next.
+that are not returned, checking families in and calling them up on pickup day, gift
+cards with a signature, and a display for the warehouse.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -42,6 +42,14 @@ The database lives in the `db-data` Docker volume. To back it up:
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
 
+### Set up the warehouse display
+
+On pickup day, this screen shows the numbers of the bags to get. Create a user
+with a permission level that only has "See the warehouse display", so the screen
+can't open anything else. On the TV's computer, go to `/warehouse-display`, log in
+with "Remember me" checked, and click "Full screen". Over HTTPS the page also
+keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -70,7 +78,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds. `Alert.php` has the alerts behind the bell, and who gets each one |
 | `app/Livewire` | The scan button next to the search bar |
-| `resources/views` | Pages for printing, and the scan button |
+| `resources/views` | Pages for printing, the warehouse display, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |

@@ -47,13 +47,13 @@ trait FinishesRegistration
         }
     }
 
-    /** After finishing, show the details that staff copy onto the family's appointment card. */
+    /** After finishing, show the family's page with the details that staff copy onto the family's appointment card. */
     protected function getRedirectUrl(): string
     {
         $family = $this->getRecord();
 
         return match (true) {
-            $this->hasJustFinished => FamilyResource::getUrl('pickup', ['record' => $family]),
+            $this->hasJustFinished => FamilyResource::getUrl('view', ['record' => $family, 'registered' => 1]),
             $family->isComplete() => FamilyResource::getUrl('view', ['record' => $family]),
             default => FamilyResource::getUrl('index'),
         };

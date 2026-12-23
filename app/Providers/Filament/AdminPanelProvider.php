@@ -10,6 +10,7 @@ use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
+use App\Http\Controllers\WarehouseDisplayController;
 use App\Livewire\ScanToFind;
 use App\Models\PrintRun;
 use Filament\Actions\Action;
@@ -17,6 +18,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -65,6 +67,13 @@ class AdminPanelProvider extends PanelProvider
                     ->icon(Heroicon::OutlinedSwatch)
                     ->url(fn () => Colors::getUrl()),
             ])
+            ->navigationItems([
+                NavigationItem::make('Warehouse display')
+                    ->icon(Heroicon::OutlinedTv)
+                    ->sort(100)
+                    ->url(fn () => route('filament.admin.warehouse-display'), shouldOpenInNewTab: true)
+                    ->visible(fn () => auth()->user()->can(Permission::ViewWarehouseDisplay->value)),
+            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -85,6 +94,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/print-log/{printRun}/sheets', [TagSheetController::class, 'show'])
                     ->can('update', 'printRun')
                     ->name('print-runs.sheets');
+                Route::get('/warehouse-display', WarehouseDisplayController::class)
+                    ->can(Permission::ViewWarehouseDisplay->value)
+                    ->name('warehouse-display');
             })
             ->middleware([
                 DisableBladeIconComponents::class,
