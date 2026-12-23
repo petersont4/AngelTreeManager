@@ -86,7 +86,7 @@ class Wish extends Model
     public function needsReprintStep(): ?TagStep
     {
         return $this->receivedStep() === null && ! $this->isSubstituted()
-            ? $this->steps->first(fn (TagStep $step) => $step->step === TagStepType::NeedsReprint
+            ? $this->steps->first(fn (TagStep $step) => in_array($step->step, TagStepType::reprints(), true)
                 && $step->print_run_id === $this->printRuns->first()?->id)
             : null;
     }
@@ -111,6 +111,22 @@ class Wish extends Model
             $this->unsetRelation('steps');
 
             return true;
+        });
+    }
+
+    /**
+     * Ask for a reprint of a tag that is still out. Unlike a scan, this doesn't say that the tag came back.
+     *
+     * @return bool False when nothing was saved, because the tag is no longer out.
+     */
+    public function requestReprint(User $user): bool
+    {
+        return DB::transaction(function () use ($user) {
+            // Lock the row, so a gift that is being received right now is not marked too.
+            self::query()->lockForUpdate()->findOrFail($this->id);
+            $wish = self::query()->notReturned()->find($this->id);
+
+            return $wish !== null && $wish->addStep(TagStepType::ReprintRequested, $wish->printRuns->first(), $user);
         });
     }
 
@@ -142,7 +158,7 @@ class Wish extends Model
             ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('steps', fn (Builder $query) => $query
-                ->where('step', TagStepType::NeedsReprint)
+                ->whereIn('step', TagStepType::reprints())
                 ->where('print_run_id', '=', PrintRun::query()
                     ->select('print_runs.id')
                     ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
@@ -204,16 +220,40 @@ class Wish extends Model
     public function scopeAtLocation(Builder $query, Location|int $location): void
     {
         $query->where(
-            PrintRun::query()
-                ->select('location_id')
-                ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
-                ->whereColumn('print_run_wish.wish_id', 'wishes.id')
-                ->whereNull('cancelled_at')
-                ->latest('print_runs.id')
-                ->limit(1),
+            self::newestPrinting('location_id'),
             '=',
             $location instanceof Location ? $location->id : $location,
         );
+    }
+
+    /**
+     * Tags that are still out: printed, and neither received, waiting for a reprint, nor substituted.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNotReturned(Builder $query): void
+    {
+        $query
+            ->whereHas('printRuns')
+            ->notSubstituted()
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->whereNot(fn (Builder $query) => $query->needsReprint());
+    }
+
+    /**
+     * One column of a tag's newest printing that is not cancelled, to use inside a query for wishes.
+     *
+     * @return Builder<PrintRun>
+     */
+    public static function newestPrinting(string $column): Builder
+    {
+        return PrintRun::query()
+            ->select("print_runs.{$column}")
+            ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
+            ->whereColumn('print_run_wish.wish_id', 'wishes.id')
+            ->whereNull('cancelled_at')
+            ->latest('print_runs.id')
+            ->limit(1);
     }
 
     /**

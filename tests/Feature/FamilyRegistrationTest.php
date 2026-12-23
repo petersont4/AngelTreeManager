@@ -381,7 +381,7 @@ class FamilyRegistrationTest extends TestCase
             'Child Ana Example, shirt size: "6" changed to "8"',
             'Child Ana Example, first wish: "Art set" changed to "Red bicycle"',
         ], explode("\n", $note->body));
-        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
+        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name);
 
         // Saving without changing anything, or with a mistake, adds nothing.
         Livewire::test(EditFamily::class, ['record' => $family->id])->call('finish')->assertHasNoFormErrors();
