@@ -30,6 +30,7 @@ class TagsNeedingReprint extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
 
+    /** After Bag ready, before Tags not returned and the print log. */
     protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool
@@ -66,7 +67,7 @@ class TagsNeedingReprint extends Page implements HasTable
             ->searchPlaceholder('Number, wish or tag code')
             ->searchUsing(fn (Builder $query, string $search) => $query->search($search))
             ->emptyStateHeading('No tags need reprinting')
-            ->emptyStateDescription('Tags appear here when they are marked "needs reprinted" in Receive donations, or when a child\'s details are changed after the tag was printed.')
+            ->emptyStateDescription('Tags appear here when they are marked "needs reprinted" in Receive donations or marked for reprint on Tags not returned, or when a child\'s details are changed after the tag was printed.')
             ->columns([
                 TextColumn::make('child.full_number')
                     ->label('Number'),
@@ -101,7 +102,7 @@ class TagsNeedingReprint extends Page implements HasTable
                     ->icon(Heroicon::OutlinedCheck)
                     ->color('gray')
                     ->authorize('print')
-                    // A tag marked in Receive donations is incomplete, so that one does need a reprint.
+                    // Someone decided that a marked tag does need a reprint.
                     ->visible(fn (Wish $record) => $record->needsReprintStep() === null)
                     ->requiresConfirmation()
                     ->modalHeading(fn (Wish $record) => "Keep the printed tag for {$record->child->full_number}?")

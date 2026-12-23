@@ -110,7 +110,11 @@ class Wish extends Model
     public function reprintReasons(): array
     {
         $step = $this->needsReprintStep();
-        $marked = $step === null ? [] : ["Marked \"needs reprinted\" by {$step->user->name} on {$step->created_at->format('M j')}"];
+        $marked = match ($step?->step) {
+            null => [],
+            TagStepType::ReprintRequested => ["Not back, marked for reprint by {$step->user->name} on {$step->created_at->format('M j')}"],
+            default => ["Marked \"needs reprinted\" by {$step->user->name} on {$step->created_at->format('M j')}"],
+        };
 
         return [...$marked, ...$this->changesSincePrinted()];
     }
@@ -311,16 +315,17 @@ class Wish extends Model
     }
 
     /**
-     * Tags on the "Tags needing reprint" list: marked in "Receive donations", or changed after printing.
+     * Tags on the "Tags needing reprint" list: marked for a reprint, whether they came back or not, or changed after printing.
      *
      * @param  Builder<self>  $query
      */
     public function scopeOnReprintList(Builder $query, ProgramYear $year): void
     {
-        // A gift that already came back doesn't need its tag any more.
+        // A gift that already came back doesn't need its tag any more, nor does one that was substituted.
         $query
             ->readyForTags()
             ->forYear($year)
+            ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query->needsReprint())

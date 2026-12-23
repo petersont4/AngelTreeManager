@@ -209,6 +209,26 @@ class TagsNeedingReprintTest extends TestCase
         $this->page()->assertCountTableRecords(0);
     }
 
+    public function test_a_tag_marked_on_tags_not_returned_says_that_it_is_not_back(): void
+    {
+        auth()->user()->update(['name' => 'Sam Staff']);
+        $this->assertTrue($this->art->requestReprint(auth()->user()));
+
+        $this->page()
+            ->assertCanSeeTableRecords([$this->art])
+            ->assertCanNotSeeTableRecords([$this->ball])
+            ->assertSee('Not back, marked for reprint by Sam Staff on Nov 25')
+            ->assertActionHidden(TestAction::make('keep')->table($this->art));
+    }
+
+    public function test_a_substituted_tag_is_not_listed(): void
+    {
+        $this->child->update(['shirt_size' => 'Youth M']);
+        $this->art->forceFill(['substituted_at' => now(), 'substituted_by' => auth()->id()])->save();
+
+        $this->page()->assertCanSeeTableRecords([$this->ball])->assertCanNotSeeTableRecords([$this->art]);
+    }
+
     public function test_a_gift_that_came_back_complete_is_not_listed(): void
     {
         $this->child->update(['shirt_size' => 'Youth M']);
