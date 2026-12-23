@@ -1,4 +1,4 @@
-{{-- Part of the ShowPickupDetails page. --}}
+{{-- Part of the ViewFamily page. --}}
 <div style="display: grid; gap: 1rem">
     <x-scanner
         kind="code"

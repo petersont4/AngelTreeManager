@@ -158,7 +158,7 @@ class ChangedTagsTest extends TestCase
             ->selectTableRecords([$this->art->id])
             ->callAction(TestAction::make('printSelected')->table()->bulk(), ['location_id' => $this->library->id])
             ->assertHasNoFormErrors()
-            ->assertNotified('Ready to print');
+            ->assertNotNotified();
 
         $this->page()->assertCanSeeTableRecords([$this->ball])->assertCanNotSeeTableRecords([$this->art]);
         $this->assertCount(2, $this->art->printRuns);

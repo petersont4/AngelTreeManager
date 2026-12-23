@@ -80,6 +80,9 @@ class WarehouseDisplayTest extends TestCase
         $shows(0);
 
         $this->assertTrue($family->callUp($staff));
+        $this->assertTrue($family->checkPickupId($staff));
+        $shows(1);
+
         $this->assertTrue($family->markPickedUp($staff));
         $shows(0);
 

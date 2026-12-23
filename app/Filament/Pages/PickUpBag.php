@@ -16,7 +16,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Locked;
 
-/** One family that was called up. It stays open until the family has its bag. */
+/** One family that was called up. The ID can be checked here too, when nobody did that at the up next spot. */
 class PickUpBag extends Page
 {
     protected static ?string $slug = 'up-next/{family}';
@@ -59,7 +59,8 @@ class PickUpBag extends Page
         return $schema
             ->record($this->family)
             ->components([
-                Section::make()->schema([
+                // The ID is often checked on another device while this is open.
+                Section::make()->extraAttributes(['wire:poll.3s' => 'refreshFamily'])->schema([
                     $this->largeEntry('full_number')
                         ->label('Bag number'),
                     $this->largeEntry('guardian_name')
@@ -79,15 +80,46 @@ class PickUpBag extends Page
                     TextEntry::make('called_up_at')
                         ->label('Called up')
                         ->state(fn (Family $record) => "{$record->called_up_at?->format('g:i A')} by {$record->calledUpBy?->name}"),
+                    TextEntry::make('pickup_id_checked_at')
+                        ->label('ID checked')
+                        ->state(fn (Family $record) => $record->isPickupIdChecked()
+                            ? "{$record->pickup_id_checked_at->format('g:i A')} by {$record->pickupIdCheckedBy?->name}"
+                            : 'Not yet. Compare the name to the ID.'),
                     TextEntry::make('picked_up_at')
                         ->label('Picked up')
                         ->visible(fn (Family $record) => $record->isPickedUp())
                         ->state(fn (Family $record) => "{$record->picked_up_at?->format('M j \a\t g:i A')} by {$record->pickedUpBy?->name}"),
                     Actions::make([
+                        $this->idCheckedAction(),
                         $this->pickedUpAction(),
                     ])->fullWidth(),
                 ]),
             ]);
+    }
+
+    /** Livewire loads the family again on every request, so this only has to notice that the call was undone. */
+    public function refreshFamily(): void
+    {
+        if (! $this->family->isCalledUp() && ! $this->family->isPickedUp()) {
+            $this->goBackBecauseItChanged();
+        }
+    }
+
+    public function idCheckedAction(): Action
+    {
+        return Action::make('idChecked')
+            ->label('ID checked')
+            ->icon(Heroicon::OutlinedIdentification)
+            ->size(Size::ExtraLarge)
+            ->visible(fn () => $this->family->isCalledUp() && ! $this->family->isPickupIdChecked())
+            ->action(function () {
+                $this->authorize('callUp', $this->family);
+
+                // Someone else checking it a moment earlier is fine too.
+                if (! $this->family->checkPickupId(auth()->user()) && ! $this->family->isPickupIdChecked()) {
+                    $this->goBackBecauseItChanged();
+                }
+            });
     }
 
     public function pickedUpAction(): Action
@@ -96,7 +128,7 @@ class PickUpBag extends Page
             ->label('Picked up')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->size(Size::ExtraLarge)
-            ->visible(fn () => ! $this->family->isPickedUp())
+            ->visible(fn () => $this->family->isCalledUp() && $this->family->isPickupIdChecked())
             ->action(function () {
                 $this->authorize('callUp', $this->family);
 
@@ -127,9 +159,9 @@ class PickUpBag extends Page
             Action::make('undoCallUp')
                 ->label('Put back on the waiting list')
                 ->color('gray')
-                ->visible(fn () => ! $this->family->isPickedUp())
+                ->visible(fn () => $this->family->isCalledUp())
                 ->requiresConfirmation()
-                ->modalDescription('For a family that was scanned by mistake or didn\'t come up. It gets its old place back, and its number leaves the warehouse display.')
+                ->modalDescription('For a family that was called by mistake or didn\'t come up. It gets its old place back, and its number leaves the warehouse display.')
                 ->action(function () {
                     $this->authorize('callUp', $this->family);
 
@@ -145,6 +177,15 @@ class PickUpBag extends Page
                         ->send();
 
                     $this->redirect(UpNext::getUrl());
+                }),
+            Action::make('undoIdCheck')
+                ->label('ID not checked after all')
+                ->color('gray')
+                ->visible(fn () => $this->family->isCalledUp() && $this->family->isPickupIdChecked())
+                ->action(function () {
+                    $this->authorize('callUp', $this->family);
+
+                    $this->family->undoPickupIdCheck();
                 }),
             Action::make('undoPickedUp')
                 ->label('Not picked up after all')
@@ -166,7 +207,7 @@ class PickUpBag extends Page
         Notification::make()
             ->warning()
             ->title('Someone else already changed this family')
-            ->body('Nothing was saved. The list shows where it is now.')
+            ->body('This list shows where it is now.')
             ->send();
 
         $this->redirect(UpNext::getUrl());

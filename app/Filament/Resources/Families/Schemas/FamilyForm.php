@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Families\Schemas;
 
 use App\Enums\Gender;
 use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
 use App\Models\Family;
 use App\Models\Note;
@@ -42,7 +43,8 @@ class FamilyForm
                 Section::make('Registration')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->columnSpanFull()
-                    ->hiddenOn('create')
+                    // The family's page starts with the pickup details, which say the same.
+                    ->hidden(fn (?Family $record, string $operation) => $operation === 'create' || ($operation === 'view' && $record->isComplete()))
                     ->schema(self::registrationEntries()),
                 Section::make('Family')
                     ->columns(2)
@@ -237,7 +239,9 @@ class FamilyForm
                             })
                             // Say so as soon as they leave the field, not only when saving.
                             ->live(onBlur: true)
-                            ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath())),
+                            ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath()))
+                            // Only when viewing: while editing, the tag would not show what is typed but not saved yet.
+                            ->afterContent(fn (string $operation) => $operation === 'view' ? PrintSelectedTags::again() : null),
                     )
                     ->columnSpanFull(),
                 self::registrationNote('Note about this child'),
