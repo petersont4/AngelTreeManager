@@ -52,9 +52,15 @@ keeps the screen from going to sleep; otherwise, turn sleep off on that computer
 
 ### Set up the waiting room display
 
-This screen shows families the numbers that have been called, and nothing else. Set
-it up the same way, with a second user whose permission level only has "See the
-waiting room display", and go to `/waiting-room-display`.
+This screen plays your videos, with the families that have been called in a strip
+beside them. Set it up the same way, with a second user whose permission level only
+has "See the waiting room display", and go to `/waiting-room-display`. Clicking "Full
+screen" also turns the sound on.
+
+Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
+up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
+The files are in the `uploads` Docker volume. Anyone who has the long, random address
+of a video can open it without logging in.
 
 ## Work on the code
 
@@ -77,7 +83,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |

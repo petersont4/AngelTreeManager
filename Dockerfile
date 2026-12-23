@@ -6,6 +6,7 @@ RUN install-php-extensions intl opcache pcntl pdo_pgsql zip
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+COPY docker/php.ini "$PHP_INI_DIR/conf.d/angel-tree.ini"
 
 WORKDIR /app
 
@@ -16,6 +17,7 @@ RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction
 COPY . .
 RUN composer dump-autoload --optimize --no-dev \
     && php artisan filament:upgrade \
+    && php artisan storage:link --force \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views \
     && chown -R www-data:www-data storage bootstrap/cache /config/caddy /data/caddy
 

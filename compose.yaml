@@ -24,6 +24,8 @@ services:
       DB_DATABASE: angeltree
       DB_USERNAME: angeltree
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - uploads:/app/storage/app
 
   db:
     image: postgres:17-alpine
@@ -42,3 +44,4 @@ services:
 
 volumes:
   db-data:
+  uploads:
