@@ -102,9 +102,6 @@ class DemoSeeder extends Seeder
 
     private function addAccounts(): void
     {
-        // The app has no screen for a waiting room yet, so this level can't open anything.
-        Role::findOrCreate('Waiting room display');
-
         $accounts = [
             'admin' => ['Alex Admin', Role::ADMINISTRATOR],
             'staff' => ['Sam Staff', 'Staff'],
@@ -300,7 +297,11 @@ class DemoSeeder extends Seeder
     /** @return array<string, string> */
     private function town(): array
     {
-        return ['city' => 'Springfield', 'state' => 'IL', 'zip' => '62701'];
+        return fake()->randomElement([
+            ['city' => 'Covington', 'state' => 'KY', 'zip' => '41011'],
+            ['city' => 'Florence', 'state' => 'KY', 'zip' => '41042'],
+            ['city' => 'Newport', 'state' => 'KY', 'zip' => '41071'],
+        ]);
     }
 
     private function printTags(): void

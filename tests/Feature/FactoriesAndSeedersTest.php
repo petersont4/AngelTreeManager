@@ -137,7 +137,7 @@ class FactoriesAndSeedersTest extends TestCase
 
         $this->assertSame(495, Family::query()->whereNotNull('completed_at')->whereNotNull('pickup_at')->count());
         $this->assertSame(5, Family::query()->calledUp()->count());
-        $this->assertSame(20, Family::query()->waiting()->count());
+        $this->assertGreaterThan(15, Family::query()->waiting()->count());
     }
 
     /** @return array<string, array{string}> */

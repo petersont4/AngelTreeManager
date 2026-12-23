@@ -42,26 +42,6 @@ The database lives in the `db-data` Docker volume. To back it up:
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
 
-## Try it with made-up data
-
-This fills a test site with about 60 made-up families, with printed tags, gifts that
-came back, bags that are ready, and a finished program from last year:
-
-```sh
-docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
-```
-
-**It first deletes everything in the database, including all accounts.** Never run it
-on a site with real families. It asks you to confirm, and then shows the accounts
-and the password to log in with. Run it again to start over.
-
-To go back to an empty site, run the two commands below and create your account again:
-
-```sh
-docker compose exec app php artisan migrate:fresh --seed
-docker compose exec app php artisan app:create-administrator
-```
-
 ### Address suggestions
 
 While somebody types an address, the site can suggest matching ones. It searches
@@ -93,6 +73,34 @@ keeps the screen from going to sleep; otherwise, turn sleep off on that computer
 This screen shows families the numbers that have been called, and nothing else. Set
 it up the same way, with a second user whose permission level only has "See the
 waiting room display", and go to `/waiting-room-display`.
+
+## Try it with made-up data
+
+This fills a test site with a whole program in the middle of its pickup day: 500
+families with 2,000 children, 10 locations, printed and returned tags, and families
+that are waiting, called up and picked up.
+
+```sh
+docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
+```
+
+**It first deletes everything in the database, including all accounts and the
+addresses for the suggestions.** It asks you to confirm. Afterwards, run
+`app:load-addresses` again if you want address suggestions.
+
+The accounts are `admin`, `staff`, `volunteer`, `warehouse` and `waitingroom`, and
+each password is the same as the username. **Never do this on a site with real
+families, or on one that people can reach from the internet.**
+
+Pickup is on the day you run it, around that time. On another day, run it again to
+have families waiting.
+
+To go back to an empty site, run the two commands below:
+
+```sh
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan app:create-administrator
+```
 
 ## Work on the code
 
