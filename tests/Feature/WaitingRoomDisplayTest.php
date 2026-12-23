@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use App\Models\User;
+use App\Models\WaitingRoomVideo;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -37,13 +38,13 @@ class WaitingRoomDisplayTest extends TestCase
 
     private function family(?string $calledUpAt = null): Family
     {
-        $family = Family::factory()->for($this->year)->create(['guardian_last_name' => 'Secretname']);
+        $family = Family::factory()->for($this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Lopez']);
         $family->forceFill(['pickup_at' => '2027-12-18 10:00:00', 'called_up_at' => $calledUpAt])->save();
 
         return $family;
     }
 
-    public function test_it_shows_only_the_numbers_that_were_called_with_the_newest_first(): void
+    public function test_it_shows_only_the_families_that_were_called_with_the_newest_first(): void
     {
         $this->family('2027-12-18 09:50:00');
         $this->family('2027-12-18 09:55:00');
@@ -55,10 +56,20 @@ class WaitingRoomDisplayTest extends TestCase
             ->assertExactJson([
                 'time' => '10:00 AM',
                 'families' => [
-                    ['number' => '27002', 'isNew' => false],
-                    ['number' => '27001', 'isNew' => false],
+                    ['number' => '27002', 'name' => 'Maria Lopez', 'isNew' => false],
+                    ['number' => '27001', 'name' => 'Maria Lopez', 'isNew' => false],
                 ],
+                'videos' => [],
             ]);
+    }
+
+    public function test_it_plays_the_videos_in_their_order(): void
+    {
+        [$first, $second] = WaitingRoomVideo::factory()->count(2)->create();
+        $first->forceFill(['position' => 5])->save();
+
+        $this->openAs('Waiting room display')->getJson('/waiting-room-display')
+            ->assertJsonPath('videos', [$second->url, $first->url]);
     }
 
     public function test_a_number_stays_from_the_call_until_the_bag_is_picked_up(): void
@@ -101,14 +112,14 @@ class WaitingRoomDisplayTest extends TestCase
         $this->getJson('/waiting-room-display')->assertJsonPath('families.0.isNew', false);
     }
 
-    public function test_the_page_opens_with_the_numbers_but_no_names(): void
+    public function test_the_page_opens_with_the_families(): void
     {
         $this->family('2027-12-18 09:50:00');
 
         $this->openAs('Waiting room display')->get('/waiting-room-display')
             ->assertOk()
             ->assertSee('27001')
-            ->assertDontSee('Secretname');
+            ->assertSee('Maria Lopez');
     }
 
     public function test_it_works_before_a_year_is_set_up(): void

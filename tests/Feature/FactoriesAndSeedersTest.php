@@ -17,6 +17,7 @@ use App\Models\Role;
 use App\Models\StreetAddress;
 use App\Models\TagStep;
 use App\Models\User;
+use App\Models\WaitingRoomVideo;
 use App\Models\Wish;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
@@ -48,7 +49,7 @@ class FactoriesAndSeedersTest extends TestCase
         $models = [
             Child::class, Family::class, GiftCard::class, GiftCardAmount::class, HouseholdMember::class, Location::class,
             Note::class, PaperForm::class, PickupDay::class, PrintRun::class, ProgramYear::class, StreetAddress::class,
-            TagStep::class, User::class, Wish::class,
+            TagStep::class, User::class, WaitingRoomVideo::class, Wish::class,
         ];
 
         return array_combine(array_map(class_basename(...), $models), array_map(fn (string $model) => [$model], $models));
