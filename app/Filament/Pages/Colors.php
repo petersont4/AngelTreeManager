@@ -14,6 +14,9 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Js;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 
 /**
  * Where people pick their own colors, and administrators the site's default.
@@ -28,8 +31,19 @@ class Colors extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /** The page to go back to after saving. */
+    #[Locked]
+    public string $returnUrl = '';
+
     public function mount(): void
     {
+        $previous = url()->previous();
+
+        // Only pages of this site, and not this page itself.
+        $this->returnUrl = Str::startsWith($previous, url('/').'/') && Str::before($previous, '?') !== self::getUrl()
+            ? $previous
+            : url('/');
+
         $this->form->fill(['color_scheme' => ColorScheme::current()]);
     }
 
@@ -39,7 +53,7 @@ class Colors extends Page
             ->statePath('data')
             ->components([
                 Section::make('Your colors')
-                    ->description('Only you see these. If an administrator changes the site\'s default colors, yours change to them too.')
+                    ->description('Click one to see how it looks, then save it. Only you see these. If an administrator changes the site\'s default colors, yours change to them too.')
                     ->schema([
                         self::schemeField()->hiddenLabel(),
                     ]),
@@ -67,7 +81,7 @@ class Colors extends Page
         $user->color_scheme = $scheme === SiteSetting::current()->color_scheme ? null : $scheme;
         $user->save();
 
-        $this->reloadWithNotice('Your colors are saved');
+        $this->goBackWithNotice('Your colors are saved');
     }
 
     protected function getHeaderActions(): array
@@ -100,7 +114,7 @@ class Colors extends Page
 
                     $settings->changeColorScheme($data['color_scheme']);
 
-                    $this->reloadWithNotice('The colors are changed for everyone');
+                    $this->goBackWithNotice('The colors are changed for everyone');
                 }),
         ];
     }
@@ -122,14 +136,49 @@ class Colors extends Page
         return Radio::make('color_scheme')
             ->options(ColorScheme::options())
             ->enum(ColorScheme::class)
-            ->required();
+            ->required()
+            ->extraAttributes(self::previewAttributes());
     }
 
-    /** The colors are part of the page itself, so it has to load again to show them. */
-    private function reloadWithNotice(string $title): void
+    /**
+     * Shows a choice on the screen as soon as it is clicked, without saving it.
+     *
+     * Every color on the page comes from the --primary-* variables, so changing those
+     * in the browser recolors everything. Closing the window for the site's default
+     * removes its field, and destroy() then puts back what was there before.
+     *
+     * @return array<string, string>
+     */
+    private static function previewAttributes(): array
+    {
+        $shades = [];
+
+        foreach (ColorScheme::cases() as $scheme) {
+            $shades[$scheme->value] = $scheme->shades();
+        }
+
+        return [
+            'x-data' => '{
+                schemes: '.Js::from($shades).',
+                before: document.documentElement.style.cssText,
+                preview(scheme) {
+                    for (const [shade, color] of Object.entries(this.schemes[scheme])) {
+                        document.documentElement.style.setProperty(`--primary-${shade}`, color)
+                    }
+                },
+                destroy() {
+                    document.documentElement.style.cssText = this.before
+                },
+            }',
+            'x-on:change' => 'preview($event.target.value)',
+        ];
+    }
+
+    /** The colors are part of the page itself, so a page has to load to show the saved ones. */
+    private function goBackWithNotice(string $title): void
     {
         Notification::make()->success()->title($title)->send();
 
-        $this->redirect(self::getUrl());
+        $this->redirect($this->returnUrl);
     }
 }

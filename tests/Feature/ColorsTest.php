@@ -62,7 +62,7 @@ class ColorsTest extends TestCase
             ->fillForm(['color_scheme' => ColorScheme::Purple->value])
             ->call('save')
             ->assertHasNoFormErrors()
-            ->assertRedirect('/colors');
+            ->assertRedirect('/');
 
         $this->assertSame(ColorScheme::Purple, $user->fresh()->color_scheme);
 
@@ -130,6 +130,34 @@ class ColorsTest extends TestCase
             ->callAction('changeSiteDefault', ['color_scheme' => ColorScheme::Red->value]);
 
         $this->assertSame(ColorScheme::Purple, $volunteer->fresh()->color_scheme);
+    }
+
+    public function test_a_choice_is_previewed_before_it_is_saved(): void
+    {
+        $this->actingAs($this->userWithRole('Volunteer'));
+
+        Livewire::test(Colors::class)
+            ->assertSeeHtml('x-on:change="preview($event.target.value)"')
+            ->assertSeeHtml('#ef3e42');
+    }
+
+    public function test_saving_goes_back_to_the_page_before(): void
+    {
+        $this->actingAs($this->userWithRole('Volunteer'));
+
+        $returnsTo = [
+            url('/locations?search=mall') => '/locations?search=mall',
+            url('/colors') => '/',
+            'https://elsewhere.example/page' => '/',
+            url('/').'.elsewhere.example/page' => '/',
+        ];
+
+        foreach ($returnsTo as $previous => $expected) {
+            Livewire::withHeaders(['Referer' => $previous])
+                ->test(Colors::class)
+                ->call('save')
+                ->assertRedirect($expected);
+        }
     }
 
     public function test_only_administrators_can_change_the_sites_default(): void
