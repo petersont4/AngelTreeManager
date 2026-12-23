@@ -108,7 +108,7 @@ class SortListsTest extends TestCase
     public function test_every_column_has_a_heading_that_sorts(string $page): void
     {
         // That list is left out while there is nothing on it.
-        PrintRun::startForgottenAngels($this->year, Location::factory()->create(), $this->admin, ['gender' => null, 'age_from' => 6, 'age_to' => null, 'wish' => 'Puzzle'], 1);
+        PrintRun::startForgottenAngels($this->year, Location::factory()->create(), $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 1);
 
         $list = Livewire::test($page);
 
@@ -222,7 +222,7 @@ class SortListsTest extends TestCase
 
         $three = $this->print($location, ...$wishes);
         $two = PrintRun::startBags($this->year, $this->admin, Household::query()->limit(2)->get());
-        $four = PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => null, 'age_from' => 6, 'age_to' => null, 'wish' => 'Puzzle'], 4);
+        $four = PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 4);
         $one = $this->print($location, $wishes[0]);
 
         $this->assertSorts(Livewire::test(ListPrintRuns::class), 'printed', [$one, $two, $three, $four]);
@@ -231,14 +231,14 @@ class SortListsTest extends TestCase
     public function test_forgotten_angel_tags_sort_by_what_each_column_shows(): void
     {
         [$bank, $mall] = [Location::factory()->create(['name' => 'bank']), Location::factory()->create(['name' => 'Mall'])];
-        $print = fn (Location $location, ?string $gender, int $from, ?int $to, string $wish, int $received) => tap(
-            PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => $gender, 'age_from' => $from, 'age_to' => $to, 'wish' => $wish], 3)->forgottenAngel,
+        $print = fn (Location $location, ?string $gender, string $age, string $wish, int $received) => tap(
+            PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => $gender, 'age' => $age, 'wish' => $wish], 3)->forgottenAngel,
             fn ($angel) => $angel->tags->take($received)->each->receive($this->admin),
         );
 
-        $girl = $print($mall, 'girl', 6, 8, 'art set', 1);
-        $boy = $print($mall, 'boy', 10, null, 'Ball', 0);
-        $any = $print($bank, null, 9, 12, 'Car', 2);
+        $girl = $print($mall, 'girl', '6 to 8', 'art set', 1);
+        $boy = $print($mall, 'boy', '10', 'Ball', 0);
+        $any = $print($bank, null, '9 to 12', 'Car', 2);
 
         $list = Livewire::test(ListForgottenAngels::class)->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true);
         $this->assertSorts($list, 'wish', [$girl, $boy, $any]);

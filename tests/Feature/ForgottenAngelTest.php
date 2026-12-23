@@ -25,6 +25,7 @@ use App\Models\ProgramYear;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -64,7 +65,7 @@ class ForgottenAngelTest extends TestCase
             $this->year,
             $location ?? $this->mall,
             auth()->user(),
-            [...['gender' => 'girl', 'age_from' => 6, 'age_to' => 8, 'wish' => 'Art set'], ...$details],
+            [...['gender' => 'girl', 'age' => '6 to 8', 'wish' => 'Art set'], ...$details],
             $copies,
         );
     }
@@ -78,7 +79,7 @@ class ForgottenAngelTest extends TestCase
     {
         $page = Livewire::test(ListForgottenAngels::class)
             ->callAction('printForgottenAngels', [
-                'gender' => 'girl', 'age_from' => 6, 'age_to' => 8, 'wish' => 'Art set',
+                'gender' => 'girl', 'age' => '6 to 8', 'wish' => 'Art set',
                 'location_id' => $this->mall->id, 'copies' => 4,
             ])
             ->assertHasNoFormErrors();
@@ -104,10 +105,10 @@ class ForgottenAngelTest extends TestCase
         Livewire::test(ListTags::class)->assertCountTableRecords(0);
     }
 
-    public function test_gender_and_the_end_of_the_range_can_be_left_out(): void
+    public function test_gender_can_be_left_out(): void
     {
         Livewire::test(ListForgottenAngels::class)
-            ->callAction('printForgottenAngels', ['age_from' => 7, 'wish' => 'Puzzle', 'location_id' => $this->mall->id, 'copies' => 1])
+            ->callAction('printForgottenAngels', ['age' => '7', 'wish' => 'Puzzle', 'location_id' => $this->mall->id, 'copies' => 1])
             ->assertHasNoFormErrors();
 
         $angel = ForgottenAngel::query()->sole();
@@ -121,7 +122,7 @@ class ForgottenAngelTest extends TestCase
     {
         Livewire::test(ListForgottenAngels::class)
             ->callAction('printForgottenAngels', [
-                'age_from' => 6, 'wish' => 'Art set', 'location_id' => $this->mall->id, 'copies' => 1, ...$data,
+                'age' => '6', 'wish' => 'Art set', 'location_id' => $this->mall->id, 'copies' => 1, ...$data,
             ])
             ->assertHasFormErrors([$field]);
 
@@ -132,8 +133,8 @@ class ForgottenAngelTest extends TestCase
     public static function mistakes(): array
     {
         return [
-            'no age' => [['age_from' => null], 'age_from'],
-            'a range that goes down' => [['age_to' => 4], 'age_to'],
+            'no age' => [['age' => null], 'age'],
+            'an age that does not fit' => [['age' => 'between six and eight years old'], 'age'],
             'a long wish' => [['wish' => 'A very big art set'], 'wish'],
             'no location' => [['location_id' => null], 'location_id'],
             'no copies' => [['copies' => 0], 'copies'],
@@ -141,21 +142,20 @@ class ForgottenAngelTest extends TestCase
     }
 
     #[DataProvider('people')]
-    public function test_who_it_is_for_in_words(?Gender $gender, int $from, ?int $to, string $words): void
+    public function test_who_it_is_for_in_words(?Gender $gender, string $age, string $words): void
     {
-        $this->assertSame($words, (new ForgottenAngel(['gender' => $gender, 'age_from' => $from, 'age_to' => $to]))->person());
+        $this->assertSame($words, (new ForgottenAngel(['gender' => $gender, 'age' => $age]))->person());
     }
 
-    /** @return list<array{?Gender, int, ?int, string}> */
+    /** @return list<array{?Gender, string, string}> */
     public static function people(): array
     {
         return [
-            [Gender::Girl, 6, 8, 'Girl, 6 to 8'],
-            [Gender::Boy, 7, null, 'Boy, age 7'],
-            [Gender::Boy, 7, 7, 'Boy, age 7'],
-            [null, 6, 8, 'Ages 6 to 8'],
-            [null, 0, 2, 'Ages 0 to 2'],
-            [null, 0, null, 'Under 1'],
+            [Gender::Girl, '6 to 8', 'Girl, 6 to 8'],
+            [Gender::Boy, 'Teen', 'Boy, Teen'],
+            [null, '6 to 8', 'Age 6 to 8'],
+            [null, '7', 'Age 7'],
+            [null, 'under 1', 'Under 1'],
         ];
     }
 
@@ -165,7 +165,7 @@ class ForgottenAngelTest extends TestCase
 
         Livewire::test(ListForgottenAngels::class)
             ->mountTableAction('printMore', $angel)
-            ->assertTableActionDataSet(['gender' => Gender::Girl->value, 'age_from' => 6, 'age_to' => 8, 'wish' => 'Art set', 'location_id' => $this->mall->id])
+            ->assertTableActionDataSet(['gender' => Gender::Girl->value, 'age' => '6 to 8', 'wish' => 'Art set', 'location_id' => $this->mall->id])
             ->setTableActionData(['location_id' => $this->bank->id, 'copies' => 2])
             ->callMountedTableAction()
             ->assertHasNoFormErrors();
@@ -302,5 +302,17 @@ class ForgottenAngelTest extends TestCase
         Livewire::test(ScanToFind::class)->call('goToCode', $tag->tag_code)->assertNoRedirect()->assertNotified();
         Livewire::test(ReceiveDonations::class)->call('lookUp', $tag->tag_code)->call('complete');
         $this->assertNotNull($tag->refresh()->received_at);
+    }
+
+    public function test_tags_made_with_two_ages_keep_them(): void
+    {
+        $migration = require database_path('migrations/2026_12_27_200000_replace_ages_of_forgotten_angels_with_one_text.php');
+        $angels = collect(['6 to 8', '7', 'under 1'])->map(fn (string $age) => $this->print(1, ['age' => $age])->forgottenAngel);
+
+        $migration->down();
+        $this->assertEquals([[6, 8], [7, null], [0, null]], DB::table('forgotten_angels')->orderBy('id')->get()->map(fn ($angel) => [$angel->age_from, $angel->age_to])->all());
+
+        $migration->up();
+        $this->assertSame(['6 to 8', '7', 'under 1'], $angels->map(fn (ForgottenAngel $angel) => $angel->refresh()->age)->all());
     }
 }

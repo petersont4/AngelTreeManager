@@ -369,10 +369,10 @@ class DemoSeeder extends Seeder
         $locations = $this->year->tagLocations()->get();
 
         $angels = [
-            ['gender' => Gender::Girl->value, 'age_from' => 6, 'age_to' => 8, 'wish' => 'Art set'],
-            ['gender' => Gender::Boy->value, 'age_from' => 3, 'age_to' => 5, 'wish' => 'Toy trucks'],
-            ['gender' => null, 'age_from' => 9, 'age_to' => 12, 'wish' => 'Board game'],
-            ['gender' => null, 'age_from' => 0, 'age_to' => null, 'wish' => 'Stuffed animal'],
+            ['gender' => Gender::Girl->value, 'age' => '6 to 8', 'wish' => 'Art set'],
+            ['gender' => Gender::Boy->value, 'age' => '3 to 5', 'wish' => 'Toy trucks'],
+            ['gender' => null, 'age' => '9 to 12', 'wish' => 'Board game'],
+            ['gender' => null, 'age' => 'under 1', 'wish' => 'Stuffed animal'],
         ];
 
         foreach ($angels as $index => $details) {
