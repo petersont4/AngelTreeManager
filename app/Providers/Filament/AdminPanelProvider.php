@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Enums\ColorScheme;
 use App\Enums\Permission;
+use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Filament\Pages\Colors;
@@ -41,7 +42,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('')
             ->login(Login::class)
-            ->profile()
+            ->profile(EditProfile::class)
             ->strictAuthorization() // A model without a policy is an error, not open to everyone.
             ->databaseTransactions()
             // Saving a form goes back to the list, unless the page says otherwise.

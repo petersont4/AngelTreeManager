@@ -21,13 +21,17 @@ class CreateAdministrator extends Command
     {
         $name = text('Name', required: true);
 
-        $email = text('Email', required: true, validate: ['email' => ['email', 'max:255', 'unique:users,email']], transform: fn (string $value) => Str::lower(trim($value)));
+        $username = text('Username', required: true, validate: ['username' => ['regex:'.User::USERNAME_PATTERN, 'max:255', 'unique:users,username']], hint: 'Letters, numbers, dots, dashes and underscores. You log in with this.', transform: fn (string $value) => Str::lower(trim($value)));
+
+        $email = text('Email (optional)', validate: ['email' => ['nullable', 'email', 'max:255', 'unique:users,email']], transform: fn (string $value) => Str::lower(trim($value)));
 
         $password = password('Password', required: true, validate: ['password' => [Password::default()]]);
 
-        User::create(compact('name', 'email', 'password'))->assignRole(Role::ADMINISTRATOR);
+        password('Confirm password', required: true, validate: fn (string $value) => $value === $password ? null : 'The two passwords are not the same.');
 
-        $this->components->info("Administrator {$email} created.");
+        User::create(compact('name', 'username', 'email', 'password'))->assignRole(Role::ADMINISTRATOR);
+
+        $this->components->info("Administrator {$username} created.");
 
         return self::SUCCESS;
     }
