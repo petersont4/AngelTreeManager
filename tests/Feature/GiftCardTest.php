@@ -78,8 +78,8 @@ class GiftCardTest extends TestCase
 
     public function test_the_list_shows_called_up_families_with_their_amount(): void
     {
-        $small = $this->family();
         $big = $this->family(children: 3, idChecked: false);
+        $small = $this->family();
         $gone = $this->family();
         $gone->markPickedUp($this->staff, '1234', self::SIGNATURE);
 
@@ -119,26 +119,25 @@ class GiftCardTest extends TestCase
             ->assertSee(['0042', self::SIGNATURE]);
     }
 
-    public function test_picked_up_takes_the_number_off_the_warehouse_display(): void
+    public function test_the_warehouse_display_follows_the_gift_card_page(): void
     {
-        $family = $this->family();
+        $family = $this->family(idChecked: false);
         $screen = User::factory()->create()->assignRole('Warehouse display');
-        $shows = fn (int $bags) => $this->actingAs($screen)->getJson('/warehouse-display')->assertJsonCount($bags, 'bags');
+        $shows = fn (?string $ready, int $upNext) => $this->actingAs($screen)->getJson('/warehouse-display')
+            ->assertJsonPath('families.ready', $ready)
+            ->assertJsonCount($upNext, 'families.upNext');
+        $page = fn () => Livewire::actingAs($this->staff)->test(PickUpBag::class, ['family' => $family->fresh()]);
 
-        $shows(1);
+        $shows(null, 1);
 
-        $this->actingAs($this->staff);
-        Livewire::test(PickUpBag::class, ['family' => $family])
-            ->set('lastFour', '1234')
-            ->set('signature', self::SIGNATURE)
-            ->callAction('pickedUp');
+        $page()->callAction('idChecked');
+        $shows('27001', 0);
 
-        $shows(0);
+        $page()->set('lastFour', '1234')->set('signature', self::SIGNATURE)->callAction('pickedUp');
+        $shows(null, 0);
 
-        $this->actingAs($this->staff);
-        Livewire::test(PickUpBag::class, ['family' => $family->fresh()])->callAction('undoPickedUp');
-
-        $shows(1);
+        $page()->callAction('undoPickedUp');
+        $shows('27001', 0);
     }
 
     public function test_the_id_has_to_be_checked_and_can_be_checked_here(): void
