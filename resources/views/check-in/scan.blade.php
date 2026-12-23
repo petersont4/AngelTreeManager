@@ -9,7 +9,9 @@
         keep-open
         x-on:scanned="$wire.scan($event.detail)"
     >
-        @include('check-in.result')
+        <div style="margin-top: .75rem">
+            @include('check-in.result')
+        </div>
     </x-scanner>
 
     <form wire:submit="submitTyped" style="display: flex; flex-wrap: wrap; align-items: end; gap: .75rem">
