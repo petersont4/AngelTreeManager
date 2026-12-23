@@ -49,6 +49,12 @@ class FamilyPolicy
             && $family->programYear->is_current;
     }
 
+    /** Calling a family up, checking its ID, and marking its bag as picked up. */
+    public function callUp(User $user, Family $family): bool
+    {
+        return $this->checkIn($user, $family);
+    }
+
     /** Only an interview that was started by mistake can be deleted. */
     public function delete(User $user, Family $family): bool
     {

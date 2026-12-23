@@ -6,6 +6,7 @@ use App\Enums\NoteType;
 use App\Support\Barcode;
 use App\Support\PersonName;
 use App\Support\Phone;
+use Closure;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *
  * number, pickup_at, completed_at and the check-in columns are not fillable on
  * purpose: the number is given out when the record is created, complete() sets the
- * next two, and checkIn() sets the rest.
+ * next two, and checkIn() sets the rest. callUp(), checkPickupId() and markPickedUp() set the ones after that.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
@@ -54,6 +55,9 @@ class Family extends Model
             'bag_ready_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'arrived_late' => 'boolean',
+            'called_up_at' => 'datetime',
+            'pickup_id_checked_at' => 'datetime',
+            'picked_up_at' => 'datetime',
         ];
     }
 
@@ -261,6 +265,38 @@ class Family extends Model
         $query->whereNotNull('completed_at')->whereDoesntHave('printRuns');
     }
 
+    /**
+     * This year's families called up today that don't have their bag yet, the first one called first.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCalledUp(Builder $query): void
+    {
+        $query->whereRelation('programYear', 'is_current', true)
+            ->whereBetween('called_up_at', [today(), today()->endOfDay()])
+            ->whereNull('picked_up_at')
+            ->orderBy('called_up_at')
+            ->orderBy('id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function calledUpBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'called_up_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function pickupIdCheckedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pickup_id_checked_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function pickedUpBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'picked_up_by');
+    }
+
     protected function guardianName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
@@ -332,11 +368,16 @@ class Family extends Model
             // Lock the row, so two people scanning the same family cannot both check it in.
             $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
 
-            if ($this->isCheckedIn()) {
+            if ($this->isCheckedIn() || $this->isPickedUp()) {
                 return false;
             }
 
             return $this->forceFill([
+                // Called up on an earlier day, but it never came for its bag.
+                'called_up_at' => null,
+                'called_up_by' => null,
+                'pickup_id_checked_at' => null,
+                'pickup_id_checked_by' => null,
                 'checked_in_at' => now(),
                 'checked_in_by' => $user->id,
                 'arrived_late' => $this->appointmentEndsAt()->lte(now()),
@@ -344,16 +385,125 @@ class Family extends Model
         });
     }
 
-    /** Take the family off the waiting list again, for one that was checked in by mistake. */
-    public function undoCheckIn(): void
+    /**
+     * Take the family off the waiting list again, for one that was checked in by mistake.
+     *
+     * @return bool False when it was called up already. Undo that first.
+     */
+    public function undoCheckIn(): bool
     {
-        $this->forceFill(['checked_in_at' => null, 'checked_in_by' => null, 'arrived_late' => false])->save();
+        return $this->changeOnPickupDay(
+            when: fn () => ! $this->isCalledUp() && ! $this->isPickedUp(),
+            to: ['checked_in_at' => null, 'checked_in_by' => null, 'arrived_late' => false],
+        );
     }
 
     /** Checked in today. One from an earlier day no longer counts, as nobody waits overnight. */
     public function isCheckedIn(): bool
     {
         return $this->checked_in_at?->isToday() ?? false;
+    }
+
+    /**
+     * Call a waiting family up to get its bag. The bag number then shows in the warehouse.
+     *
+     * @return bool False when it is not waiting, such as when someone else just called it up.
+     */
+    public function callUp(User $user): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCheckedIn() && ! $this->isCalledUp() && ! $this->isPickedUp(),
+            to: ['called_up_at' => now(), 'called_up_by' => $user->id],
+        );
+    }
+
+    /**
+     * Put a family that was called up back in its place on the waiting list.
+     *
+     * @return bool False when it is not called up, or already has its bag.
+     */
+    public function undoCallUp(): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp(),
+            to: ['called_up_at' => null, 'called_up_by' => null, 'pickup_id_checked_at' => null, 'pickup_id_checked_by' => null],
+        );
+    }
+
+    /**
+     * Someone compared the name to the ID of the person who came up.
+     *
+     * @return bool False when the family is not called up, or its ID was already checked.
+     */
+    public function checkPickupId(User $user): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp() && ! $this->isPickupIdChecked(),
+            to: ['pickup_id_checked_at' => now(), 'pickup_id_checked_by' => $user->id],
+        );
+    }
+
+    /** For an ID that was marked as checked by mistake. */
+    public function undoPickupIdCheck(): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
+            to: ['pickup_id_checked_at' => null, 'pickup_id_checked_by' => null],
+        );
+    }
+
+    /**
+     * The family has its bag. The bag number then leaves the warehouse display.
+     *
+     * @return bool False when it is not called up, such as when someone else already clicked it, or its ID was not checked.
+     */
+    public function markPickedUp(User $user): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
+            to: ['picked_up_at' => now(), 'picked_up_by' => $user->id],
+        );
+    }
+
+    /** Back to called up, for a bag that was marked as picked up by mistake. */
+    public function undoPickedUp(): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isPickedUp(),
+            to: ['picked_up_at' => null, 'picked_up_by' => null],
+        );
+    }
+
+    /**
+     * Make a change if the family is still at the right step. Several people work on
+     * pickup day at once, so it looks at the newest data and locks it until it is done.
+     *
+     * @param  Closure(): bool  $when
+     * @param  array<string, mixed>  $to
+     */
+    private function changeOnPickupDay(Closure $when, array $to): bool
+    {
+        return DB::transaction(function () use ($when, $to) {
+            $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
+
+            return $when() && $this->forceFill($to)->save();
+        });
+    }
+
+    /** Called up today, and still waiting for its bag. */
+    public function isCalledUp(): bool
+    {
+        return ($this->called_up_at?->isToday() ?? false) && ! $this->isPickedUp();
+    }
+
+    public function isPickupIdChecked(): bool
+    {
+        return $this->pickup_id_checked_at !== null;
+    }
+
+    public function isPickedUp(): bool
+    {
+        return $this->picked_up_at !== null;
     }
 
     /** When the family's time slot is over. Arriving from then on is late. */
@@ -363,7 +513,7 @@ class Family extends Model
     }
 
     /**
-     * This year's families that are checked in today, the one to call next first.
+     * This year's families that are checked in today and not called up yet, the one to call next first.
      *
      * Families go by appointment time, then by family number. Late ones wait until every
      * on-time family whose appointment has started was called, and then go before families
@@ -375,6 +525,8 @@ class Family extends Model
     {
         $query->whereRelation('programYear', 'is_current', true)
             ->whereBetween('checked_in_at', [today(), today()->endOfDay()])
+            ->whereNull('called_up_at')
+            ->whereNull('picked_up_at')
             ->orderByRaw('case when arrived_late then 2 when pickup_at <= ? then 1 else 3 end', [now()->format(ProgramYear::APPOINTMENT_FORMAT)])
             ->orderBy('pickup_at')
             ->orderBy('number');

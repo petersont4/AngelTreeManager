@@ -50,7 +50,7 @@ enum Permission: string
             self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to families.',
             self::ReceiveDonations => 'Scan gift tags as gifts come back, and mark them complete or needing a reprint. Shows no names.',
             self::MarkBagsReady => 'Scan bag tags, see which gifts are missing, and confirm substitutes. Shows wishes, but no names.',
-            self::RunPickup => 'Check families in when they arrive. This shows names, phone numbers and appointment times, but not the rest of the registration.',
+            self::RunPickup => 'Check families in when they arrive, call them up, check their ID, and mark bags as picked up. This shows names, phone numbers and appointment times, but not the rest of the registration.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',
             self::ViewLocations => 'Look at store addresses and contacts.',
