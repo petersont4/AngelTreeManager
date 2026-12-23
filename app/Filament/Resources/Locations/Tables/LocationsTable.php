@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Locations\Tables;
 
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -13,6 +12,7 @@ class LocationsTable
 {
     public static function configure(Table $table): Table
     {
+        // No Edit button: a row opens the edit page for people who can edit.
         return $table
             ->defaultSort('name')
             ->columns([
@@ -21,6 +21,7 @@ class LocationsTable
                     ->sortable(),
                 TextColumn::make('full_address')
                     ->label('Address')
+                    ->wrap()
                     ->searchable(['address', 'address_2', 'city', 'state', 'zip'])
                     ->visibleFrom('md'),
                 TextColumn::make('contact_name')
@@ -41,7 +42,6 @@ class LocationsTable
             ])
             ->recordActions([
                 ViewAction::make(),
-                EditAction::make(),
             ]);
     }
 }

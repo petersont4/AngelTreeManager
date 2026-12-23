@@ -4,7 +4,6 @@ namespace App\Filament\Resources\ProgramYears\Tables;
 
 use App\Models\ProgramYear;
 use Filament\Actions\Action;
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -14,6 +13,7 @@ class ProgramYearsTable
 {
     public static function configure(Table $table): Table
     {
+        // No Edit button: a row opens the edit page for people who can edit.
         return $table
             ->defaultSort('year', 'desc')
             ->emptyStateHeading('No years yet')
@@ -54,7 +54,6 @@ class ProgramYearsTable
                     ->action(fn (ProgramYear $record) => $record->makeCurrent())
                     ->successNotificationTitle('Current year changed'),
                 ViewAction::make(),
-                EditAction::make(),
             ]);
     }
 }

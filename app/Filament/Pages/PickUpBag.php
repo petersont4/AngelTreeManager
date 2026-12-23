@@ -3,12 +3,12 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use App\Filament\Resources\Households\HouseholdResource;
 use App\Models\GiftCard;
 use App\Models\Household;
 use App\Support\Money;
 use Closure;
 use Filament\Actions\Action;
-use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -50,19 +50,17 @@ class PickUpBag extends Page
 
         $this->household = $household;
 
-        // An old link, or someone else put the household back on the waiting list.
-        if (! $household->isCalledUp() && ! $household->isPickedUp()) {
+        // An old link. What was saved for a household that is done is on its own page, for people who can see households.
+        if ($household->isPickedUp() && HouseholdResource::canView($household)) {
+            $this->redirect(HouseholdResource::getUrl('view', ['record' => $household]));
+        } elseif (! $household->isCalledUp()) {
             $this->redirect(GiftCards::getUrl());
         }
-
-        // Saved before, if "Picked up" was undone.
-        $this->lastFour = $household->giftCard->last_four ?? '';
-        $this->signature = $household->giftCard?->signature;
     }
 
     public function getTitle(): string|Htmlable
     {
-        return $this->household->isPickedUp() ? 'Picked up' : 'Called up';
+        return 'Called up';
     }
 
     /** @return array<string, string> */
@@ -95,7 +93,7 @@ class PickUpBag extends Page
                         ->hiddenLabel()
                         ->badge()
                         ->color('danger')
-                        ->visible(fn (Household $record) => ! $record->isBagReady() && ! $record->isPickedUp())
+                        ->visible(fn (Household $record) => ! $record->isBagReady())
                         ->state('This household\'s bag isn\'t marked ready yet'),
                     TextEntry::make('pickup_at')
                         ->label('Appointment')
@@ -120,39 +118,14 @@ class PickUpBag extends Page
                     ->schema([View::make('pickup.gift-card')]),
                 Actions::make([$this->pickedUpAction()])
                     ->fullWidth(),
-                self::savedSection(),
             ]);
     }
 
-    /** What was saved when the household left. The View Household page shows it too. */
-    public static function savedSection(): Section
-    {
-        return Section::make('Gift card and pickup')
-            ->visible(fn (Household $record) => $record->isPickedUp())
-            ->columns(['default' => 1, 'sm' => 3])
-            ->schema([
-                TextEntry::make('picked_up_at')
-                    ->label('Picked up')
-                    ->state(fn (Household $record) => "{$record->picked_up_at?->format('M j \a\t g:i A')} by {$record->pickedUpBy?->name}"),
-                TextEntry::make('giftCard.amount')
-                    ->label('Gift card')
-                    ->formatStateUsing(fn (float $state) => Money::format($state))
-                    ->placeholder('None'),
-                TextEntry::make('giftCard.last_four')
-                    ->label('Last 4 digits')
-                    ->placeholder('None'),
-                ImageEntry::make('giftCard.signature')
-                    ->label('Signature')
-                    ->visible(fn (Household $record) => $record->giftCard !== null)
-                    ->imageHeight('auto')
-                    ->extraImgAttributes(['alt' => 'Signature', 'style' => 'width: 20rem; max-width: 100%; border-radius: .5rem']),
-            ]);
-    }
-
-    /** Livewire loads the household again on every request, so this only has to notice that the call was undone. */
+    /** Livewire loads the household again on every request, so this only has to notice that someone else finished or undid the call. */
     public function refreshHousehold(): void
     {
-        if (! $this->household->isCalledUp() && ! $this->household->isPickedUp()) {
+        // Whoever clicked "Picked up" is on the way back to the list already.
+        if (! $this->household->isCalledUp() && $this->household->picked_up_by !== auth()->id()) {
             $this->goBackBecauseItChanged();
         }
     }
@@ -198,12 +171,6 @@ class PickUpBag extends Page
                 Notification::make()
                     ->success()
                     ->title("{$this->household->full_number} is picked up")
-                    ->actions([
-                        Action::make('open')
-                            ->label('Open it again')
-                            ->link()
-                            ->url(self::getUrl(['household' => $this->household])),
-                    ])
                     ->send();
 
                 $this->redirect(GiftCards::getUrl());
@@ -257,18 +224,6 @@ class PickUpBag extends Page
                     $this->authorize('callUp', $this->household);
 
                     $this->household->undoPickupIdCheck();
-                }),
-            Action::make('undoPickedUp')
-                ->label('Not picked up after all')
-                ->color('gray')
-                ->visible(fn () => $this->household->isPickedUp() && $this->household->called_up_at?->isToday())
-                ->requiresConfirmation()
-                ->modalDescription('For a pickup that was finished by mistake, or to correct the gift card. The number goes back on the warehouse display until you tap "Picked up" again.')
-                ->action(function () {
-                    $this->authorize('callUp', $this->household);
-
-                    $this->household->undoPickedUp();
-                    $this->redirect(self::getUrl(['household' => $this->household]));
                 }),
         ];
     }
