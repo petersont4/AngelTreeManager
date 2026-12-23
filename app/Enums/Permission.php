@@ -14,6 +14,7 @@ enum Permission: string
     case ManageFamilies = 'families.manage';
     case ViewTags = 'tags.view';
     case PrintTags = 'tags.print';
+    case RunPickup = 'pickup.run';
     case ViewProgramYears = 'program-years.view';
     case ManageProgramYears = 'program-years.manage';
     case ViewLocations = 'locations.view';
@@ -27,6 +28,7 @@ enum Permission: string
             self::ManageFamilies => 'Register and change families',
             self::ViewTags => 'See tags',
             self::PrintTags => 'Print tags',
+            self::RunPickup => 'Work on pickup day',
             self::ViewProgramYears => 'See program years',
             self::ManageProgramYears => 'Set up and change program years',
             self::ViewLocations => 'See locations',
@@ -42,6 +44,7 @@ enum Permission: string
             self::ManageFamilies => 'Interview families, and edit this year\'s registrations.',
             self::ViewTags => 'Look at tags and the print log. Tags show no names.',
             self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to families.',
+            self::RunPickup => 'Check families in when they arrive. This shows names, phone numbers and appointment times, but not the rest of the registration.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',
             self::ViewLocations => 'Look at store addresses and contacts.',

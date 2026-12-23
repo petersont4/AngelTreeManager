@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\DB;
  * One household's registration for one program year. Everyone in it shares the
  * address. A family that comes back another year gets a new record.
  *
- * number, pickup_at and completed_at are not fillable on purpose: the number is
- * given out when the record is created, and complete() sets the other two.
+ * number, pickup_at, completed_at and the check-in columns are not fillable on
+ * purpose: the number is given out when the record is created, complete() sets the
+ * next two, and checkIn() sets the rest.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
@@ -48,6 +49,8 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+            'arrived_late' => 'boolean',
         ];
     }
 
@@ -61,6 +64,12 @@ class Family extends Model
     public function programYear(): BelongsTo
     {
         return $this->belongsTo(ProgramYear::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function checkedInBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_in_by');
     }
 
     /** @return HasMany<Child, $this> */
@@ -191,6 +200,65 @@ class Family extends Model
     {
         return $this->pickup_at !== null
             && ! $this->programYear->appointmentTimes()->contains(fn (Carbon $time) => $time->equalTo($this->pickup_at));
+    }
+
+    /**
+     * Put the family on today's waiting list.
+     *
+     * @return bool False when it is already on it. It then keeps its arrival time.
+     */
+    public function checkIn(User $user): bool
+    {
+        return DB::transaction(function () use ($user) {
+            // Lock the row, so two people scanning the same family cannot both check it in.
+            $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
+
+            if ($this->isCheckedIn()) {
+                return false;
+            }
+
+            return $this->forceFill([
+                'checked_in_at' => now(),
+                'checked_in_by' => $user->id,
+                'arrived_late' => $this->appointmentEndsAt()->lte(now()),
+            ])->save();
+        });
+    }
+
+    /** Take the family off the waiting list again, for one that was checked in by mistake. */
+    public function undoCheckIn(): void
+    {
+        $this->forceFill(['checked_in_at' => null, 'checked_in_by' => null, 'arrived_late' => false])->save();
+    }
+
+    /** Checked in today. One from an earlier day no longer counts, as nobody waits overnight. */
+    public function isCheckedIn(): bool
+    {
+        return $this->checked_in_at?->isToday() ?? false;
+    }
+
+    /** When the family's time slot is over. Arriving from then on is late. */
+    public function appointmentEndsAt(): ?Carbon
+    {
+        return $this->pickup_at?->copy()->addMinutes($this->programYear->appointment_minutes);
+    }
+
+    /**
+     * This year's families that are checked in today, the one to call next first.
+     *
+     * Families go by appointment time, then by family number. Late ones wait until every
+     * on-time family whose appointment has started was called, and then go before families
+     * that are early for a later appointment.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWaiting(Builder $query): void
+    {
+        $query->whereRelation('programYear', 'is_current', true)
+            ->whereBetween('checked_in_at', [today(), today()->endOfDay()])
+            ->orderByRaw('case when arrived_late then 2 when pickup_at <= ? then 1 else 3 end', [now()->format(ProgramYear::APPOINTMENT_FORMAT)])
+            ->orderBy('pickup_at')
+            ->orderBy('number');
     }
 
     /**
