@@ -126,7 +126,11 @@ class PrintRun extends Model
                 'user_id' => $user->id,
             ]);
 
-            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => ['tag_code' => Barcode::newCode()]]));
+            $wishes->loadMissing('child');
+            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => [
+                'tag_code' => Barcode::newCode(),
+                'printed_details' => json_encode($wish->tagDetails()),
+            ]]));
 
             return $run;
         });
