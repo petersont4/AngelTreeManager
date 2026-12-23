@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages\Concerns;
 
+use App\Filament\Alert;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
 use Filament\Notifications\Notification;
@@ -39,8 +40,10 @@ trait FinishesRegistration
                 ->danger()
                 ->persistent()
                 ->title('There are no open pickup times left')
-                ->body('The interview is saved as unfinished. Add pickup hours in the yearly setup, then finish it.')
+                ->body("The interview of family {$family->full_number} is saved as unfinished. Add pickup hours in the yearly setup, then finish it.")
                 ->send();
+
+            Alert::noPickupTimesLeft($family, toldAlready: auth()->user());
         }
     }
 
