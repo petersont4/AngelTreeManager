@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\TagStepType;
+use App\Filament\OpenPrintRun;
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
 use App\Filament\Resources\Families\Pages\ViewFamily;
@@ -84,9 +85,13 @@ class TagPrintingTest extends TestCase
         return PrintRun::query()->where('id', '>', $before ?? 0)->first();
     }
 
+    /** The tab is opened by the browser, which only shows a notification when it blocks the tab. */
     private function openInNewTab(PrintRun $run): string
     {
-        return 'window.open('.Js::from(route('filament.admin.print-runs.sheets', $run)).', "_blank")';
+        $script = OpenPrintRun::script($run);
+        $this->assertStringStartsWith('window.open('.Js::from(route('filament.admin.print-runs.sheets', $run)).", '_blank') || new FilamentNotification()", $script);
+
+        return $script;
     }
 
     public function test_every_printed_tag_gets_its_own_random_code(): void
@@ -107,7 +112,7 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListTags::class)
             ->callAction('printPendingTags', ['location_id' => $this->mall->id, 'count' => 3])
             ->assertHasNoFormErrors()
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $run = PrintRun::sole();
@@ -222,7 +227,7 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListTags::class)
             ->callAction(TestAction::make('print')->table($wish), ['location_id' => $this->bank->id])
             ->assertHasNoFormErrors()
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $this->assertSame(['Bank', 'Mall'], $wish->printRuns->map(fn (PrintRun $run) => $run->location->name)->all());
@@ -270,7 +275,7 @@ class TagPrintingTest extends TestCase
             ->fillForm(['location_id' => $this->bank->id])
             ->callMountedAction()
             ->assertHasNoFormErrors()
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $run = PrintRun::latest('id')->first();
@@ -575,7 +580,7 @@ class TagPrintingTest extends TestCase
             ->mountAction('printNewBagTags')
             ->assertMountedActionModalSee('One finished registration has no bag tag yet')
             ->callMountedAction()
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::sole()));
 
         $run = PrintRun::sole();
@@ -606,7 +611,8 @@ class TagPrintingTest extends TestCase
             ->mountAction('printNewBagTags')
             ->assertMountedActionModalSee('2 finished registrations have no bag tag yet')
             ->callMountedAction()
-            ->assertNotified('Ready to print');
+            ->assertNotNotified()
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $this->assertSame([$cancelled->id, $new->id], PrintRun::latest('id')->first()->families->modelKeys());
         $this->assertSame(3, PrintRun::count());
@@ -628,7 +634,7 @@ class TagPrintingTest extends TestCase
         Livewire::test(ListFamilies::class)
             ->assertActionHidden($reprint($notPrinted))
             ->callAction($reprint($printed))
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $run = PrintRun::latest('id')->first();
