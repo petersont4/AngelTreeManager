@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Tags\Tables;
 
+use App\Enums\TagStepType;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
 use App\Models\Location;
@@ -25,7 +26,7 @@ class TagsTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->readyForTags()
-                ->with(['child.family.programYear', 'printRuns.location']))
+                ->with(['child.family.programYear', 'printRuns.location', 'steps']))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderByDesc(Child::query()->select('program_year_id')->whereColumn('children.id', 'wishes.child_id'))
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
@@ -61,6 +62,16 @@ class TagsTable
                     ->label('Sent to')
                     ->state(fn (Wish $record) => $record->printRuns->first()?->location->name)
                     ->visibleFrom('md'),
+                TextColumn::make('returned')
+                    ->label('Returned')
+                    ->badge()
+                    ->state(fn (Wish $record) => match (true) {
+                        $record->receivedStep() !== null => 'Complete',
+                        $record->needsReprintStep()?->step === TagStepType::ReprintRequested => 'Not back, needs reprinted',
+                        $record->needsReprintStep() !== null => 'Needs reprinted',
+                        default => null,
+                    })
+                    ->color(fn (string $state) => $state === 'Complete' ? 'success' : 'warning'),
             ])
             ->filters([
                 SelectFilter::make('program_year_id')
@@ -80,6 +91,14 @@ class TagsTable
                     ->options(fn () => Location::query()->whereHas('printRuns')->orderBy('name')->pluck('name', 'id'))
                     ->query(fn (Builder $query, array $data) => $query
                         ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
+                SelectFilter::make('returned')
+                    ->label('Returned')
+                    ->options(['received' => 'Complete', 'needsReprint' => 'Needs reprinted'])
+                    ->query(fn (Builder $query, array $data) => match ($data['value']) {
+                        'received' => $query->received(),
+                        'needsReprint' => $query->needsReprint(),
+                        default => $query,
+                    }),
             ])
             ->recordActions([
                 Action::make('log')
