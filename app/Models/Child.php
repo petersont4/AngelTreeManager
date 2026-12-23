@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\Gender;
+use App\Enums\NoteType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** A child in one year's registration. Numbered in order across all families of the year. */
 #[Fillable(['first_name', 'last_name', 'age', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
@@ -62,10 +64,16 @@ class Child extends Model
         return $this->wishes()->has('allPrintRuns')->exists();
     }
 
-    /** @return HasMany<ChildNote, $this> */
+    /** @return HasMany<Note, $this> */
     public function notes(): HasMany
     {
-        return $this->hasMany(ChildNote::class)->orderBy('id');
+        return $this->hasMany(Note::class)->orderBy('id');
+    }
+
+    /** @return HasOne<Note, $this> */
+    public function registrationNote(): HasOne
+    {
+        return $this->hasOne(Note::class)->withAttributes(['type' => NoteType::Registration]);
     }
 
     protected function name(): Attribute

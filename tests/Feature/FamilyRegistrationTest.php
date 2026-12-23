@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\NoteType;
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
@@ -17,6 +18,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -220,24 +222,36 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame(['Bicycle', 'Remote control car'], Family::sole()->children->sole()->wishes->pluck('description')->all());
     }
 
-    public function test_a_child_can_have_several_notes_added_over_time(): void
+    public function test_the_form_has_one_registration_note_for_the_family_and_for_each_child(): void
     {
-        $family = $this->register(['children' => [$this->child(['notes' => [['body' => 'Allergic to wool'], ['body' => 'Loves horses']]])]]);
-        $child = $family->children->sole();
-        [$first, $second] = $child->notes;
+        $family = $this->register([
+            'registrationNote' => ['body' => 'Speaks Spanish'],
+            'children' => [
+                $this->child(['registrationNote' => ['body' => 'Allergic to wool']]),
+                $this->child(['first_name' => 'Ben']),
+            ],
+        ]);
         $author = auth()->user();
-        $this->assertTrue($first->user->is($author));
+        [$ana, $ben] = $family->children;
 
-        $this->travel(3)->days();
-        $this->actingAs(User::factory()->create(['name' => 'Sam Later'])->assignRole('Staff'));
+        $this->assertSame(NoteType::Registration, $family->notes->sole()->type);
+        $this->assertSame('Speaks Spanish', $family->notes->sole()->body);
+        $this->assertSame(NoteType::Registration, $ana->notes->sole()->type);
+        $this->assertTrue($ana->notes->sole()->user->is($author));
+        $this->assertCount(0, $ben->notes);
+
+        // Another kind of note, as later parts of the program will add, is left alone by the form.
+        DB::table('notes')->insert(['child_id' => $ana->id, 'type' => 'other', 'body' => 'Something else']);
+
         Livewire::test(EditFamily::class, ['record' => $family->id])
-            ->set("data.children.record-{$child->id}.notes.new", ['body' => 'Gift was swapped'])
+            ->assertFormSet(['registrationNote.body' => 'Speaks Spanish'])
+            ->set('data.registrationNote.body', '')
+            ->set("data.children.record-{$ana->id}.registrationNote.body", 'Allergic to wool and nuts')
             ->call('finish')
             ->assertHasNoFormErrors();
 
-        $this->assertSame(['Allergic to wool', 'Loves horses', 'Gift was swapped'], $child->notes()->pluck('body')->all());
-        $this->assertTrue($first->fresh()->user->is($author));
-        $this->get("/families/{$family->id}")->assertSee('Nov 5, 2027')->assertSee('Nov 8, 2027, 10:00 AM, Sam Later');
+        $this->assertSame(0, $family->notes()->count());
+        $this->assertSame(['Allergic to wool and nuts', 'Something else'], $ana->notes()->pluck('body')->all());
     }
 
     public function test_an_address_already_registered_this_year_gives_a_warning(): void

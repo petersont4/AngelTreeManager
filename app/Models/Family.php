@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\NoteType;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,7 @@ use Illuminate\Support\Str;
  * purpose: the number is given out when the record is created, complete() sets
  * the next two, and linkToEarlier() the last.
  */
-#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked', 'notes'])]
+#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
 {
     /** @use HasFactory<FamilyFactory> */
@@ -66,6 +68,18 @@ class Family extends Model
     public function children(): HasMany
     {
         return $this->hasMany(Child::class)->orderBy('number');
+    }
+
+    /** @return HasMany<Note, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class)->orderBy('id');
+    }
+
+    /** @return HasOne<Note, $this> */
+    public function registrationNote(): HasOne
+    {
+        return $this->hasOne(Note::class)->withAttributes(['type' => NoteType::Registration]);
     }
 
     /** @return HasMany<HouseholdMember, $this> */

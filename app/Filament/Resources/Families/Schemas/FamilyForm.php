@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Families\Schemas;
 use App\Enums\Gender;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
-use App\Models\ChildNote;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use Closure;
@@ -19,6 +18,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
@@ -50,13 +50,9 @@ class FamilyForm
                     ->description('Anyone else who lives at this address. Leave out the guardian and the children above.')
                     ->columnSpanFull()
                     ->schema([self::householdMembersField()]),
-                Section::make('Notes')
+                Section::make()
                     ->columnSpanFull()
-                    ->schema([
-                        Textarea::make('notes')
-                            ->hiddenLabel()
-                            ->rows(3),
-                    ]),
+                    ->schema([self::registrationNote('Note about the family')]),
             ]);
     }
 
@@ -228,31 +224,19 @@ class FamilyForm
                             ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath())),
                     )
                     ->columnSpanFull(),
-                self::childNotesField(),
+                self::registrationNote('Note about this child'),
             ]);
     }
 
-    private static function childNotesField(): Repeater
+    /** One note, for the family or a child. Clearing the box deletes the note. */
+    private static function registrationNote(string $label): Group
     {
-        return Repeater::make('notes')
-            ->relationship()
-            ->defaultItems(0)
-            ->addActionLabel('Add a note')
-            ->deleteAction(fn (Action $action) => $action->requiresConfirmation())
-            ->itemLabel(function (Schema $item) {
-                $note = $item->getRecord();
-
-                return $note instanceof ChildNote
-                    ? collect([$note->created_at->format('M j, Y, g:i A'), $note->user?->name])->filter()->join(', ')
-                    : 'New note';
-            })
-            ->schema([
-                Textarea::make('body')
-                    ->hiddenLabel()
-                    ->validationAttribute('note')
-                    ->required()
-                    ->rows(2),
-            ])
+        return Group::make([
+            Textarea::make('body')
+                ->label($label)
+                ->rows(2),
+        ])
+            ->relationship('registrationNote', condition: fn (?array $state) => filled($state['body'] ?? null))
             ->columnSpanFull();
     }
 
