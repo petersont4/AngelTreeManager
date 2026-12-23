@@ -387,6 +387,18 @@ class Family extends Model
     }
 
     /**
+     * Families for which needsNewPickupTime() is true.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOutsidePickupHours(Builder $query, ?ProgramYear $year): void
+    {
+        $query->where('program_year_id', $year?->id)
+            ->whereNotNull('pickup_at')
+            ->whereNotIn('pickup_at', $year?->appointmentTimes() ?? []);
+    }
+
+    /**
      * Put the family on today's waiting list.
      *
      * @return bool False when it is already on it. It then keeps its arrival time.
