@@ -360,8 +360,10 @@ class FamilyRegistrationTest extends TestCase
             ->assertDontSee('already registered')
             ->fillForm(['address' => '12 oak st.'])
             ->assertSee('already registered')
-            ->assertSee($first->full_number)
-            ->assertDontSee($old->full_number)
+            // The name links to that family. Its number is left out.
+            ->assertSee("/families/{$first->id}\"", escape: false)
+            ->assertDontSee($first->full_number)
+            ->assertDontSee("/families/{$old->id}\"", escape: false)
             // The same street in another town is a different address.
             ->fillForm(['zip' => '10001'])
             ->assertDontSee('already registered')
@@ -371,7 +373,7 @@ class FamilyRegistrationTest extends TestCase
             ->call('finish')
             ->assertHasNoFormErrors();
 
-        $this->get("/families/{$first->id}/edit")->assertSee('already registered')->assertSee('27002');
+        $this->get("/families/{$first->id}/edit")->assertSee('already registered');
         $this->get("/families/{$old->id}")->assertDontSee('already registered');
     }
 
