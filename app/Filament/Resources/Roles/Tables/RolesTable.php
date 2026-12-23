@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Roles\Tables;
 
+use App\Filament\SortText;
 use App\Models\Role;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -19,12 +20,14 @@ class RolesTable
                     ->description(fn (Role $record): ?string => $record->isAdministrator()
                         ? 'Can do everything. This level cannot be changed.'
                         : null)
-                    ->sortable(),
+                    ->sortable(query: SortText::by('name')),
                 TextColumn::make('permissions_count')
                     ->label('Permissions')
+                    ->sortable()
                     ->counts('permissions'),
                 TextColumn::make('users_count')
                     ->label('People')
+                    ->sortable()
                     ->counts('users'),
             ]);
     }

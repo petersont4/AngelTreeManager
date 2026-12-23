@@ -8,6 +8,7 @@ use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class ProgramYearsTable
 {
@@ -23,23 +24,29 @@ class ProgramYearsTable
                     ->sortable(),
                 TextColumn::make('is_current')
                     ->label('Status')
+                    ->sortable()
                     ->badge()
                     ->formatStateUsing(fn (bool $state) => $state ? 'Current' : 'Inactive')
                     ->color(fn (bool $state) => $state ? 'success' : 'gray'),
                 TextColumn::make('registration_opens_on')
                     ->label('Registration opens')
+                    ->sortable()
                     ->date()
                     ->visibleFrom('md'),
                 TextColumn::make('return_deadline')
                     ->label('Gifts due back')
+                    ->sortable()
                     ->date(),
                 TextColumn::make('pickupDays.date')
                     ->label('Pickup')
+                    // By the first pickup day, the one at the top.
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->withMin('pickupDays', 'date')->orderBy('pickup_days_min_date', $direction))
                     ->date()
                     ->listWithLineBreaks()
                     ->visibleFrom('md'),
                 TextColumn::make('locations_count')
                     ->label('Locations')
+                    ->sortable()
                     ->counts('locations')
                     ->visibleFrom('md'),
             ])

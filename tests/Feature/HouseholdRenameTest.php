@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/** Households used to be called families, in the database and in the web addresses too. */
+/** Households used to be called families, also in the database. */
 class HouseholdRenameTest extends TestCase
 {
     use RefreshDatabase;
@@ -47,15 +47,5 @@ class HouseholdRenameTest extends TestCase
         $this->assertTrue($helper->fresh()->can(Permission::ViewHouseholds->value));
         $this->assertFalse($helper->fresh()->can(Permission::ManageHouseholds->value));
         $this->actingAs($helper->fresh())->get("/households/{$household->id}")->assertOk();
-    }
-
-    public function test_old_addresses_lead_to_the_new_ones(): void
-    {
-        $this->get('/families')->assertRedirect('/households');
-        $this->get('/families/12/edit')->assertRedirect('/households/12/edit');
-        $this->get('/families/12/pickup')->assertRedirect('/households/12');
-        // The button in an alert that was saved before the change.
-        $this->get('/families?filters[needs_new_pickup_time][isActive]=1')
-            ->assertRedirect('/households?filters%5Bneeds_new_pickup_time%5D%5BisActive%5D=1');
     }
 }

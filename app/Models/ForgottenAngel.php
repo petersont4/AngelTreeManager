@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What a set of "Forgotten Angel" tags says, such as "Girl, 6 to 8, Art set". They ask for spare
@@ -79,6 +80,32 @@ class ForgottenAngel extends Model
         $query
             ->whereRelation('printRun', 'cancelled_at', null)
             ->whereHas('tags', fn (Builder $query) => $query->whereNull('received_at'));
+    }
+
+    /**
+     * By the name of the location they went to.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByLocation(Builder $query, string $direction = 'asc'): void
+    {
+        $query->orderBy(Location::query()
+            ->selectRaw('lower(locations.name)')
+            ->join('print_runs', 'print_runs.location_id', '=', 'locations.id')
+            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'), $direction);
+    }
+
+    /**
+     * In the order of person(): the ones without a gender first, then boys, then girls, each by age.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByPerson(Builder $query, string $direction = 'asc'): void
+    {
+        $query
+            ->orderBy(DB::raw("coalesce(gender, '')"), $direction)
+            ->orderBy('age_from', $direction)
+            ->orderBy(DB::raw('coalesce(age_to, age_from)'), $direction);
     }
 
     /**

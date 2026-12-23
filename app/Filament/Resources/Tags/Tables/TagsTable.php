@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Tags\Tables;
 use App\Enums\TagStepType;
 use App\Filament\Resources\Tags\Actions\KeepPrintedTagAction;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
+use App\Filament\SortText;
 use App\Models\Child;
 use App\Models\Location;
 use App\Models\PrintRun;
@@ -40,19 +41,24 @@ class TagsTable
             ->emptyStateDescription('Tags appear here when a household\'s registration is finished.')
             ->columns([
                 TextColumn::make('child.full_number')
-                    ->label('Number'),
+                    ->label('Number')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFullNumber($direction)),
                 TextColumn::make('description')
                     ->label('Wish')
+                    ->sortable(query: SortText::by('description'))
                     ->limit(80)
                     ->wrap(),
                 TextColumn::make('child.gender')
                     ->label('Gender')
+                    ->sortable()
                     ->visibleFrom('lg'),
                 TextColumn::make('child.age')
                     ->label('Age')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByAge($direction))
                     ->visibleFrom('lg'),
                 TextColumn::make('prints')
                     ->label('Printed')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->withCount('printRuns')->orderBy('print_runs_count', $direction))
                     ->badge()
                     ->state(fn (Wish $record) => match ($count = $record->printRuns->count()) {
                         0 => 'Not yet',
@@ -62,10 +68,15 @@ class TagsTable
                     ->color(fn (Wish $record) => $record->printRuns->isEmpty() ? 'warning' : 'success'),
                 TextColumn::make('location')
                     ->label('Sent to')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        Location::query()->selectRaw('lower(name)')->where('id', Wish::newestPrinting('location_id')),
+                        $direction,
+                    ))
                     ->state(fn (Wish $record) => $record->printRuns->first()?->location->name)
                     ->visibleFrom('md'),
                 TextColumn::make('returned')
                     ->label('Status')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByStatus($direction))
                     ->badge()
                     ->state(fn (Wish $record) => match (true) {
                         $record->receivedStep() !== null => 'Returned',

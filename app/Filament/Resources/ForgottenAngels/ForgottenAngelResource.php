@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ForgottenAngels;
 
 use App\Filament\Resources\ForgottenAngels\Actions\PrintForgottenAngels;
 use App\Filament\Resources\ForgottenAngels\Pages\ListForgottenAngels;
+use App\Filament\SortText;
 use App\Models\ForgottenAngel;
 use App\Models\Location;
 use App\Models\PrintRun;
@@ -50,21 +51,26 @@ class ForgottenAngelResource extends Resource
             ->emptyStateDescription('Print tags for spare gifts, to use where something is missing on pickup day.')
             ->columns([
                 TextColumn::make('wish')
+                    ->sortable(query: SortText::by('wish'))
                     ->wrap(),
                 TextColumn::make('person')
                     ->label('For')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByPerson($direction))
                     ->state(fn (ForgottenAngel $record) => $record->person()),
                 TextColumn::make('printRun.location.name')
                     ->label('Sent to')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByLocation($direction))
                     ->wrap()
                     ->visibleFrom('md'),
-                TextColumn::make('printRun.created_at')
+                TextColumn::make('created_at')
                     ->label('Printed')
+                    ->sortable()
                     ->dateTime('M j, Y')
                     ->wrap()
                     ->visibleFrom('lg'),
                 TextColumn::make('received')
                     ->label('Came back')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('received_count', $direction))
                     ->badge()
                     ->state(fn (ForgottenAngel $record) => $record->printRun->isCancelled() && $record->received_count === 0
                         ? 'Cancelled'
