@@ -86,7 +86,7 @@ class Wish extends Model
      */
     public function needsReprintStep(): ?TagStep
     {
-        return $this->receivedStep() === null
+        return $this->receivedStep() === null && ! $this->isSubstituted()
             ? $this->steps->first(fn (TagStep $step) => $step->step === TagStepType::NeedsReprint
                 && $step->print_run_id === $this->printRuns->first()?->id)
             : null;
@@ -133,13 +133,14 @@ class Wish extends Model
     }
 
     /**
-     * Tags whose newest copy was marked as needing a reprint, and that are not received since.
+     * Tags whose newest copy was marked as needing a reprint, and that are not received or substituted since.
      *
      * @param  Builder<self>  $query
      */
     public function scopeNeedsReprint(Builder $query): void
     {
         $query
+            ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('steps', fn (Builder $query) => $query
                 ->where('step', TagStepType::NeedsReprint)
@@ -229,6 +230,7 @@ class Wish extends Model
             ->readyForTags()
             ->forYear($year)
             ->whereDoesntHave('printRuns')
+            ->notSubstituted()
             // A gift can come back with a tag whose printing was cancelled.
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereNotIn('child_id', self::query()->atLocation($location)->select('child_id'))
