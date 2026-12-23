@@ -166,16 +166,39 @@ class Wish extends Model
     public function scopeAtLocation(Builder $query, Location|int $location): void
     {
         $query->where(
-            PrintRun::query()
-                ->select('location_id')
-                ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
-                ->whereColumn('print_run_wish.wish_id', 'wishes.id')
-                ->whereNull('cancelled_at')
-                ->latest('print_runs.id')
-                ->limit(1),
+            self::newestPrinting('location_id'),
             '=',
             $location instanceof Location ? $location->id : $location,
         );
+    }
+
+    /**
+     * Tags that are still out: printed, and neither received nor waiting for a reprint.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNotReturned(Builder $query): void
+    {
+        $query
+            ->whereHas('printRuns')
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->whereNot(fn (Builder $query) => $query->needsReprint());
+    }
+
+    /**
+     * One column of a tag's newest printing that is not cancelled, to use inside a query for wishes.
+     *
+     * @return Builder<PrintRun>
+     */
+    public static function newestPrinting(string $column): Builder
+    {
+        return PrintRun::query()
+            ->select("print_runs.{$column}")
+            ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
+            ->whereColumn('print_run_wish.wish_id', 'wishes.id')
+            ->whereNull('cancelled_at')
+            ->latest('print_runs.id')
+            ->limit(1);
     }
 
     /**
