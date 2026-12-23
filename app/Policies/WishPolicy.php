@@ -42,6 +42,13 @@ class WishPolicy
             && $wish->child->family->programYear->is_current;
     }
 
+    /** For people who print tags, and those who already decide this for tags that come back. */
+    public function requestReprint(User $user, Wish $wish): bool
+    {
+        return $user->canAny([Permission::PrintTags->value, Permission::ReceiveDonations->value])
+            && $wish->child->family->programYear->is_current;
+    }
+
     /** Gifts come back for the current year only. */
     public function receive(User $user, Wish $wish): bool
     {

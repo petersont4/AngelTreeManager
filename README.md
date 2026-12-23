@@ -5,8 +5,8 @@ gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
-print log, and receiving donations and marking bags ready by scanning. More tracking and
-displays come next.
+print log, receiving donations and marking bags ready by scanning, and a list of the tags
+that are not returned. Pickup day and displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
