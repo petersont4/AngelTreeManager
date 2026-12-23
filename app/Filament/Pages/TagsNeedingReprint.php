@@ -57,7 +57,7 @@ class TagsNeedingReprint extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => self::tags()->with(['child.family.programYear', 'printRuns.location']))
+            ->query(fn () => self::tags()->with(['child.family.programYear', 'printRuns.location', 'steps.user']))
             ->modelLabel('tag')
             ->defaultSort(fn (Builder $query) => $query
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
@@ -102,7 +102,7 @@ class TagsNeedingReprint extends Page implements HasTable
                     ->color('gray')
                     ->authorize('print')
                     // A tag marked in Receive donations is incomplete, so that one does need a reprint.
-                    ->visible(fn (Wish $record) => ! $record->needsReprint())
+                    ->visible(fn (Wish $record) => $record->needsReprintStep() === null)
                     ->requiresConfirmation()
                     ->modalHeading(fn (Wish $record) => "Keep the printed tag for {$record->child->full_number}?")
                     ->modalDescription('Use this for a small correction that donors don\'t need to know about. The tag comes back to this list if something else is changed.')
@@ -122,6 +122,6 @@ class TagsNeedingReprint extends Page implements HasTable
     {
         $year = ProgramYear::current();
 
-        return $year === null ? Wish::query()->whereKey([]) : Wish::query()->needingReprint($year);
+        return $year === null ? Wish::query()->whereKey([]) : Wish::query()->onReprintList($year);
     }
 }

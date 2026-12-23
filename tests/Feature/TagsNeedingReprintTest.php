@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\TagStepType;
 use App\Filament\Pages\TagsNeedingReprint;
 use App\Models\Child;
 use App\Models\Family;
@@ -173,6 +174,41 @@ class TagsNeedingReprintTest extends TestCase
         $this->child->update(['pants_size' => '7']);
         $this->page()->assertCanSeeTableRecords([$this->art, $this->ball]);
         $this->assertSame(['Pants: 6X, now 7'], $this->reasons($this->art));
+    }
+
+    public function test_a_tag_marked_in_receive_donations_is_listed_until_it_is_printed(): void
+    {
+        auth()->user()->update(['name' => 'Sam Staff']);
+        $this->art->addStep(TagStepType::NeedsReprint, $this->art->printRuns->first(), auth()->user());
+
+        $this->page()
+            ->assertCanSeeTableRecords([$this->art])
+            ->assertCanNotSeeTableRecords([$this->ball])
+            ->assertSee('Marked "needs reprinted" by Sam Staff on Nov 25')
+            ->assertActionHidden(TestAction::make('keep')->table($this->art));
+
+        // Both reasons are shown when the record was changed too.
+        $this->art->update(['description' => 'Paint set']);
+        $this->assertSame(
+            ['Marked "needs reprinted" by Sam Staff on Nov 25', 'Wish: Art set, now Paint set'],
+            $this->reasons($this->art),
+        );
+
+        $this->page()
+            ->callAction(TestAction::make('print')->table($this->art), ['location_id' => $this->mall->id])
+            ->assertHasNoFormErrors();
+        $this->page()->assertCountTableRecords(0);
+    }
+
+    public function test_a_gift_that_came_back_complete_is_not_listed(): void
+    {
+        $this->child->update(['shirt_size' => 'Youth M']);
+        $this->art->addStep(TagStepType::Received, $this->art->printRuns->first(), auth()->user());
+
+        $this->page()->assertCanSeeTableRecords([$this->ball])->assertCanNotSeeTableRecords([$this->art]);
+
+        $this->art->cancelReceived();
+        $this->page()->assertCanSeeTableRecords([$this->art, $this->ball]);
     }
 
     public function test_tags_printed_before_the_details_were_saved_are_not_listed(): void
