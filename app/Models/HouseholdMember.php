@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Phone;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -18,6 +20,12 @@ class HouseholdMember extends Model
         return [
             'birthday' => 'date',
         ];
+    }
+
+    /** @return Attribute<string|null, string|null> */
+    protected function phone(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => Phone::format($value));
     }
 
     /** @return BelongsTo<Family, $this> */
