@@ -49,6 +49,8 @@ class GiftCards extends Page implements HasTable
     {
         return $table
             ->query(fn () => Family::query()
+                // A checked ID goes first, the same as on the warehouse display.
+                ->orderByRaw('case when pickup_id_checked_at is null then 1 else 0 end')
                 ->calledUp()
                 ->with(['programYear.giftCardAmounts', 'giftCard'])
                 ->withCount(['children', 'householdMembers']))
