@@ -40,6 +40,15 @@ class FamilyPolicy
             && $family->programYear->is_current;
     }
 
+    /** Pickup day is for finished registrations in the current year. */
+    public function checkIn(User $user, Family $family): bool
+    {
+        return $user->can(Permission::RunPickup->value)
+            && $family->isComplete()
+            && $family->pickup_at !== null
+            && $family->programYear->is_current;
+    }
+
     /** Only an interview that was started by mistake can be deleted. */
     public function delete(User $user, Family $family): bool
     {

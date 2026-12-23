@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Livewire\Component as Livewire;
 
 /** Prints chosen tags, for the first time or again. */
@@ -65,7 +66,13 @@ class PrintSelectedTags
     private static function fields(Collection $wishes): array
     {
         return [
-            PrintNewTagsAction::locationField(),
+            PrintPendingTagsAction::locationField(),
+            Checkbox::make('same_location_is_fine')
+                ->label('Send it back there anyway')
+                ->helperText(fn (Get $get) => self::sameLocationWarning($wishes, $get('location_id')))
+                ->visible(fn (Get $get) => self::sameLocationWarning($wishes, $get('location_id')) !== null)
+                ->accepted()
+                ->validationMessages(['accepted' => 'Choose another location, or tick this.']),
             Checkbox::make('both_tags_are_fine')
                 ->label('Print them anyway')
                 ->helperText(fn (Get $get) => self::warning($wishes, $get('location_id')))
@@ -90,9 +97,34 @@ class PrintSelectedTags
             return null;
         }
 
-        $list = $numbers->take(5)->join(', ').($numbers->count() > 5 ? ' and '.($numbers->count() - 5).' more' : '');
+        return "Both tags would be at {$location->name}, where donors could notice the matching numbers: ".self::list($numbers).'.';
+    }
 
-        return "Both tags would be at {$location->name}, where donors could notice the matching numbers: {$list}.";
+    /**
+     * A reprint should go to another location than the tag it replaces. Staff can still
+     * choose the same one, such as when a sheet was damaged or there is nowhere else.
+     *
+     * @param  Collection<int, Wish>  $wishes
+     */
+    private static function sameLocationWarning(Collection $wishes, mixed $locationId): ?string
+    {
+        $location = ProgramYear::current()?->tagLocations()->find($locationId);
+
+        if ($location === null) {
+            return null;
+        }
+
+        $numbers = Wish::lastSentTo($location, $wishes)->map(fn (Wish $wish) => "{$wish->child->full_number} ({$wish->description})");
+
+        return $numbers->isEmpty()
+            ? null
+            : "A reprint should go to a different location. Already sent to {$location->name} last time: ".self::list($numbers).'.';
+    }
+
+    /** @param  SupportCollection<int, string>  $items */
+    private static function list(SupportCollection $items): string
+    {
+        return $items->take(5)->join(', ').($items->count() > 5 ? ' and '.($items->count() - 5).' more' : '');
     }
 
     /**
