@@ -606,15 +606,14 @@ class FamilyRegistrationTest extends TestCase
     {
         $family = $this->register();
 
-        foreach (['/families/create', "/families/{$family->id}/edit"] as $url) {
-            $input = str($this->get($url)->assertOk()->getContent())->match('/<input type="file"[^>]*>/')->toString();
+        // Every page has one for the scan button at the top. The pages with a form also have one for the ID.
+        foreach (['/families/create' => 2, "/families/{$family->id}/edit" => 2, "/families/{$family->id}" => 1] as $url => $count) {
+            $inputs = str($this->get($url)->assertOk()->getContent())->matchAll('/<input type="file"[^>]*>/');
 
-            $this->assertNotSame('', $input);
-            $this->assertStringNotContainsString('name=', $input);
-            $this->assertStringNotContainsString('wire:', $input);
+            $this->assertCount($count, $inputs);
+            $this->assertStringNotContainsString('name=', $inputs->join(''));
+            $this->assertStringNotContainsString('wire:', $inputs->join(''));
         }
-
-        $this->get("/families/{$family->id}")->assertOk()->assertDontSee('type="file"', escape: false);
     }
 
     public function test_there_is_no_registration_without_a_current_year(): void

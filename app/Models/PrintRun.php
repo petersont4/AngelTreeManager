@@ -96,17 +96,17 @@ class PrintRun extends Model
     }
 
     /**
-     * Print up to this many bag tags for families that have none yet.
+     * Print a bag tag for every family that has none yet.
      *
      * @return self|null Null when every finished registration has one.
      */
-    public static function startWithNewBags(ProgramYear $year, User $user, int $limit): ?self
+    public static function startWithNewBags(ProgramYear $year, User $user): ?self
     {
-        return DB::transaction(function () use ($year, $user, $limit) {
+        return DB::transaction(function () use ($year, $user) {
             // Lock the year, so two people printing together cannot both take the same families.
             ProgramYear::query()->lockForUpdate()->findOrFail($year->id);
 
-            $families = $year->families()->withoutBagTag()->orderBy('number')->limit($limit)->get();
+            $families = $year->families()->withoutBagTag()->orderBy('number')->get();
 
             return $families->isEmpty() ? null : self::startBags($year, $user, $families);
         });
@@ -147,6 +147,23 @@ class PrintRun extends Model
 
             return $wishes->isEmpty() ? null : self::start($year, $location, $user, $wishes);
         });
+    }
+
+    /**
+     * Why a printed code should no longer be in use, or null when it is the newest one.
+     * An appointment card's code is never outdated, because those are not reprinted.
+     */
+    public static function whyOutdated(Wish|Family $printed, string $code): ?string
+    {
+        $runs = $printed->allPrintRuns;
+        $run = $runs->first(fn (self $run) => $run->pivot->tag_code === Barcode::plain($code));
+        $newest = $runs->first(fn (self $run) => ! $run->isCancelled());
+
+        return match (true) {
+            $run === null, $run->is($newest) => null,
+            $run->isCancelled() => 'This tag\'s printing was cancelled.',
+            default => "This is an old tag. It was printed again on {$newest->created_at->format('M j, Y')}.",
+        };
     }
 
     public function isCancelled(): bool

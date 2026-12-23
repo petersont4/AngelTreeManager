@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * One thing a child is hoping for. Each wish is one tag, so the "Tags" screens
@@ -58,7 +57,7 @@ class Wish extends Model
     public static function findByTagCode(string $code): ?self
     {
         return self::query()
-            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('print_run_wish.tag_code', Barcode::plain($code)))
+            ->whereCode($code)
             ->first();
     }
 
@@ -228,12 +227,18 @@ class Wish extends Model
     {
         $query->where(fn (Builder $query) => $query
             ->whereLike('description', "%{$search}%")
-            // Any code the tag ever had, so a replaced tag is still recognized.
-            ->orWhereHas('allPrintRuns', fn (Builder $query) => $query
-                ->where('print_run_wish.tag_code', Barcode::plain($search)))
-            ->orWhereHas('child', fn (Builder $query) => $query
-                ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($search))
-                ->when(str_contains($search, '-'), fn (Builder $query) => $query
-                    ->where('number', (int) Str::after($search, '-')))));
+            ->orWhere(fn (Builder $query) => $query->whereCode($search))
+            ->orWhereHas('child', fn (Builder $query) => $query->whereFullNumber($search)));
+    }
+
+    /**
+     * The tag that was printed with this code. Any code it ever had counts, so a replaced tag is still recognized.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereCode(Builder $query, string $code): void
+    {
+        $query->whereHas('allPrintRuns', fn (Builder $query) => $query
+            ->where('print_run_wish.tag_code', Barcode::plain($code)));
     }
 }
