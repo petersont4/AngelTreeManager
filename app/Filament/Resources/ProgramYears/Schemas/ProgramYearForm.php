@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ProgramYears\Schemas;
 use App\Filament\Resources\Locations\Schemas\LocationForm;
 use App\Models\Location;
 use App\Models\ProgramYear;
+use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -34,6 +35,9 @@ class ProgramYearForm
                 Section::make('Pickup days')
                     ->columnSpanFull()
                     ->schema(self::pickupFields()),
+                Section::make('Gift cards')
+                    ->columnSpanFull()
+                    ->schema(self::giftCardFields()),
                 Section::make('Locations')
                     ->columnSpanFull()
                     ->schema(self::locationFields()),
@@ -135,6 +139,51 @@ class ProgramYearForm
                         ->minValue(1)
                         ->maxValue(500)
                         ->default(5),
+                ]),
+        ];
+    }
+
+    /** @return array<Component> */
+    public static function giftCardFields(): array
+    {
+        return [
+            Repeater::make('giftCardAmounts')
+                ->label('How much is the gift card for each family size?')
+                ->validationAttribute('gift card amounts')
+                ->helperText('Family size counts everyone in the household, adults included. A size that isn\'t on the list gets the amount of the next smaller one, so the last line also covers bigger families. Leave the list empty if you don\'t give gift cards.')
+                ->relationship()
+                ->columns(['default' => 2])
+                // Start from last year's amounts, since they are often the same.
+                ->default(fn () => ProgramYear::query()->latest('year')->first()
+                    ?->giftCardAmounts->map->only(['people', 'amount'])->all() ?? [])
+                ->reorderable(false)
+                ->addActionLabel('Add a family size')
+                ->rule(fn () => function (string $attribute, mixed $value, Closure $fail) {
+                    $sizes = array_column($value ?? [], 'people');
+
+                    if ($sizes !== [] && ! in_array(1, array_map(intval(...), $sizes), true)) {
+                        $fail('Add an amount for a family of 1, so that every family gets one.');
+                    }
+                })
+                ->schema([
+                    TextInput::make('people')
+                        ->label('Family size')
+                        ->validationAttribute('family size')
+                        ->suffix('people')
+                        ->required()
+                        ->integer()
+                        ->minValue(1)
+                        ->maxValue(99)
+                        ->distinct(),
+                    TextInput::make('amount')
+                        ->label('Gift card')
+                        ->validationAttribute('gift card amount')
+                        ->prefix('$')
+                        ->required()
+                        ->numeric()
+                        ->rule('decimal:0,2')
+                        ->minValue(1)
+                        ->maxValue(9999),
                 ]),
         ];
     }
