@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Filament\Resources\Tags\Tables;
+
+use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
+use App\Models\Child;
+use App\Models\Location;
+use App\Models\PrintRun;
+use App\Models\ProgramYear;
+use App\Models\Wish;
+use App\Support\Barcode;
+use Filament\Actions\Action;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+class TagsTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->readyForTags()
+                ->with(['child.family.programYear', 'printRuns.location']))
+            ->defaultSort(fn (Builder $query) => $query
+                ->orderByDesc(Child::query()->select('program_year_id')->whereColumn('children.id', 'wishes.child_id'))
+                ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
+                ->orderBy('position'))
+            ->searchable()
+            ->searchPlaceholder('Number, wish or tag code')
+            ->searchUsing(fn (Builder $query, string $search) => $query->search($search))
+            ->emptyStateHeading('No tags')
+            ->emptyStateDescription('Tags appear here when a family\'s registration is finished.')
+            ->columns([
+                TextColumn::make('child.full_number')
+                    ->label('Number'),
+                TextColumn::make('description')
+                    ->label('Wish')
+                    ->limit(80)
+                    ->wrap(),
+                TextColumn::make('child.gender')
+                    ->label('Gender')
+                    ->visibleFrom('lg'),
+                TextColumn::make('child.age')
+                    ->label('Age')
+                    ->visibleFrom('lg'),
+                TextColumn::make('prints')
+                    ->label('Printed')
+                    ->badge()
+                    ->state(fn (Wish $record) => match ($count = $record->printRuns->count()) {
+                        0 => 'Not yet',
+                        1 => 'Once',
+                        default => "{$count} times",
+                    })
+                    ->color(fn (Wish $record) => $record->printRuns->isEmpty() ? 'warning' : 'success'),
+                TextColumn::make('location')
+                    ->label('Sent to')
+                    ->state(fn (Wish $record) => $record->printRuns->first()?->location->name)
+                    ->visibleFrom('md'),
+            ])
+            ->filters([
+                SelectFilter::make('program_year_id')
+                    ->label('Year')
+                    ->options(fn () => ProgramYear::query()->latest('year')->pluck('year', 'id'))
+                    ->default(fn () => ProgramYear::current()?->id)
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when($data['value'], fn (Builder $query, $id) => $query->whereRelation('child', 'program_year_id', $id))),
+                TernaryFilter::make('printed')
+                    ->label('Printed')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereHas('printRuns'),
+                        false: fn (Builder $query) => $query->whereDoesntHave('printRuns'),
+                    ),
+                SelectFilter::make('location')
+                    ->label('Sent to')
+                    ->options(fn () => Location::query()->whereHas('printRuns')->orderBy('name')->pluck('name', 'id'))
+                    ->query(fn (Builder $query, array $data) => $query
+                        ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
+            ])
+            ->recordActions([
+                Action::make('log')
+                    ->label('Print log')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('gray')
+                    ->visible(fn (Wish $record) => $record->printRuns->isNotEmpty())
+                    ->modalHeading(fn (Wish $record) => "Print log for {$record->child->full_number}")
+                    ->modalDescription(fn (Wish $record) => "Wish: {$record->description}")
+                    ->schema([
+                        TextEntry::make('log')
+                            ->hiddenLabel()
+                            ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user'])->get()
+                                ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".Barcode::readable($run->pivot->tag_code))
+                                ->all())
+                            ->listWithLineBreaks(),
+                    ])
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
+                PrintSelectedTags::forOne(),
+            ])
+            ->toolbarActions([
+                PrintSelectedTags::forMany(),
+            ])
+            ->checkIfRecordIsSelectableUsing(fn (Wish $record) => auth()->user()->can('print', $record));
+    }
+}

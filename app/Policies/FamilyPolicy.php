@@ -31,6 +31,15 @@ class FamilyPolicy
         return $user->can(Permission::ManageFamilies->value) && $family->programYear->is_current;
     }
 
+    /** Bag tags show the guardian's name, so printing them needs access to families too. */
+    public function printBagTag(User $user, Family $family): bool
+    {
+        return $this->viewAny($user)
+            && $user->can(Permission::PrintTags->value)
+            && $family->isComplete()
+            && $family->programYear->is_current;
+    }
+
     /** Only an interview that was started by mistake can be deleted. */
     public function delete(User $user, Family $family): bool
     {

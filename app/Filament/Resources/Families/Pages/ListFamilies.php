@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Families\Pages;
 
 use App\Enums\Permission;
+use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\FamilyResource;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -28,6 +29,7 @@ class ListFamilies extends ListRecords
                 ->formWrapper(false)
                 ->modalSubmitAction(false)
                 ->modalCancelAction(false),
+            PrintBagTags::forNew(),
             CreateAction::make()
                 ->label('Register a family'),
         ];

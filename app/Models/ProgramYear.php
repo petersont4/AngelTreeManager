@@ -59,6 +59,19 @@ class ProgramYear extends Model
         return $this->belongsToMany(Location::class);
     }
 
+    /**
+     * The locations tags can be sent to.
+     *
+     * @return BelongsToMany<Location, $this>
+     */
+    public function tagLocations(): BelongsToMany
+    {
+        return $this->locations()
+            ->where('displays_tags', true)
+            ->where('is_active', true)
+            ->orderBy('name');
+    }
+
     /** @return HasMany<Family, $this> */
     public function families(): HasMany
     {

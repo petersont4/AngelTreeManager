@@ -2,11 +2,20 @@
 
 namespace App\Models;
 
+use App\Support\Barcode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Str;
 
-/** One thing a child is hoping for. */
+/**
+ * One thing a child is hoping for. Each wish is one tag, so the "Tags" screens
+ * work with this model.
+ * Each time it is printed it gets a new barcode, see App\Models\PrintRun.
+ */
 #[Fillable(['position', 'description'])]
 class Wish extends Model
 {
@@ -14,5 +23,114 @@ class Wish extends Model
     public function child(): BelongsTo
     {
         return $this->belongsTo(Child::class);
+    }
+
+    /**
+     * The times this tag was printed, newest first.
+     *
+     * @return BelongsToMany<PrintRun, $this>
+     */
+    public function printRuns(): BelongsToMany
+    {
+        return $this->allPrintRuns()->whereNull('cancelled_at');
+    }
+
+    /** @return BelongsToMany<PrintRun, $this> */
+    public function allPrintRuns(): BelongsToMany
+    {
+        return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Only finished registrations have tags.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeReadyForTags(Builder $query): void
+    {
+        $query->whereHas('child.family', fn (Builder $query) => $query->whereNotNull('completed_at'));
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeForYear(Builder $query, ProgramYear $year): void
+    {
+        $query->whereHas('child', fn (Builder $query) => $query->where('program_year_id', $year->id));
+    }
+
+    /**
+     * Tags whose newest print went to this location.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeAtLocation(Builder $query, Location|int $location): void
+    {
+        $query->where(
+            PrintRun::query()
+                ->select('location_id')
+                ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
+                ->whereColumn('print_run_wish.wish_id', 'wishes.id')
+                ->whereNull('cancelled_at')
+                ->latest('print_runs.id')
+                ->limit(1),
+            '=',
+            $location instanceof Location ? $location->id : $location,
+        );
+    }
+
+    /**
+     * Tags never printed that can go to this location without putting two tags
+     * of one child there. Every child's first wish comes before any second one.
+     *
+     * @return Collection<int, self>
+     */
+    public static function newTagsFor(ProgramYear $year, Location $location): Collection
+    {
+        return self::query()
+            ->with('child')
+            ->readyForTags()
+            ->forYear($year)
+            ->whereDoesntHave('printRuns')
+            ->whereNotIn('child_id', self::query()->atLocation($location)->select('child_id'))
+            ->get()
+            ->sortBy(fn (self $wish) => [$wish->position, $wish->child->number])
+            ->unique('child_id')
+            ->values();
+    }
+
+    /**
+     * The children who would have two tags at the location if these tags went there.
+     *
+     * @param  Collection<int, self>  $wishes
+     * @return Collection<int, Child>
+     */
+    public static function childrenWithBothTagsAt(Location $location, Collection $wishes): Collection
+    {
+        $alreadyThere = self::query()
+            ->atLocation($location)
+            ->whereIn('child_id', $wishes->pluck('child_id'))
+            ->whereKeyNot($wishes->modelKeys())
+            ->pluck('child_id');
+
+        $twice = $wishes->pluck('child_id')->merge($alreadyThere)->duplicates()->unique();
+
+        return Child::query()->with('family.programYear')->whereKey($twice)->orderBy('number')->get();
+    }
+
+    /**
+     * Find tags by family or child number, by wish, or by the code under the barcode.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeSearch(Builder $query, string $search): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->whereLike('description', "%{$search}%")
+            // Any code the tag ever had, so a replaced tag is still recognized.
+            ->orWhereHas('allPrintRuns', fn (Builder $query) => $query
+                ->where('print_run_wish.tag_code', Barcode::plain($search)))
+            ->orWhereHas('child', fn (Builder $query) => $query
+                ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($search))
+                ->when(str_contains($search, '-'), fn (Builder $query) => $query
+                    ->where('number', (int) Str::after($search, '-')))));
     }
 }

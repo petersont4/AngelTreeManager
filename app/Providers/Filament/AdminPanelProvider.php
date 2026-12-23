@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Http\Controllers\BlankFormsController;
+use App\Http\Controllers\TagSheetController;
+use App\Models\PrintRun;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -55,6 +57,12 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/families/blank-forms/{batch}', [BlankFormsController::class, 'show'])
                     ->can(Permission::ManageFamilies->value)
                     ->name('families.blank-forms');
+                Route::get('/tags/test-sheet', [TagSheetController::class, 'test'])
+                    ->can('create', PrintRun::class)
+                    ->name('tags.test-sheet');
+                Route::get('/print-log/{printRun}/sheets', [TagSheetController::class, 'show'])
+                    ->can('update', 'printRun')
+                    ->name('print-runs.sheets');
             })
             ->middleware([
                 DisableBladeIconComponents::class,

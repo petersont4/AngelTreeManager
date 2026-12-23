@@ -30,6 +30,8 @@ class RolesAndPermissionsSeeder extends Seeder
             Role::findOrCreate('Staff')->syncPermissions([
                 Permission::ViewFamilies,
                 Permission::ManageFamilies,
+                Permission::ViewTags,
+                Permission::PrintTags,
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
                 Permission::ManageLocations,

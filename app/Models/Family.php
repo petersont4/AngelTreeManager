@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
@@ -106,6 +107,32 @@ class Family extends Model
         return $this->hasMany(HouseholdMember::class)->orderBy('id');
     }
 
+    /**
+     * The times this family's bag tag was printed, newest first.
+     *
+     * @return BelongsToMany<PrintRun, $this>
+     */
+    public function printRuns(): BelongsToMany
+    {
+        return $this->allPrintRuns()->whereNull('cancelled_at');
+    }
+
+    /** @return BelongsToMany<PrintRun, $this> */
+    public function allPrintRuns(): BelongsToMany
+    {
+        return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Finished registrations whose bag tag was never printed.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithoutBagTag(Builder $query): void
+    {
+        $query->whereNotNull('completed_at')->whereDoesntHave('printRuns');
+    }
+
     protected function guardianName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
@@ -167,7 +194,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, a family or child number, or an appointment card's code.
+     * Find families by guardian, phone, child's name, a family or child number, or the code on a bag tag or appointment card.
      *
      * @param  Builder<self>  $query
      */
@@ -176,6 +203,7 @@ class Family extends Model
         $query->where(function (Builder $query) use ($search) {
             $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
+                ->orWhereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($search)))
                 // A whole number, however it is typed.
                 ->when(strlen(Phone::digits($search)) >= 10, fn (Builder $query) => $query->orWhere('phone', Phone::format($search)))
                 ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($search)))

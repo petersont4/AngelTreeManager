@@ -180,7 +180,13 @@ class FamilyForm
             ->minItems(fn ($livewire) => self::isFinishing($livewire) ? 1 : 0)
             ->validationMessages(['min' => 'Add at least one child before finishing.'])
             ->addActionLabel('Add another child')
-            ->deleteAction(fn (Action $action) => $action->requiresConfirmation())
+            ->deleteAction(fn (Action $action) => $action
+                ->requiresConfirmation()
+                ->hidden(function (array $arguments, Repeater $component): bool {
+                    $child = $component->getItems()[$arguments['item'] ?? null]?->getRecord();
+
+                    return $child instanceof Child && $child->hasPrintedTags();
+                }))
             ->itemLabel(fn (Schema $item, array $state) => blank($state['first_name'] ?? null) ? 'New child' : trim(
                 ($item->getRecord() instanceof Child ? $item->getRecord()->full_number.' ' : '').$state['first_name'].' '.($state['last_name'] ?? ''),
             ))
