@@ -306,13 +306,6 @@ class FamilyRegistrationTest extends TestCase
             ->assertNotified('That card belongs to another family');
         $this->assertCount(0, $other->fresh()->paperForms);
 
-        // Right after the interview, the page stays the one that offers to register the next family.
-        $third = $this->register();
-        PaperForm::createBatch(1);
-        Livewire::withQueryParams(['registered' => 1])->test(ViewFamily::class, ['record' => $third->id])
-            ->call('addPaperForm', PaperForm::latest('id')->first()->code)
-            ->assertRedirect("/families/{$third->id}?registered=1");
-
         $noForm()->assertCanSeeTableRecords([$other])->assertCanNotSeeTableRecords([$family]);
         Livewire::test(ListFamilies::class)->searchTable($form->code)
             ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$other]);
@@ -334,6 +327,13 @@ class FamilyRegistrationTest extends TestCase
             ->assertRedirect("/families/{$family->id}");
         $this->assertTrue($family->fresh()->paperForms->sole()->is($spare));
         $this->assertSame(0, Family::query()->search($form->code)->count());
+
+        // Right after the interview, the page stays the one that offers to register the next family.
+        $third = $this->register();
+        PaperForm::createBatch(1);
+        Livewire::withQueryParams(['registered' => 1])->test(ViewFamily::class, ['record' => $third->id])
+            ->call('addPaperForm', PaperForm::latest('id')->first()->code)
+            ->assertRedirect("/families/{$third->id}?registered=1");
     }
 
     public function test_the_guardians_last_name_is_filled_in_for_everyone_else(): void
