@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Tables;
 
+use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use Filament\Actions\EditAction;
@@ -18,7 +19,7 @@ class FamiliesTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount('printRuns'))
             ->defaultSort('id', 'desc')
             ->searchable()
             ->searchPlaceholder('Name, phone or number')
@@ -48,6 +49,14 @@ class FamiliesTable
                     ->badge()
                     ->state(fn (Family $record) => $record->isComplete() ? 'Finished' : 'Not finished')
                     ->color(fn (Family $record) => $record->isComplete() ? 'success' : 'warning'),
+                TextColumn::make('bag_tag')
+                    ->label('Bag tag')
+                    ->state(fn (Family $record) => match ($record->print_runs_count) {
+                        0 => 'Not printed',
+                        1 => 'Printed once',
+                        default => "Printed {$record->print_runs_count} times",
+                    })
+                    ->visibleFrom('xl'),
             ])
             ->filters([
                 SelectFilter::make('program_year_id')
@@ -59,6 +68,12 @@ class FamiliesTable
                     ->nullable()
                     ->trueLabel('Finished')
                     ->falseLabel('Not finished'),
+                TernaryFilter::make('bag_tag')
+                    ->label('Bag tag printed')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereHas('printRuns'),
+                        false: fn (Builder $query) => $query->whereDoesntHave('printRuns'),
+                    ),
                 Filter::make('needs_new_pickup_time')
                     ->label('Pickup time no longer in the pickup hours')
                     ->toggle()
@@ -70,6 +85,10 @@ class FamiliesTable
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
-            ]);
+            ])
+            ->toolbarActions([
+                PrintBagTags::forSelected(),
+            ])
+            ->checkIfRecordIsSelectableUsing(fn (Family $record) => auth()->user()->can('printBagTag', $record));
     }
 }

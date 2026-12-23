@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Tags printed together for one location: the print log. Printing a tag again
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  * is what the barcode holds, so a reprint can be told apart from the tag it
  * replaces. It is random, so scanning it tells a donor nothing, not even that
  * the child has a second tag.
+ *
+ * Bag tags have runs of their own, without a location: one page per family.
  *
  * A run that was started by mistake is cancelled, not deleted.
  */
@@ -47,10 +50,22 @@ class PrintRun extends Model
         ];
     }
 
-    /** A tag code as it is printed under the barcode, such as K7QM-4XWP. */
+    /** Bag codes start with BAG, so scanning tells a bag from a gift. */
+    public static function newBagCode(): string
+    {
+        return 'BAG'.self::newTagCode();
+    }
+
+    /** A code as it is printed under the barcode, such as K7QM-4XWP or BAG-K7QM-4XWP. */
     public static function readableCode(string $code): string
     {
-        return implode('-', str_split($code, 4));
+        return ltrim(preg_replace('/(.{4})(.{4})$/', '-$1-$2', $code), '-');
+    }
+
+    /** The code as the barcode holds it, from what someone typed. */
+    public static function plainCode(string $code): string
+    {
+        return Str::of($code)->upper()->remove([' ', '-'])->toString();
     }
 
     /** @return BelongsTo<ProgramYear, $this> */
@@ -75,6 +90,54 @@ class PrintRun extends Model
     public function wishes(): BelongsToMany
     {
         return $this->belongsToMany(Wish::class)->withPivot('tag_code');
+    }
+
+    /**
+     * The families whose bag tags are in this run.
+     *
+     * @return BelongsToMany<Family, $this>
+     */
+    public function families(): BelongsToMany
+    {
+        return $this->belongsToMany(Family::class)->withPivot('tag_code');
+    }
+
+    public function isForBags(): bool
+    {
+        return $this->location_id === null;
+    }
+
+    /**
+     * Record that these families' bag tags are being printed.
+     *
+     * @param  Collection<int, Family>  $families
+     */
+    public static function startBags(ProgramYear $year, User $user, Collection $families): self
+    {
+        return DB::transaction(function () use ($year, $user, $families) {
+            $run = self::create(['program_year_id' => $year->id, 'user_id' => $user->id]);
+
+            $run->families()->attach($families->mapWithKeys(fn (Family $family) => [$family->id => ['tag_code' => self::newBagCode()]]));
+
+            return $run;
+        });
+    }
+
+    /**
+     * Print up to this many bag tags for families that have none yet.
+     *
+     * @return self|null Null when every finished registration has one.
+     */
+    public static function startWithNewBags(ProgramYear $year, User $user, int $limit): ?self
+    {
+        return DB::transaction(function () use ($year, $user, $limit) {
+            // Lock the year, so two people printing together cannot both take the same families.
+            ProgramYear::query()->lockForUpdate()->findOrFail($year->id);
+
+            $families = $year->families()->withoutBagTag()->orderBy('number')->limit($limit)->get();
+
+            return $families->isEmpty() ? null : self::startBags($year, $user, $families);
+        });
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,32 @@ class Family extends Model
         return $this->hasMany(HouseholdMember::class)->orderBy('id');
     }
 
+    /**
+     * The times this family's bag tag was printed, newest first.
+     *
+     * @return BelongsToMany<PrintRun, $this>
+     */
+    public function printRuns(): BelongsToMany
+    {
+        return $this->allPrintRuns()->whereNull('cancelled_at');
+    }
+
+    /** @return BelongsToMany<PrintRun, $this> */
+    public function allPrintRuns(): BelongsToMany
+    {
+        return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Finished registrations whose bag tag was never printed.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithoutBagTag(Builder $query): void
+    {
+        $query->whereNotNull('completed_at')->whereDoesntHave('printRuns');
+    }
+
     /** The number people see, such as 27001: the year, then the family. */
     protected function fullNumber(): Attribute
     {
@@ -117,7 +144,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, or a family or child number.
+     * Find families by guardian, phone, child's name, a family or child number, or a bag tag's code.
      *
      * @param  Builder<self>  $query
      */
@@ -127,6 +154,7 @@ class Family extends Model
             $query->whereLike('guardian_name', "%{$search}%")
                 ->orWhereLike('phone', "%{$search}%")
                 ->orWhereHas('children', fn (Builder $query) => $query->whereLike('name', "%{$search}%"))
+                ->orWhereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', PrintRun::plainCode($search)))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });
     }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Gender;
+use App\Models\Child;
+use App\Models\Family;
 use App\Models\PrintRun;
 use App\Models\TagLayout;
 use App\Models\Wish;
@@ -18,6 +20,10 @@ class TagSheetController extends Controller
     /** Opening these again, such as after a paper jam, does not add to the print log. */
     public function show(PrintRun $printRun): View
     {
+        if ($printRun->isForBags()) {
+            return $this->bagTags($printRun);
+        }
+
         return $this->sheets(
             array_map(fn (array $sheet) => array_map($this->tag(...), $sheet), $printRun->sheets()),
             title: "Tags for {$printRun->location->name}",
@@ -28,8 +34,7 @@ class TagSheetController extends Controller
     public function test(): View
     {
         $tag = [
-            'gender' => 'Girl',
-            'age' => 'age 7',
+            'person' => 'Girl, age 7',
             'shirt' => 'Youth M',
             'pants' => '8 slim',
             'shoes' => '2',
@@ -45,11 +50,31 @@ class TagSheetController extends Controller
     /** @param  list<list<array<string, string>>>  $sheets */
     private function sheets(array $sheets, string $title, bool $isTest = false): View
     {
-        return view('tags.sheets', [
+        return view('print.tags', [
             'sheets' => $sheets,
             'title' => $title,
             'isTest' => $isTest,
             'layout' => TagLayout::current(),
+        ]);
+    }
+
+    /** One page for each family's bag. Donors never see these, so they can say whose it is. */
+    private function bagTags(PrintRun $printRun): View
+    {
+        $families = $printRun->families()->with(['programYear', 'children.wishes', 'children.family.programYear'])->orderBy('number')->get();
+
+        return view('print.bag-tags', [
+            'title' => 'Bag tags',
+            'sheets' => $families->map(fn (Family $family) => [
+                'number' => $family->full_number,
+                'guardian' => $family->guardian_name,
+                'pickup' => $family->pickup_at->format('l, F j, g:i A'),
+                'children' => $family->children->map(fn (Child $child) => [
+                    ...$this->details($child),
+                    'wishes' => $child->wishes->pluck('description')->all(),
+                ])->all(),
+                ...$this->barcode($family->pivot->tag_code),
+            ])->all(),
         ]);
     }
 
@@ -61,17 +86,24 @@ class TagSheetController extends Controller
      */
     private function tag(Wish $wish): array
     {
-        $child = $wish->child;
+        return [
+            ...$this->details($wish->child),
+            'wish' => $wish->description,
+            ...$this->barcode($wish->pivot->tag_code),
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function details(Child $child): array
+    {
+        $age = $child->age === 0 ? 'under 1' : "age {$child->age}";
 
         return [
             'number' => $child->full_number,
-            'gender' => $child->gender === Gender::NotSpecified ? '' : $child->gender->getLabel(),
-            'age' => $child->age === 0 ? 'under 1' : "age {$child->age}",
+            'person' => ucfirst($child->gender === Gender::NotSpecified ? $age : "{$child->gender->getLabel()}, {$age}"),
             'shirt' => $child->shirt_size,
             'pants' => $child->pants_size,
             'shoes' => $child->shoe_size,
-            'wish' => $wish->description,
-            ...$this->barcode($wish->pivot->tag_code),
         ];
     }
 

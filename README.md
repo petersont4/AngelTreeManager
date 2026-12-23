@@ -4,7 +4,7 @@ Open source software for running an angel tree program: family registration,
 gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
-setup, family registration with automatic pickup times, and tag printing with a
+setup, family registration with automatic pickup times, gift tags and bag tags with a
 print log. Scanning, tracking and displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and

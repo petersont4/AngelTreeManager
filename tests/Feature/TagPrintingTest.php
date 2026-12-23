@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\Families\Pages\EditFamily;
+use App\Filament\Resources\Families\Pages\ListFamilies;
 use App\Filament\Resources\PrintRuns\Pages\ListPrintRuns;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Models\Child;
@@ -365,6 +366,79 @@ class TagPrintingTest extends TestCase
 
         auth()->logout();
         $this->get('/tags/test-sheet')->assertRedirect('/login');
+    }
+
+    public function test_new_bag_tags_are_one_page_per_family_with_every_child(): void
+    {
+        $family = $this->family(2);
+        $this->family();
+        $this->family(finished: false);
+
+        Livewire::test(ListFamilies::class)
+            ->callAction('printNewBagTags', ['count' => 1])
+            ->assertHasNoFormErrors()
+            ->assertRedirect('/print-log/'.PrintRun::sole()->id.'/sheets');
+
+        $run = PrintRun::sole();
+        $code = $run->families->sole()->pivot->tag_code;
+        $this->assertTrue($run->families->sole()->is($family));
+        $this->assertMatchesRegularExpression('/^BAG[2-9A-HJKMNP-Z]{8}$/', $code);
+        $this->get("/print-log/{$run->id}/sheets")
+            ->assertOk()
+            ->assertSee('size: letter portrait')
+            ->assertSeeInOrder(['27001', 'Maria Example', 'Saturday, December 18, 9:00 AM', '<svg', PrintRun::readableCode($code)], escape: false)
+            ->assertSeeInOrder(['27001-0001', 'Girl, age 6', 'Youth S', '6X', '12', 'Art set', 'Soccer ball', '27001-0002', 'Art set', 'Soccer ball'])
+            ->assertDontSee('27002')
+            ->assertDontSee('Secretname');
+
+        // The second time takes the other family, and then there are none left.
+        Livewire::test(ListFamilies::class)->callAction('printNewBagTags', ['count' => 100]);
+        $this->assertSame(['27002'], PrintRun::latest('id')->first()->families->map->full_number->all());
+        Livewire::test(ListFamilies::class)
+            ->callAction('printNewBagTags', ['count' => 100])
+            ->assertNotified('Every finished registration already has a bag tag');
+        $this->assertSame(2, PrintRun::count());
+
+        Livewire::test(ListPrintRuns::class)->assertTableColumnStateSet('printed', '1 bag tag', $run);
+    }
+
+    public function test_a_reprinted_bag_tag_gets_a_new_barcode(): void
+    {
+        $family = $this->family();
+        $unfinished = $this->family(finished: false);
+        PrintRun::startBags($this->year, auth()->user(), Family::findMany([$family->id]));
+
+        Livewire::test(ListFamilies::class)
+            ->selectTableRecords([$family->id, $unfinished->id])
+            ->callAction(TestAction::make('printBagTags')->table()->bulk());
+
+        $this->assertSame([$family->id], PrintRun::latest('id')->first()->families->modelKeys());
+        [$new, $old] = $family->printRuns->map(fn (PrintRun $run) => $run->pivot->tag_code)->all();
+        $this->assertNotSame($old, $new);
+
+        foreach ([$new, PrintRun::readableCode($old)] as $code) {
+            Livewire::test(ListFamilies::class)->searchTable($code)
+                ->assertCanSeeTableRecords([$family])
+                ->assertCanNotSeeTableRecords([$unfinished]);
+        }
+
+        // Bag tags do not count as printing the gift tags.
+        $this->assertCount(1, $this->printNew($this->mall, 100)->wishes);
+    }
+
+    public function test_bag_tags_need_access_to_families(): void
+    {
+        $family = $this->family();
+        $run = PrintRun::startBags($this->year, auth()->user(), Family::findMany([$family->id]));
+
+        $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Printer')->givePermissionTo('tags.print')));
+        $this->get('/print-log')->assertOk();
+        $this->get("/print-log/{$run->id}/sheets")->assertForbidden();
+        $this->assertFalse(auth()->user()->can('printBagTag', $family));
+
+        $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Interviewer')->givePermissionTo('families.view')));
+        Livewire::test(ListFamilies::class)->assertActionHidden('printNewBagTags');
+        $this->assertFalse(auth()->user()->can('printBagTag', $family));
     }
 
     public function test_the_tag_pages_open_without_a_current_year(): void

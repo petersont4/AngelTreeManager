@@ -41,7 +41,7 @@ enum Permission: string
             self::ViewFamilies => 'Look at names, addresses, children and wishes, including earlier years.',
             self::ManageFamilies => 'Interview families, and edit this year\'s registrations.',
             self::ViewTags => 'Look at tags and the print log. Tags show no names.',
-            self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements.',
+            self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to families.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',
             self::ViewLocations => 'Look at store addresses and contacts.',

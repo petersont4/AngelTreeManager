@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages;
 
+use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\FamilyResource;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -21,6 +22,7 @@ class ListFamilies extends ListRecords
                 ->color('gray')
                 ->url(route('filament.admin.families.blank-form'))
                 ->openUrlInNewTab(),
+            PrintBagTags::forNew(),
             CreateAction::make()
                 ->label('Register a family'),
         ];

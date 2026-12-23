@@ -13,8 +13,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
-/** The print log. Print runs are started from the Tags page. */
+/** The print log. Print runs are started from the Tags and Families pages. */
 class PrintRunResource extends Resource
 {
     protected static ?string $model = PrintRun::class;
@@ -32,18 +33,22 @@ class PrintRunResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount('wishes'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount(['wishes', 'families']))
             ->defaultSort('id', 'desc')
             ->emptyStateHeading('Nothing printed yet')
-            ->emptyStateDescription('Print tags from the Tags page. Each time is recorded here.')
+            ->emptyStateDescription('Print gift tags from the Tags page and bag tags from the Families page. Each time is recorded here.')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('When')
                     ->dateTime('M j, Y, g:i A'),
-                TextColumn::make('wishes_count')
-                    ->label('Tags'),
+                TextColumn::make('printed')
+                    ->label('Tags')
+                    ->state(fn (PrintRun $record) => $record->isForBags()
+                        ? $record->families_count.' '.Str::plural('bag tag', $record->families_count)
+                        : $record->wishes_count.' '.Str::plural('tag', $record->wishes_count)),
                 TextColumn::make('location.name')
-                    ->label('Sent to'),
+                    ->label('Sent to')
+                    ->placeholder('-'),
                 TextColumn::make('user.name')
                     ->label('Printed by')
                     ->visibleFrom('md'),
@@ -75,7 +80,7 @@ class PrintRunResource extends Resource
                     ->authorize('update')
                     ->requiresConfirmation()
                     ->modalHeading('Cancel this print run?')
-                    ->modalDescription('Use this if the tags were never put out. This printing stops counting, and tags that were new can be printed for another location. Throw away any paper copies.')
+                    ->modalDescription('Use this if the tags were never put out. This printing stops counting, and tags that were new can be printed again as new. Throw away any paper copies.')
                     ->modalSubmitActionLabel('Cancel the print run')
                     ->modalCancelActionLabel('Keep it')
                     ->action(fn (PrintRun $record) => $record->cancel())
