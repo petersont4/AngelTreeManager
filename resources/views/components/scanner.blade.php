@@ -3,13 +3,14 @@
 
     kind: "id" or "code", see public/js/scanner.js, which reads the picture in the browser. The file input has no name
     and no wire:model, so nothing is sent to the server.
-    photo-on-phones: open the phone's own camera to take a picture, which is sharper than video.
+    start-now: open the camera as soon as the page has loaded.
 --}}
-@props(['kind', 'label', 'help', 'instructions', 'failed', 'done' => '', 'photoOnPhones' => false])
+@props(['kind', 'label', 'help', 'instructions', 'failed', 'done' => '', 'startNow' => false])
 
 <div
     {{ $attributes }}
     wire:ignore
+    @if ($startNow) x-init="$nextTick(() => start())" @endif
     x-data="{
         busy: false,
         message: '',
@@ -17,33 +18,33 @@
         camera: '',
         stream: null,
         watching: null,
+        isSlow: false,
 
         load: () => import(@js(asset('js/scanner.js').'?v='.filemtime(public_path('js/scanner.js')))),
 
         start() {
-            const isMobile = /Android|iPhone|iPad/.test(navigator.userAgent)
-                || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) // iPads say they are Macs.
-
-            // Browsers only allow webcams on secure (https) pages.
-            const canUseVideo = navigator.mediaDevices && ! (isMobile && @js($photoOnPhones))
-
-            canUseVideo ? this.openCamera() : this.$refs.photo.click()
+            // Browsers only allow live video on secure (https) pages.
+            navigator.mediaDevices ? this.openCamera() : this.$refs.photo.click()
         },
 
         async openCamera() {
             this.message = ''
             this.$refs.dialog.open || this.$refs.dialog.showModal()
             this.stopCamera()
+            this.isSlow = false
             const watching = this.watching = new AbortController()
 
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 },
-                        ...(this.camera ? { deviceId: { exact: this.camera } } : { facingMode: 'environment' }),
-                    },
-                })
+                let stream = await this.getVideo(this.camera ? { deviceId: { exact: this.camera } } : { facingMode: 'environment' })
+                this.cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput')
+
+                // On iPhones with several lenses, only this camera changes to the lens that can focus up close.
+                const closeUp = this.camera ? null : this.cameras.find((device) => /back (triple|dual wide) camera/i.test(device.label))
+
+                if (closeUp && closeUp.label !== stream.getVideoTracks()[0].label) {
+                    stream.getTracks().forEach((track) => track.stop())
+                    stream = await this.getVideo({ deviceId: { exact: closeUp.deviceId } })
+                }
 
                 // Closed while the browser was still asking for permission.
                 if (watching.signal.aborted) {
@@ -52,10 +53,12 @@
                 }
 
                 this.stream = stream
-                this.cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput')
                 this.camera = stream.getVideoTracks()[0].getSettings().deviceId ?? ''
                 this.$refs.video.srcObject = stream
                 await this.$refs.video.play()
+
+                const slow = setTimeout(() => this.isSlow = true, 8000)
+                watching.signal.addEventListener('abort', () => clearTimeout(slow))
 
                 const { watchCamera } = await this.load()
                 const result = await watchCamera(@js($kind), this.$refs.video, watching.signal)
@@ -74,6 +77,11 @@
                     : 'The camera could not be opened. Type it in instead.'
             }
         },
+
+        // As sharp as the camera can: the bars on an ID are very narrow.
+        getVideo: (which) => navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 3840 }, height: { ideal: 2160 }, ...which },
+        }),
 
         stopCamera() {
             this.watching?.abort()
@@ -129,7 +137,8 @@
         class="scanner-dialog"
     >
         <p style="margin-bottom: .75rem">{{ $instructions }}</p>
-        <video x-ref="video" muted playsinline style="width: 100%; aspect-ratio: 16 / 9; border-radius: .5rem; background: #000"></video>
+        <video x-ref="video" muted playsinline style="display: block; width: 100%; min-height: 12rem; max-height: 60vh; border-radius: .5rem; background: #000"></video>
+        <p x-show="isSlow" x-cloak role="status" style="margin-top: .75rem">Not reading it? If the picture is blurry, move it back until it is sharp. Good light helps, without a glare. A phone usually reads better than a laptop.</p>
         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem">
             <label x-show="cameras.length > 1">
                 Camera

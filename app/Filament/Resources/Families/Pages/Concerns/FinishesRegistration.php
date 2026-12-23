@@ -44,7 +44,7 @@ trait FinishesRegistration
         }
     }
 
-    /** After finishing, show the details that staff copy onto the family's paper form. */
+    /** After finishing, show the details that staff copy onto the family's appointment card. */
     protected function getRedirectUrl(): string
     {
         $family = $this->getRecord();

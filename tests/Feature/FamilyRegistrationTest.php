@@ -55,7 +55,7 @@ class FamilyRegistrationTest extends TestCase
         return [
             'first_name' => 'Ana',
             'last_name' => 'Example',
-            'age' => 6,
+            'birthday' => '2021-05-01',
             'gender' => 'girl',
             'shirt_size' => '6',
             'pants_size' => '6X',
@@ -98,7 +98,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
                 'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
-                'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'age' => 70, 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
+                'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'birthday' => '1957-03-02', 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
             ->assertHasNoFormErrors()
@@ -160,7 +160,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'children' => [['first_name' => 'Ana']]])
             ->call('finish')
-            ->assertHasFormErrors(['guardian_relationship', 'address', 'city', 'state', 'zip', 'phone', 'id_checked', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
+            ->assertHasFormErrors(['guardian_relationship', 'address', 'city', 'state', 'zip', 'phone', 'id_checked', 'children.0.birthday', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect('/families');
@@ -259,10 +259,9 @@ class FamilyRegistrationTest extends TestCase
 
     public function test_blank_forms_are_printed_with_a_different_barcode_each(): void
     {
-        Livewire::test(ListFamilies::class)
-            ->callAction('blankForms', ['count' => 0])
-            ->assertHasActionErrors(['count']);
-        $page = Livewire::test(ListFamilies::class)->callAction('blankForms', ['count' => 3]);
+        Livewire::test(ListFamilies::class)->assertActionVisible('blankForms');
+        $this->post('/families/blank-forms', ['count' => 0])->assertSessionHasErrors('count');
+        $page = $this->post('/families/blank-forms', ['count' => 3]);
 
         $forms = PaperForm::all();
         $page->assertRedirect('/families/blank-forms/'.$forms[0]->batch);
@@ -281,19 +280,21 @@ class FamilyRegistrationTest extends TestCase
         $family = $this->register();
         $other = $this->register();
         $noForm = fn () => Livewire::test(ListFamilies::class)->filterTable('no_paper_form');
-        $noForm()->assertCanSeeTableRecords([$family, $other]);
+        $noForm()->assertCanSeeTableRecords([$family, $other])->assertTableActionVisible('scanCard', $family);
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHasUrl('scanCard', url("/families/{$family->id}/pickup?scan=1"));
 
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
             ->call('addPaperForm', 'FORM-0000-0000')
-            ->assertNotified('That is not one of the printed forms')
+            ->assertNotified('That is not one of the printed cards')
             // Typed by hand, so the case and dashes do not matter.
             ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
             ->assertRedirect("/families/{$family->id}/pickup");
         $this->assertTrue($family->paperForm->is($form));
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHidden('scanCard');
 
         Livewire::test(ShowPickupDetails::class, ['record' => $other->id])
             ->call('addPaperForm', $form->code)
-            ->assertNotified('That form belongs to another family');
+            ->assertNotified('That card belongs to another family');
         $this->assertNull($other->fresh()->paperForm);
 
         $noForm()->assertCanSeeTableRecords([$other])->assertCanNotSeeTableRecords([$family]);
@@ -303,7 +304,7 @@ class FamilyRegistrationTest extends TestCase
         // A lost or spoiled form can be replaced, and the old one no longer finds the family.
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
             ->callAction(TestAction::make('changeForm')->schemaComponent(schema: 'content'))
-            ->assertSee('Scan the paper form')
+            ->assertSee('Scan the appointment card')
             ->call('addPaperForm', $spare->code);
         $this->assertTrue($family->fresh()->paperForm->is($spare));
         $this->assertNull($form->fresh()->family_id);
@@ -397,15 +398,27 @@ class FamilyRegistrationTest extends TestCase
         $this->assertEquals($family->pickup_at, $family->fresh()->pickup_at);
     }
 
+    public function test_a_birthday_has_to_be_possible_and_gives_the_age(): void
+    {
+        foreach (['2027-11-06', '0201-05-01'] as $birthday) {
+            Livewire::test(CreateFamily::class)
+                ->fillForm($this->answers(['children' => [$this->child(['birthday' => $birthday])]]))
+                ->call('finish')
+                ->assertHasFormErrors(['children.0.birthday']);
+        }
+
+        $this->assertSame(0, $this->register(['children' => [$this->child(['birthday' => '2027-11-05'])]])->children->sole()->age);
+    }
+
     public function test_an_older_child_gives_a_warning_but_can_be_registered(): void
     {
         $this->year->update(['child_age_limit' => 10]);
 
         Livewire::test(CreateFamily::class)
-            ->fillForm($this->answers(['children' => [$this->child(['age' => 10])]]))
-            ->assertDontSee('age limit of 10')
-            ->fillForm($this->answers(['children' => [$this->child(['age' => 11])]]))
-            ->assertSee('age limit of 10')
+            ->fillForm($this->answers(['children' => [$this->child(['birthday' => '2016-11-06'])]]))
+            ->assertSee('10 years old')->assertDontSee('age limit of 10')
+            ->fillForm($this->answers(['children' => [$this->child(['birthday' => '2016-11-05'])]]))
+            ->assertSee('11 years old, over the age limit of 10')
             ->call('finish')
             ->assertHasNoFormErrors();
     }
@@ -424,7 +437,7 @@ class FamilyRegistrationTest extends TestCase
         $this->register(['guardian_first_name' => 'Paul', 'children' => [$this->child(['first_name' => 'Cal'])]]);
         $this->startYear2028();
 
-        $new = $this->register(['guardian_first_name' => 'MARIA', 'children' => [$this->child(['age' => 7]), $this->child(['first_name' => 'Dee'])]]);
+        $new = $this->register(['guardian_first_name' => 'MARIA', 'children' => [$this->child(), $this->child(['first_name' => 'Dee'])]]);
 
         // Nothing is linked until someone says so.
         $this->assertNull($new->previous_family_id);
@@ -439,7 +452,8 @@ class FamilyRegistrationTest extends TestCase
         $this->assertTrue($new->previousFamily->is($old));
         $this->assertTrue($new->children[0]->previousChild->is($old->children[0]));
         $this->assertNull($new->children[1]->previous_child_id);
-        $this->assertSame(6, $old->children[0]->fresh()->age);
+        // The old record keeps the age the child had that year.
+        $this->assertSame([6, 7], [$old->children[0]->fresh()->age, $new->children[0]->age]);
 
         $this->get("/families/{$new->id}/pickup")->assertDontSee('Has this family registered before?');
         $this->get("/families/{$new->id}")->assertSee('Change the earlier record');

@@ -70,6 +70,14 @@ class ProgramYear extends Model
         return self::query()->where('is_current', true)->first();
     }
 
+    /** How old someone is today, or was at Christmas once this program year is over. */
+    public function ageOf(Carbon $birthday): int
+    {
+        $christmas = Carbon::create($this->year, 12, 25);
+
+        return (int) $birthday->diffInYears(today()->min($christmas));
+    }
+
     /** Make this the year the program is working on, in place of any other. */
     public function makeCurrent(): void
     {

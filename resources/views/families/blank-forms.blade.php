@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Blank paper forms</title>
+    <title>Blank appointment cards</title>
     <style>
         @page { size: letter; margin: 0; }
         * { box-sizing: border-box; }
@@ -30,8 +30,8 @@
 <body>
     <div class="toolbar">
         <button type="button" onclick="window.print()">Print</button>
-        {{ count($forms) }} forms, two per sheet. Print one copy only, because every barcode is different, then cut along the dashed line.
-        For more forms, go back to Families and choose Blank paper forms again.
+        {{ count($forms) }} cards, two per sheet. Print one copy only, because every barcode is different, then cut along the dashed line.
+        For more cards, close this tab and choose Blank appointment cards again.
     </div>
     @foreach ($forms->chunk(2) as $sheet)
         <main class="sheet">
@@ -44,7 +44,7 @@
                     <div class="line">Family number <span></span></div>
                     <div class="line">Name <span></span></div>
                     <div class="line">Pickup date <span></span> Time <span></span></div>
-                    <p>Please keep this form and bring it with you when you pick up your gifts.</p>
+                    <p>Please keep this card and bring it with you when you pick up your gifts.</p>
                 </section>
             @endforeach
         </main>

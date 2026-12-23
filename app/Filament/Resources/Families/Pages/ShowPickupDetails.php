@@ -21,8 +21,8 @@ use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
 /**
- * Shown at the end of the interview, for staff to copy onto the family's paper
- * form. If the names match a record from an earlier year, it also asks whether
+ * Shown at the end of the interview, for staff to copy onto the family's
+ * appointment card. If the names match a record from an earlier year, it also asks whether
  * this is the same family.
  */
 class ShowPickupDetails extends Page
@@ -37,9 +37,13 @@ class ShowPickupDetails extends Page
     #[Url(as: 'earlier')]
     public bool $askAgain = false;
 
+    /** Open the camera straight away. */
+    #[Url(as: 'scan')]
+    public bool $scanNow = false;
+
     public string $typedCode = '';
 
-    /** Whether to scan another paper form, for a family that already has one. */
+    /** Whether to scan another appointment card, for a family that already has one. */
     public bool $isChangingForm = false;
 
     public function mount(int|string $record): void
@@ -57,7 +61,7 @@ class ShowPickupDetails extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Copy these onto the family\'s paper form, then scan the form.';
+        return 'Copy these onto the family\'s appointment card, then scan the card.';
     }
 
     public function content(Schema $schema): Schema
@@ -86,24 +90,25 @@ class ShowPickupDetails extends Page
         $canEdit = FamilyResource::canEdit($this->getRecord());
         $isAdding = fn () => $canEdit && (! $hasForm || $this->isChangingForm);
 
-        return Section::make('Paper form')
+        return Section::make('Appointment card')
             ->schema([
                 TextEntry::make('paperForm.code')
-                    ->label('This family has form')
+                    ->label('This family has card')
                     ->formatStateUsing(fn (string $state) => Barcode::readable($state))
                     ->visible($hasForm),
                 Actions::make([
                     Action::make('changeForm')
-                        ->label('Use a different form')
+                        ->label('Use a different card')
                         ->color('gray')
                         ->action(fn () => $this->isChangingForm = true),
                 ])->visible(fn () => $canEdit && ! $isAdding()),
                 View::make('families.add-paper-form')
+                    ->viewData(['scanNow' => $this->scanNow])
                     ->visible($isAdding),
             ]);
     }
 
-    /** Link a paper form to this family by its code, scanned or typed. */
+    /** Link an appointment card to this family by its code, scanned or typed. */
     public function addPaperForm(string $code): void
     {
         abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
@@ -113,7 +118,7 @@ class ShowPickupDetails extends Page
         if ($form === null) {
             Notification::make()
                 ->danger()
-                ->title('That is not one of the printed forms')
+                ->title('That is not one of the printed cards')
                 ->body('Check the code under the barcode. It starts with FORM.')
                 ->send();
 
@@ -126,8 +131,8 @@ class ShowPickupDetails extends Page
             Notification::make()
                 ->danger()
                 ->persistent()
-                ->title('That form belongs to another family')
-                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank form for this family.")
+                ->title('That card belongs to another family')
+                ->body("It was given to {$other->full_number}, {$other->guardian_name}. Use a new blank card for this family.")
                 ->send();
 
             return;
@@ -135,7 +140,7 @@ class ShowPickupDetails extends Page
 
         Notification::make()
             ->success()
-            ->title('Paper form added')
+            ->title('Appointment card added')
             ->send();
 
         $this->redirect(FamilyResource::getUrl('pickup', ['record' => $this->getRecord()]));

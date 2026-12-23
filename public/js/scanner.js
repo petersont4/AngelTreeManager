@@ -35,19 +35,18 @@ function loadReader() {
  * it is some other barcode.
  */
 const KINDS = {
-    // The back of a US or Canadian driver's license or ID card. The library only
-    // reads this kind of barcode when it is within a few degrees of level, and
-    // nobody holds a card or a phone that straight. So the picture is tried
-    // several times, turned a little further each time.
+    // The back of a US or Canadian driver's license or ID card. Its bars are very
+    // narrow, and the library only reads them when they are sharp and within a
+    // degree or two of upright, so the picture is straightened and sharpened first.
     id: {
         format: 'PDF417',
-        angles: [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15],
+        hasFineBars: true,
         parse: parseId,
     },
     // The codes this software prints. These can be read at any angle.
     code: {
         format: 'QRCode',
-        angles: [0],
+        hasFineBars: false,
         parse: (text) => text.trim() || null,
     },
 }
@@ -56,14 +55,12 @@ const KINDS = {
 export async function readPhoto(kind, photo) {
     const { readBarcodes } = await loadReader()
     const image = await createImageBitmap(photo)
+    const source = { image, width: image.width, height: image.height }
 
     try {
-        for (const size of [1600, 2600]) {
-            const scale = Math.min(1, size / Math.max(image.width, image.height))
-
-            for (const angle of KINDS[kind].angles) {
-                const picture = draw(image, image.width, image.height, image.width * scale, image.height * scale, scale, angle)
-                const result = await read(kind, readBarcodes, picture)
+        for (const size of [1600, 2600, 4000]) {
+            for (const sharpened of [true, false]) {
+                const result = await read(kind, readBarcodes, source, size, sharpened)
 
                 if (result) {
                     return result
@@ -87,17 +84,15 @@ export async function readPhoto(kind, photo) {
  */
 export async function watchCamera(kind, video, signal) {
     const { readBarcodes } = await loadReader()
-    const { angles } = KINDS[kind]
+    const builtIn = await builtInReader(kind)
 
     for (let turn = 0; ! signal.aborted; turn++) {
-        const { videoWidth: width, videoHeight: height } = video
-        const angle = angles[turn % angles.length]
+        const source = { image: video, width: video.videoWidth, height: video.videoHeight }
 
-        if (width) {
-            // Look at the whole picture, then at the middle of it doubled in size:
-            // webcams have few pixels to spare for a barcode's narrow bars.
-            const result = await read(kind, readBarcodes, draw(video, width, height, width, height, 1, angle))
-                ?? await read(kind, readBarcodes, draw(video, width, height, width * 1.3, height * 1.3, 2, angle))
+        if (source.width) {
+            // Take turns between the middle of the picture enlarged, for a small barcode, and all of it.
+            const result = await builtIn?.(video)
+                ?? await read(kind, readBarcodes, source, turn % 2 ? 1920 : 3840, turn % 4 < 2)
 
             if (result && ! signal.aborted) {
                 return result
@@ -111,27 +106,137 @@ export async function watchCamera(kind, video, signal) {
     return null
 }
 
-async function read(kind, readBarcodes, picture) {
+/** Chrome on a Mac and on Android has its own barcode reader, which copes well with blur. Others give null. */
+async function builtInReader(kind) {
     const { format, parse } = KINDS[kind]
+    const name = { PDF417: 'pdf417', QRCode: 'qr_code' }[format]
+
+    try {
+        if (! (await window.BarcodeDetector?.getSupportedFormats())?.includes(name)) {
+            return null
+        }
+
+        const detector = new BarcodeDetector({ formats: [name] })
+
+        return async (video) => {
+            const barcodes = await detector.detect(video).catch(() => [])
+
+            return barcodes.map((barcode) => parse(barcode.rawValue)).find(Boolean) ?? null
+        }
+    } catch {
+        return null
+    }
+}
+
+/** Look for a barcode in the source, enlarged or reduced so that its longest side is the given size. */
+async function read(kind, readBarcodes, source, size, sharpened) {
+    const { format, parse, hasFineBars } = KINDS[kind]
+    const scale = size / Math.max(source.width, source.height)
+    let picture
+
+    if (hasFineBars) {
+        const level = draw(source, Math.min(1, 1600 / Math.max(source.width, source.height)), 1600, 900, 0)
+        picture = draw(source, scale, 2400, 1400, -findTilt(level))
+
+        if (sharpened) {
+            sharpen(picture)
+        }
+    } else {
+        picture = draw(source, scale, 2400, 2400, 0)
+    }
+
     const barcodes = await readBarcodes(picture, { formats: [format], tryHarder: true, textMode: 'Plain' })
 
     return barcodes.map((barcode) => parse(barcode.text)).find(Boolean) ?? null
 }
 
-/** Draw the middle of a photo or video on a canvas of the given size, scaled and turned by some degrees. */
-function draw(source, sourceWidth, sourceHeight, width, height, scale, degrees) {
+/** Draw the middle of a photo or video at some scale, turned by some degrees and cut off at the largest size. */
+function draw({ image, width, height }, scale, maxWidth, maxHeight, degrees) {
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(width)
-    canvas.height = Math.round(height)
+    canvas.width = Math.min(maxWidth, Math.round(width * scale))
+    canvas.height = Math.min(maxHeight, Math.round(height * scale))
 
     const context = canvas.getContext('2d', { willReadFrequently: true })
     context.translate(canvas.width / 2, canvas.height / 2)
     context.rotate((degrees * Math.PI) / 180)
     context.scale(scale, scale)
     context.imageSmoothingQuality = 'high'
-    context.drawImage(source, -sourceWidth / 2, -sourceHeight / 2)
+    context.drawImage(image, -width / 2, -height / 2)
 
     return context.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+/**
+ * How many degrees the barcode is tilted, up to 24 either way.
+ *
+ * Adds up the edges in the picture along slanted lines. When the lines run the
+ * same way as the bars, the edges pile up instead of cancelling out.
+ */
+function findTilt({ data, width, height }) {
+    let tilt = 0
+    let highest = 0
+
+    for (let degrees = -24; degrees <= 24; degrees += 0.5) {
+        const slope = Math.tan((degrees * Math.PI) / 180)
+        const sums = new Float32Array(width + height)
+
+        // Every fourth row is enough, and quicker.
+        for (let y = 0; y < height; y += 4) {
+            const shift = Math.round((y - height / 2) * slope + height / 2)
+
+            for (let x = 1; x < width - 1; x++) {
+                const pixel = (y * width + x) * 4
+                sums[x + shift] += data[pixel + 5] - data[pixel - 3] // The green of the next and the previous pixel.
+            }
+        }
+
+        const total = sums.reduce((sum, value) => sum + value * value, 0)
+
+        if (total > highest) {
+            highest = total
+            tilt = degrees
+        }
+    }
+
+    return tilt
+}
+
+/** Turn a picture gray and make its edges stand out, by moving every pixel away from the average around it. */
+function sharpen({ data, width, height }) {
+    const gray = new Float32Array(width * height)
+
+    for (let i = 0; i < gray.length; i++) {
+        gray[i] = data[i * 4 + 1]
+    }
+
+    let average = gray
+
+    for (let round = 0; round < 2; round++) {
+        average = blur(average, width, height, 1, width)
+        average = blur(average, height, width, width, 1)
+    }
+
+    for (let i = 0; i < gray.length; i++) {
+        data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = gray[i] + 2.5 * (gray[i] - average[i])
+    }
+}
+
+/** Average each pixel with the two on either side, along rows (step 1) or columns (step is the width). */
+function blur(pixels, length, lines, step, lineStep) {
+    const result = new Float32Array(pixels.length)
+
+    for (let line = 0; line < lines; line++) {
+        const start = line * lineStep
+        const at = (i) => pixels[start + Math.min(length - 1, Math.max(0, i)) * step]
+        let sum = at(-2) + at(-1) + at(0) + at(1) + at(2)
+
+        for (let i = 0; i < length; i++) {
+            result[start + i * step] = sum / 5
+            sum += at(i + 3) - at(i - 2)
+        }
+    }
+
+    return result
 }
 
 /**
