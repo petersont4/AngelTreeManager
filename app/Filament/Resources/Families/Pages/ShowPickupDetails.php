@@ -16,6 +16,7 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
@@ -92,6 +93,7 @@ class ShowPickupDetails extends Page
                         Action::make("removeCard{$form->id}")
                             ->label('Remove')
                             ->link()
+                            ->icon(Heroicon::OutlinedTrash)
                             ->color('danger')
                             ->visible($canEdit)
                             ->requiresConfirmation()

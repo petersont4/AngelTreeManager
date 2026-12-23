@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ColorScheme;
 use App\Enums\Permission;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -33,6 +34,7 @@ class User extends Authenticatable implements FilamentUser
     protected function casts(): array
     {
         return [
+            'color_scheme' => ColorScheme::class,
             'email_verified_at' => 'datetime',
             'is_active' => 'boolean',
             'password' => 'hashed',
