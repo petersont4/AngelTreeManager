@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Str;
 
 /** A child in one year's registration. Numbered in order across all families of the year. */
 #[Fillable(['first_name', 'last_name', 'birthday', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
@@ -98,6 +97,7 @@ class Child extends Model
     {
         $query
             ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($number))
-            ->when(str_contains($number, '-'), fn (Builder $query) => $query->where('number', (int) Str::after($number, '-')));
+            // Digits only: a tag code can end in something like 5E9, which PHP reads as five billion.
+            ->when(preg_match('/-(\d{1,6})$/', trim($number), $parts), fn (Builder $query) => $query->where('number', (int) $parts[1]));
     }
 }

@@ -20,6 +20,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\GlobalSearch\GlobalSearchResult;
 use Filament\Livewire\GlobalSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -145,6 +146,14 @@ class TopSearchTest extends TestCase
 
         $this->assertSame(['Families' => ['Family 27001']], $this->search($bag));
         $this->assertSame(['Families' => ['Family 27001']], $this->search($card->code));
+    }
+
+    public function test_a_code_that_looks_like_a_huge_number_can_be_searched(): void
+    {
+        $this->printTag();
+        DB::table('print_run_wish')->update(['tag_code' => 'K7QM5E9X']);
+
+        $this->assertSame(['Tags' => ['Tag for 27001-0001']], $this->search('K7QM-5E9X'));
     }
 
     public function test_children_and_tags_open_the_familys_registration(): void
