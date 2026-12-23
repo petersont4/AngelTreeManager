@@ -33,6 +33,19 @@ class PrintSelectedTags
             ->action(fn (Wish $record, array $data, Livewire $livewire) => self::print(new Collection([$record]), $data, $livewire));
     }
 
+    /** For one tag that was printed before, next to its wish on the family's page. */
+    public static function again(): Action
+    {
+        return self::forOne()
+            ->name('reprintTag')
+            ->label('Reprint tag')
+            ->button()
+            ->color('gray')
+            ->extraAttributes(['style' => 'white-space: nowrap'])
+            ->visible(fn (Wish $record) => $record->printRuns->isNotEmpty())
+            ->modalHeading(fn (Wish $record) => "Reprint the tag for {$record->child->full_number}: {$record->description}");
+    }
+
     public static function forMany(): BulkAction
     {
         return BulkAction::make('printSelected')
