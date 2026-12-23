@@ -140,22 +140,26 @@ class TagPrintingTest extends TestCase
         $marked->addStep(TagStepType::NeedsReprint, $run, auth()->user());
         $new = $this->family()->children->sole()->wishes->first();
 
-        // The child's other tag is at the bank, so only the new one can go there.
+        // The marked tag came from the mall, and the child's other tag is at the bank.
+        $this->assertSame([$new->id], Wish::pendingTagsFor($this->year, $this->mall)->modelKeys());
         $this->assertSame([$new->id], Wish::pendingTagsFor($this->year, $this->bank)->modelKeys());
+        $school = Location::factory()->create(['name' => 'School']);
+        $this->year->locations()->attach($school);
 
         // Counts every pending tag: the marked one, and both of the new child's.
         Livewire::test(ListTags::class)
             ->assertActionHasLabel('printPendingTags', 'Print Pending Tags (3)')
             ->mountAction('printPendingTags')
             ->fillForm(['location_id' => $this->mall->id, 'count' => 1])
-            ->assertMountedActionModalSee('Can go to Mall: 2 (1 not printed yet, 1 to reprint). The others need another location');
+            ->assertMountedActionModalSee('Can go to Mall: 1 (1 not printed yet, 0 to reprint). The others need another location')
+            ->fillForm(['location_id' => $school->id])
+            ->assertMountedActionModalSee('Can go to School: 2 (1 not printed yet, 1 to reprint).');
 
-        // The reprint can go back to where the tag was.
-        $reprint = $this->printNew($this->mall, 1);
+        $reprint = $this->printNew($school, 1);
         $this->assertTrue($reprint->wishes->sole()->is($marked));
         $this->assertNotSame($old, $reprint->wishes->sole()->pivot->tag_code);
         $this->assertNull($marked->fresh()->needsReprintStep());
-        $this->assertSame([$new->id], Wish::pendingTagsFor($this->year, $this->mall)->modelKeys());
+        $this->assertSame([$new->id], Wish::pendingTagsFor($this->year, $school)->modelKeys());
 
         // Once the gift is back, there is nothing left to print.
         $marked->fresh()->addStep(TagStepType::NeedsReprint, $reprint, auth()->user());
@@ -272,10 +276,38 @@ class TagPrintingTest extends TestCase
             ->callAction(TestAction::make('print')->table($second), ['location_id' => $this->mall->id])
             ->assertHasFormErrors(['both_tags_are_fine']);
 
-        // Reprinting the one that is there already is fine.
+        // For the one that is there already, only the location itself is the problem.
         Livewire::test(ListTags::class)
             ->callAction(TestAction::make('print')->table($first), ['location_id' => $this->mall->id])
-            ->assertHasNoFormErrors();
+            ->assertHasFormErrors(['same_location_is_fine'])
+            ->assertHasNoFormErrors(['both_tags_are_fine']);
+    }
+
+    public function test_a_reprint_only_goes_back_to_the_same_location_after_a_confirmation(): void
+    {
+        $this->family(2);
+        $wishes = $this->printNew($this->mall, 2)->wishes;
+        $print = TestAction::make('printSelected')->table()->bulk();
+
+        $page = Livewire::test(ListTags::class)
+            ->selectTableRecords($wishes->modelKeys())
+            ->mountAction($print)
+            ->fillForm(['location_id' => $this->mall->id])
+            ->assertMountedActionModalSee('Already sent to Mall last time: 27001-0001 (Art set), 27001-0002 (Art set).')
+            ->callMountedAction()
+            ->assertHasFormErrors(['same_location_is_fine']);
+        $this->assertSame(1, PrintRun::count());
+
+        $page->fillForm(['same_location_is_fine' => true])->callMountedAction()->assertHasNoFormErrors();
+        $this->assertSame(2, PrintRun::count());
+
+        // Another location needs no confirmation. After that, the mall is fine again.
+        foreach ([$this->bank, $this->mall] as $location) {
+            Livewire::test(ListTags::class)
+                ->selectTableRecords($wishes->modelKeys())
+                ->callAction($print, ['location_id' => $location->id])
+                ->assertHasNoFormErrors();
+        }
     }
 
     public function test_a_childs_two_tags_are_never_on_the_same_sheet(): void

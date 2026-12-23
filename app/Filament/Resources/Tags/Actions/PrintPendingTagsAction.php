@@ -23,7 +23,7 @@ class PrintPendingTagsAction
             ->label(fn () => 'Print Pending Tags ('.self::pendingCount().')')
             ->icon(Heroicon::OutlinedPrinter)
             ->visible(fn () => auth()->user()->can('create', PrintRun::class))
-            ->modalDescription('Picks tags that are not printed yet, or that are marked "needs reprinted". Reprints come first, and get a new barcode. A child\'s two tags never go to the same location this way.')
+            ->modalDescription('Picks tags that are not printed yet, or that are marked "needs reprinted". Reprints come first, and get a new barcode. A reprint never goes back to the location it was at, and a child\'s two tags never go to the same one.')
             ->schema([
                 self::locationField(),
                 TextInput::make('count')
@@ -46,7 +46,7 @@ class PrintPendingTagsAction
                     Notification::make()
                         ->warning()
                         ->title("No pending tags can go to {$location->name}")
-                        ->body('No tag is waiting to be printed, or the child\'s other tag is already there. To send one there anyway, tick it in the list and choose Print.')
+                        ->body('No tag is waiting to be printed, or the waiting ones were at this location before, or the child\'s other tag is there. To send one there anyway, tick it in the list and choose Print.')
                         ->send();
 
                     $action->halt();
@@ -90,7 +90,7 @@ class PrintPendingTagsAction
         $count = $reprints + $new;
 
         return "Can go to {$location->name}: {$count} ({$new} not printed yet, {$reprints} to reprint). "
-            .($count < self::pendingCount() ? 'The others need another location, to keep a child\'s two tags apart. ' : '')
+            .($count < self::pendingCount() ? 'The others need another location: they were here before, or the child\'s other tag is here. ' : '')
             .'Three fit on a sheet.';
     }
 }
