@@ -84,13 +84,13 @@ class Family extends Model
     }
 
     /**
-     * The appointment card the family took home, whose barcode is scanned on pickup day.
+     * The appointment cards the family took home. Scanning any of them on pickup day finds the family.
      *
-     * @return HasOne<PaperForm, $this>
+     * @return HasMany<PaperForm, $this>
      */
-    public function paperForm(): HasOne
+    public function paperForms(): HasMany
     {
-        return $this->hasOne(PaperForm::class);
+        return $this->hasMany(PaperForm::class)->orderBy('id');
     }
 
     /** @return HasMany<HouseholdMember, $this> */
@@ -217,7 +217,7 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, a family or child number, or the appointment card's code.
+     * Find families by guardian, phone, child's name, a family or child number, or an appointment card's code.
      *
      * @param  Builder<self>  $query
      */
@@ -226,7 +226,7 @@ class Family extends Model
         $query->where(function (Builder $query) use ($search) {
             $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
-                ->orWhereHas('paperForm', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
+                ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
                 ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });

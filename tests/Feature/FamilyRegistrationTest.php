@@ -291,25 +291,34 @@ class FamilyRegistrationTest extends TestCase
             // Typed by hand, so the case and dashes do not matter.
             ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
             ->assertRedirect("/families/{$family->id}/pickup");
-        $this->assertTrue($family->paperForm->is($form));
+        $this->assertTrue($family->paperForms->sole()->is($form));
         Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHidden('scanCard');
 
         Livewire::test(ShowPickupDetails::class, ['record' => $other->id])
             ->call('addPaperForm', $form->code)
             ->assertNotified('That card belongs to another family');
-        $this->assertNull($other->fresh()->paperForm);
+        $this->assertCount(0, $other->fresh()->paperForms);
 
         $noForm()->assertCanSeeTableRecords([$other])->assertCanNotSeeTableRecords([$family]);
         Livewire::test(ListFamilies::class)->searchTable($form->code)
             ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$other]);
 
-        // A lost or spoiled form can be replaced, and the old one no longer finds the family.
+        // A family can have several, and any of them finds it.
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
-            ->callAction(TestAction::make('changeForm')->schemaComponent(schema: 'content'))
+            ->assertDontSee('Scan the appointment card')
+            ->callAction(TestAction::make('addAnotherCard')->schemaComponent(schema: 'content'))
             ->assertSee('Scan the appointment card')
             ->call('addPaperForm', $spare->code);
-        $this->assertTrue($family->fresh()->paperForm->is($spare));
-        $this->assertNull($form->fresh()->family_id);
+        $this->assertSame([$form->id, $spare->id], $family->fresh()->paperForms->modelKeys());
+        $this->assertSame([$family->id], Family::query()->search($form->code)->pluck('id')->all());
+        $this->assertSame([$family->id], Family::query()->search($spare->code)->pluck('id')->all());
+
+        // A lost one can be removed, and no longer finds the family.
+        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+            ->callAction(TestAction::make("removeCard{$form->id}")->schemaComponent("card{$form->id}", schema: 'content'))
+            ->assertNotified('Appointment card removed');
+        $this->assertTrue($family->fresh()->paperForms->sole()->is($spare));
+        $this->assertSame(0, Family::query()->search($form->code)->count());
     }
 
     public function test_the_guardians_last_name_is_filled_in_for_everyone_else(): void

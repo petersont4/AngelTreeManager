@@ -44,7 +44,7 @@ class ShowPickupDetails extends Page
     public string $typedCode = '';
 
     /** Whether to scan another appointment card, for a family that already has one. */
-    public bool $isChangingForm = false;
+    public bool $isAddingForm = false;
 
     public function mount(int|string $record): void
     {
@@ -86,26 +86,50 @@ class ShowPickupDetails extends Page
 
     private function paperFormSection(): Section
     {
-        $hasForm = $this->getRecord()->paperForm !== null;
+        $forms = $this->getRecord()->paperForms;
         $canEdit = FamilyResource::canEdit($this->getRecord());
-        $isAdding = fn () => $canEdit && (! $hasForm || $this->isChangingForm);
+        $isAdding = fn () => $canEdit && ($forms->isEmpty() || $this->isAddingForm);
 
-        return Section::make('Appointment card')
+        return Section::make('Appointment cards')
             ->schema([
-                TextEntry::make('paperForm.code')
-                    ->label('This family has card')
-                    ->formatStateUsing(fn (string $state) => Barcode::readable($state))
-                    ->visible($hasForm),
+                ...$forms->map(fn (PaperForm $form) => TextEntry::make("card{$form->id}")
+                    ->hiddenLabel()
+                    ->state(Barcode::readable($form->code))
+                    ->afterContent(
+                        Action::make("removeCard{$form->id}")
+                            ->label('Remove')
+                            ->link()
+                            ->color('danger')
+                            ->visible($canEdit)
+                            ->requiresConfirmation()
+                            ->modalHeading('Remove '.Barcode::readable($form->code).'?')
+                            ->modalDescription('For a card that was lost or added by mistake. It will no longer find this family on pickup day.')
+                            ->action(fn () => $this->removePaperForm($form)),
+                    )),
                 Actions::make([
-                    Action::make('changeForm')
-                        ->label('Use a different card')
+                    Action::make('addAnotherCard')
+                        ->label('Add another card')
                         ->color('gray')
-                        ->action(fn () => $this->isChangingForm = true),
+                        ->action(fn () => $this->isAddingForm = true),
                 ])->visible(fn () => $canEdit && ! $isAdding()),
                 View::make('families.add-paper-form')
                     ->viewData(['scanNow' => $this->scanNow])
                     ->visible($isAdding),
             ]);
+    }
+
+    private function removePaperForm(PaperForm $form): void
+    {
+        abort_unless(FamilyResource::canEdit($this->getRecord()), 403);
+
+        $form->takeBack();
+
+        Notification::make()
+            ->success()
+            ->title('Appointment card removed')
+            ->send();
+
+        $this->redirect(FamilyResource::getUrl('pickup', ['record' => $this->getRecord()]));
     }
 
     /** Link an appointment card to this family by its code, scanned or typed. */

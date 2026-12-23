@@ -75,8 +75,9 @@ class FamilyForm
                 ->label('Pickup appointment')
                 ->dateTime('D, M j, Y \a\t g:i A')
                 ->placeholder('Given when the registration is finished'),
-            TextEntry::make('paperForm.code')
-                ->label('Appointment card')
+            TextEntry::make('paperForms.code')
+                ->label('Appointment cards')
+                ->listWithLineBreaks()
                 ->formatStateUsing(fn (string $state) => Barcode::readable($state))
                 ->placeholder('Not scanned yet'),
             TextEntry::make('previousFamily.full_number')

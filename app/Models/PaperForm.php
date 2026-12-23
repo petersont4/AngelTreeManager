@@ -39,7 +39,7 @@ class PaperForm extends Model
     }
 
     /**
-     * Give this form to a family, in place of any other form it had.
+     * Give this form to a family, next to any others it has.
      *
      * @return bool False when it already belongs to another family.
      */
@@ -53,10 +53,14 @@ class PaperForm extends Model
                 return false;
             }
 
-            self::query()->where('family_id', $family->id)->whereKeyNot($form->id)->update(['family_id' => null]);
-
             return $form->forceFill(['family_id' => $family->id])->save();
         });
+    }
+
+    /** Take this form away from its family. It can be given out again. */
+    public function takeBack(): void
+    {
+        $this->forceFill(['family_id' => null])->save();
     }
 
     /** @return BelongsTo<Family, $this> */
