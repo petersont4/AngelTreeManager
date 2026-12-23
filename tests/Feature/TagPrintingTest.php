@@ -664,7 +664,7 @@ class TagPrintingTest extends TestCase
 
         PrintRun::startBags($this->year, auth()->user(), Family::findMany([$family->id]));
         $page()->callAction('reprintBagTag')
-            ->assertNotified('Ready to print')
+            ->assertNotNotified()
             ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
 
         $this->assertSame(2, PrintRun::count());
