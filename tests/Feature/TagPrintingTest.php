@@ -362,6 +362,18 @@ class TagPrintingTest extends TestCase
         $this->get("/print-log/{$run->id}/sheets")->assertForbidden();
     }
 
+    public function test_a_code_that_looks_like_a_huge_number_can_be_searched(): void
+    {
+        $wish = $this->family()->children->sole()->wishes->first();
+        $this->printNew($this->mall, 1);
+        // 5E9 is also a way to write five billion, more than PostgreSQL allows for a child's number.
+        DB::table('print_run_wish')->where('wish_id', $wish->id)->update(['tag_code' => 'K7QM5E9X']);
+
+        $this->assertSame([$wish->id], Wish::query()->search('K7QM-5E9X')->pluck('id')->all());
+        $this->assertSame(2, Wish::query()->search('27001-0001')->count());
+        $this->assertSame(0, Wish::query()->search('27001-0002')->count());
+    }
+
     public function test_seeing_and_printing_tags_are_separate_permissions(): void
     {
         $wish = $this->family()->children->sole()->wishes->first();

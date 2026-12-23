@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * One thing a child is hoping for. Each wish is one tag, so the "Tags" screens
@@ -273,7 +272,8 @@ class Wish extends Model
                 ->where('print_run_wish.tag_code', Barcode::plain($search)))
             ->orWhereHas('child', fn (Builder $query) => $query
                 ->whereHas('family', fn (Builder $query) => $query->whereFullNumber($search))
-                ->when(str_contains($search, '-'), fn (Builder $query) => $query
-                    ->where('number', (int) Str::after($search, '-')))));
+                // Digits only: a code can end in something like 5E9, which PHP reads as five billion.
+                ->when(preg_match('/-(\d{1,6})$/', trim($search), $parts), fn (Builder $query) => $query
+                    ->where('number', (int) $parts[1]))));
     }
 }
