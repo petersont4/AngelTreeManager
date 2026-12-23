@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\NoteType;
 use App\Support\Barcode;
+use App\Support\PersonName;
 use App\Support\Phone;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -194,34 +195,34 @@ class Family extends Model
     }
 
     /**
-     * Find families by guardian, phone, child's name, a family or child number, or the code on a bag tag or appointment card.
+     * Find families by the name of anyone in the household, phone, a family or child number, or the code on a bag tag or appointment card.
      *
      * @param  Builder<self>  $query
      */
     public function scopeSearch(Builder $query, string $search): void
     {
         $query->where(function (Builder $query) use ($search) {
-            $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
+            $query->where(fn (Builder $query) => PersonName::search($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
-                ->orWhereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($search)))
+                ->orWhere(fn (Builder $query) => $query->whereCode($search))
                 // A whole number, however it is typed.
                 ->when(strlen(Phone::digits($search)) >= 10, fn (Builder $query) => $query->orWhere('phone', Phone::format($search)))
-                ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
-                ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
+                ->orWhereHas('children', fn (Builder $query) => PersonName::search($query, $search))
+                ->orWhereHas('householdMembers', fn (Builder $query) => PersonName::search($query, $search))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });
     }
 
     /**
-     * Every word must be in the first or last name, so "maria exa" finds Maria Example.
+     * The family that has this bag tag or appointment card. Any bag tag it ever had counts, so a replaced one is still recognized.
      *
-     * @param  Builder<covariant Model>  $query
+     * @param  Builder<self>  $query
      */
-    private static function whereName(Builder $query, string $search, string $first, string $last): void
+    public function scopeWhereCode(Builder $query, string $code): void
     {
-        foreach (preg_split('/\s+/u', trim($search)) as $word) {
-            $query->where(fn (Builder $query) => $query->whereLike($first, "%{$word}%")->orWhereLike($last, "%{$word}%"));
-        }
+        $query->where(fn (Builder $query) => $query
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($code))));
     }
 
     /**

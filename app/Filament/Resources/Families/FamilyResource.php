@@ -48,6 +48,12 @@ class FamilyResource extends Resource
         return FamiliesTable::configure($table);
     }
 
+    /** Filament hides the search bar from people who cannot search anything. What it finds is in App\Filament\TopSearch. */
+    public static function canGloballySearch(): bool
+    {
+        return static::canAccess();
+    }
+
     public static function getPages(): array
     {
         return [

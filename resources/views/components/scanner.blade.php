@@ -3,9 +3,10 @@
 
     kind: "id" or "code", see public/js/scanner.js, which reads the picture in the browser. The file input has no name
     and no wire:model, so nothing is sent to the server.
+    icon-only: show just a camera icon, and messages as notifications.
     start-now: open the camera as soon as the page has loaded.
 --}}
-@props(['kind', 'label', 'help', 'instructions', 'failed', 'done' => '', 'startNow' => false])
+@props(['kind', 'label', 'instructions', 'failed', 'help' => '', 'done' => '', 'startNow' => false, 'iconOnly' => false])
 
 <div
     {{ $attributes }}
@@ -120,10 +121,14 @@
     }"
 >
     <input type="file" accept="image/*" capture="environment" x-ref="photo" x-on:change="readPhoto" hidden aria-label="Photo of the barcode">
-    <x-filament::button color="gray" icon="heroicon-o-camera" x-on:click="start" x-bind:disabled="busy">
-        <span x-text="busy ? 'Reading…' : @js($label)">{{ $label }}</span>
-    </x-filament::button>
-    <p class="fi-sc-text" style="margin-top: .5rem" role="status" x-text="message || @js($help)"></p>
+    @if ($iconOnly)
+        <x-filament::icon-button color="gray" icon="heroicon-o-camera" size="lg" :label="$label" x-on:click="start" x-bind:disabled="busy" x-effect="message && new FilamentNotification().title(message).warning().send()" />
+    @else
+        <x-filament::button color="gray" icon="heroicon-o-camera" x-on:click="start" x-bind:disabled="busy">
+            <span x-text="busy ? 'Reading…' : @js($label)">{{ $label }}</span>
+        </x-filament::button>
+        <p class="fi-sc-text" style="margin-top: .5rem" role="status" x-text="message || @js($help)"></p>
+    @endif
 
     <style>
         .scanner-dialog { margin: auto; width: min(48rem, 95vw); padding: 1.25rem; border: 0; border-radius: .75rem; background: #fff; color: #18181b; }
