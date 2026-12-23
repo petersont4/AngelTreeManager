@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\CheckIn;
+use App\Filament\Pages\GiftCards;
 use App\Filament\Pages\PickUpBag;
 use App\Filament\Pages\UpNext;
 use App\Models\Family;
@@ -129,11 +130,10 @@ class UpNextTest extends TestCase
         Family::query()->find($family->id)->callUp($this->staff);
 
         $page->call('$refresh')
-            ->assertSee(['Maria Example', '27001', 'ID not checked yet'])
+            ->assertSee(['Maria Example', '27001', PickUpBag::getUrl(['family' => $family])])
             ->call('markIdChecked', $family->id)
             ->assertNotified('ID checked for 27001')
-            ->assertSee('Nobody is waiting for an ID check')
-            ->assertSee(PickUpBag::getUrl(['family' => $family]));
+            ->assertSee('Nobody is waiting for an ID check');
 
         $family->refresh();
         $this->assertSame('09:00', $family->pickup_id_checked_at->format('H:i'));
@@ -157,7 +157,7 @@ class UpNextTest extends TestCase
             ->assertActionHidden('pickedUp')
             ->callAction('idChecked')
             ->callAction('pickedUp')
-            ->assertRedirect(UpNext::getUrl());
+            ->assertRedirect(GiftCards::getUrl());
 
         $this->assertTrue($family->refresh()->isPickedUp());
     }
@@ -180,7 +180,7 @@ class UpNextTest extends TestCase
 
         Livewire::test(PickUpBag::class, ['family' => $family])
             ->callAction('pickedUp')
-            ->assertRedirect(UpNext::getUrl());
+            ->assertRedirect(GiftCards::getUrl());
 
         $family->refresh();
         $this->assertTrue($family->isPickedUp());
@@ -206,14 +206,14 @@ class UpNextTest extends TestCase
 
         Livewire::test(PickUpBag::class, ['family' => $first])
             ->callAction('undoCallUp')
-            ->assertRedirect(UpNext::getUrl());
+            ->assertRedirect(GiftCards::getUrl());
 
         $this->assertSame([$first->id, $second->id], Family::query()->waiting()->pluck('id')->all());
         $this->assertNull($first->refresh()->called_up_by);
         $this->assertFalse($first->isPickupIdChecked());
 
         // Its page has nothing to show any more.
-        Livewire::test(PickUpBag::class, ['family' => $first])->assertRedirect(UpNext::getUrl());
+        Livewire::test(PickUpBag::class, ['family' => $first])->assertRedirect(GiftCards::getUrl());
     }
 
     public function test_an_open_page_notices_what_someone_else_did(): void
@@ -225,7 +225,7 @@ class UpNextTest extends TestCase
 
         $page->call('refreshFamily')
             ->assertNotified('Someone else already changed this family')
-            ->assertRedirect(UpNext::getUrl());
+            ->assertRedirect(GiftCards::getUrl());
         $this->assertFalse($family->refresh()->isPickedUp());
     }
 

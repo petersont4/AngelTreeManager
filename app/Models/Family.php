@@ -297,6 +297,35 @@ class Family extends Model
         return $this->belongsTo(User::class, 'picked_up_by');
     }
 
+    /**
+     * The gift card the family got, with its signature.
+     *
+     * @return HasOne<GiftCard, $this>
+     */
+    public function giftCard(): HasOne
+    {
+        return $this->hasOne(GiftCard::class);
+    }
+
+    /** How many people the family counts as for its gift card: the guardian, the children and everyone else in the household. */
+    public function householdSize(): int
+    {
+        // A list of families can count them all at once, with withCount().
+        return 1
+            + ($this->children_count ?? $this->children()->count())
+            + ($this->household_members_count ?? $this->householdMembers()->count());
+    }
+
+    /**
+     * How much the family's gift card is for. Once it was given, this stays what it was.
+     *
+     * @return float|null Null when this year has no gift cards.
+     */
+    public function giftCardAmount(): ?float
+    {
+        return $this->giftCard->amount ?? $this->programYear->giftCardAmountFor($this->householdSize());
+    }
+
     protected function guardianName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
@@ -453,16 +482,40 @@ class Family extends Model
     }
 
     /**
-     * The family has its bag. The bag number then leaves the warehouse display.
+     * The family has its gift card and its bag, and signed. The bag number then leaves the warehouse display.
      *
-     * @return bool False when it is not called up, such as when someone else already clicked it, or its ID was not checked.
+     * The gift card is saved with it, unless this year has none.
+     *
+     * @return bool False when nothing was saved: the family is not called up any more, such as when someone else already
+     *              clicked it, its ID is not checked, or the last 4 digits or the signature are missing.
      */
-    public function markPickedUp(User $user): bool
+    public function markPickedUp(User $user, ?string $lastFour = null, ?string $signature = null): bool
     {
-        return $this->changeOnPickupDay(
-            when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
-            to: ['picked_up_at' => now(), 'picked_up_by' => $user->id],
-        );
+        return DB::transaction(function () use ($user, $lastFour, $signature) {
+            $amount = $this->giftCardAmount();
+
+            if ($amount !== null && ! (GiftCard::isLastFour($lastFour) && GiftCard::isSignature($signature))) {
+                return false;
+            }
+
+            $isSaved = $this->changeOnPickupDay(
+                when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
+                to: ['picked_up_at' => now(), 'picked_up_by' => $user->id],
+            );
+
+            if ($isSaved && $amount !== null) {
+                // There is one already when "Picked up" was undone.
+                $this->giftCard()->updateOrCreate([], [
+                    'amount' => $amount,
+                    'last_four' => $lastFour,
+                    'signature' => $signature,
+                    'given_by' => $user->id,
+                ]);
+                $this->unsetRelation('giftCard');
+            }
+
+            return $isSaved;
+        });
     }
 
     /** Back to called up, for a bag that was marked as picked up by mistake. */

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages;
 
+use App\Filament\Pages\PickUpBag;
 use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
@@ -63,6 +64,7 @@ class ViewFamily extends ViewRecord
             ->record($this->getRecord())
             ->components([
                 ...$isComplete ? [$this->pickupSection(), $this->paperFormSection()] : [],
+                PickUpBag::savedSection(),
                 $this->getFormContentComponent(),
             ]);
     }
