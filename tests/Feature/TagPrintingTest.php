@@ -656,6 +656,30 @@ class TagPrintingTest extends TestCase
             ->assertActionHidden($reprint($printed));
     }
 
+    public function test_a_bag_tag_is_reprinted_from_the_family_page(): void
+    {
+        $family = $this->family();
+        $page = fn () => Livewire::test(ViewFamily::class, ['record' => $family->id]);
+        $page()->assertActionHidden('reprintBagTag');
+
+        PrintRun::startBags($this->year, auth()->user(), Family::findMany([$family->id]));
+        $page()->callAction('reprintBagTag')
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
+
+        $this->assertSame(2, PrintRun::count());
+        $this->assertCount(2, $family->printRuns->pluck('pivot.tag_code')->unique());
+
+        // Seeing families is not enough, and earlier years can only be looked at.
+        $staff = auth()->user();
+        $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Interviewer')->givePermissionTo('families.view')));
+        $page()->assertActionHidden('reprintBagTag');
+
+        $this->actingAs($staff);
+        ProgramYear::factory()->create(['year' => 2028])->makeCurrent();
+        $page()->assertActionHidden('reprintBagTag');
+    }
+
     public function test_selected_bag_tags_are_reprinted_with_a_new_barcode(): void
     {
         $family = $this->family();
