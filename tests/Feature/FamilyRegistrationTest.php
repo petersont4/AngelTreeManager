@@ -286,7 +286,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHasUrl('scanCard', url("/families/{$family->id}/pickup?scan=1"));
 
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
-            ->call('addPaperForm', 'FORM-0000-0000')
+            ->call('addPaperForm', 'APMT-0000-0000')
             ->assertNotified('That is not one of the printed cards')
             // Typed by hand, so the case and dashes do not matter.
             ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
@@ -399,6 +399,7 @@ class FamilyRegistrationTest extends TestCase
 
         PaperForm::createBatch(1);
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])->call('addPaperForm', PaperForm::sole()->code);
+        $this->assertStringStartsWith('APMT-', Barcode::readable(PaperForm::sole()->code));
         $this->assertSame('Appointment card '.Barcode::readable(PaperForm::sole()->code).': added', $family->changeNotes()->first()->body);
     }
 
