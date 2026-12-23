@@ -5,13 +5,14 @@ namespace Tests\Feature;
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Locations\Pages\CreateLocation;
 use App\Models\ProgramYear;
+use App\Models\StreetAddress;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Request;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Livewire\Livewire;
-use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class AddressSuggestionsTest extends TestCase
@@ -27,101 +28,125 @@ class AddressSuggestionsTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
+        Process::preventStrayProcesses();
+        config(['services.addresses.zip_codes' => '410, 45202']);
         $this->actingAs(User::factory()->create()->assignRole('Administrator'));
     }
 
-    /** @return array<string, mixed> */
-    private function place(array $properties): array
+    /** Run the command with these lines as the download. */
+    private function load(string $lines, int $exitCode = 0): void
     {
-        return [
-            'type' => 'Feature',
-            'geometry' => ['type' => 'Point', 'coordinates' => [-89.6543, 39.7817]],
-            'properties' => ['city' => 'Springfield', 'state' => 'Illinois', 'postcode' => '62701', 'countrycode' => 'US', ...$properties],
-        ];
+        Http::fake(['*' => Http::response(
+            '<Prefix>release/</Prefix><Prefix>release/2026-12-16.0/</Prefix><Prefix>release/2026-11-18.0/</Prefix>',
+        )]);
+        Process::fake(function (PendingProcess $process) use ($lines, $exitCode) {
+            preg_match("/TO '(.+)' \(FORMAT/", $process->command[3], $match);
+            file_put_contents($match[1], $lines);
+
+            return Process::result(errorOutput: $exitCode ? 'No connection' : '', exitCode: $exitCode);
+        });
     }
 
-    private function answerWith(array ...$places): void
+    private function loadExamples(): void
     {
-        Http::fake(['photon.example/*' => Http::response(['features' => $places])]);
+        $this->load(<<<'CSV'
+            12,"OAK Street","SPRINGFIELD KY",KY,41001
+            12,"OAK Street","SPRINGFIELD KY",KY,41001
+            99,"OAK Street","SPRINGFIELD KY",KY,41001
+            12,"ROYAL OAK Drive","FT EXAMPLE KY",KY,41002
+            "12 -B","West 5TH Street West","SPRINGFIELD",KY,41001
+            7,"MCEXAMPLE Lane","SPRINGFIELD",KY,41001
+            8,"United States Highway 42","SPRINGFIELD",KY,41001
+            9,"NO CITY Road",,KY,41001
+            9,"NO CITY Road","<Null>",KY,41001
+            10,"South FT EXAMPLE Avenue","SPRINGFIELD",KY,41001
+            CSV);
+        $this->artisan('app:load-addresses')->assertSuccessful();
     }
 
+    /** @return list<array<string, mixed>> */
     private function suggestionsFor(string $typed): array
     {
         return $this->getJson(route('filament.admin.address-suggestions', ['typed' => $typed]))->assertOk()->json();
     }
 
-    public function test_it_suggests_addresses_with_a_two_letter_state(): void
+    public function test_it_loads_the_newest_addresses_with_our_zip_codes_and_tidies_them(): void
     {
-        $this->answerWith($this->place(['housenumber' => '12', 'street' => 'Oak Street']));
+        $this->loadExamples();
 
-        $this->assertSame([[
-            'address' => '12 Oak Street',
-            'city' => 'Springfield',
-            'state' => 'IL',
-            'zip' => '62701',
-            'number_is_known' => true,
-            'latitude' => 39.7817,
-            'longitude' => -89.6543,
-        ]], $this->suggestionsFor('12 oak st'));
-
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://photon.example/api?q=12+oak+st&limit=10&lang=en&countrycode=US&layer=house&layer=street');
+        Process::assertRan(fn (PendingProcess $process) => str_contains($process->command[3], '/release/2026-12-16.0/')
+            && str_contains($process->command[3], "(postcode >= '410' AND postcode < '410:') OR (postcode >= '45202' AND postcode < '45202:')"));
+        $this->assertSame([
+            '12 Oak Street, Springfield, KY 41001',
+            '99 Oak Street, Springfield, KY 41001',
+            '12 Royal Oak Drive, Fort Example, KY 41002',
+            '12-b West 5th Street, Springfield, KY 41001',
+            '7 McExample Lane, Springfield, KY 41001',
+            '8 US Highway 42, Springfield, KY 41001',
+            '10 South Fort Example Avenue, Springfield, KY 41001',
+        ], StreetAddress::query()->orderBy('id')->get()->map(fn (StreetAddress $address) => "{$address->number} {$address->street}, {$address->city}, {$address->state} {$address->zip}")->all());
     }
 
-    public function test_it_keeps_the_typed_number_when_only_the_street_is_known(): void
+    public function test_a_failed_download_keeps_the_old_addresses(): void
     {
-        $this->answerWith(
-            $this->place(['osm_key' => 'highway', 'name' => 'Oak Street']),
-            $this->place(['osm_key' => 'highway', 'name' => 'Oak Street']), // Streets are often in pieces.
-            $this->place(['housenumber' => '99', 'street' => 'Oak Street', 'postcode' => '62702']),
+        $this->loadExamples();
+
+        $this->load('', exitCode: 1);
+        $this->artisan('app:load-addresses')->expectsOutputToContain('nothing was changed. No connection')->assertFailed();
+
+        $this->load('');
+        $this->artisan('app:load-addresses')->expectsOutputToContain('no addresses for these zip codes')->assertFailed();
+
+        $this->assertSame(7, StreetAddress::query()->count());
+    }
+
+    public function test_the_zip_codes_have_to_be_set(): void
+    {
+        foreach (['', '410; DROP', '4'] as $zipCodes) {
+            config(['services.addresses.zip_codes' => $zipCodes]);
+            $this->artisan('app:load-addresses')->expectsOutputToContain('ADDRESS_ZIP_CODES')->assertFailed();
+        }
+    }
+
+    public function test_it_finds_an_address_however_it_is_written(): void
+    {
+        $this->loadExamples();
+        $expected = ['address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001', 'number_is_known' => true];
+
+        foreach (['12 Oak Street', '12 oak st.', '12 oak stre', '12 oak st, spring', '12  OAK 41001'] as $typed) {
+            $this->assertSame([$expected], $this->suggestionsFor($typed), $typed);
+        }
+
+        $this->assertSame(['12-B West 5th Street'], array_column($this->suggestionsFor('12-b w 5th'), 'address'));
+        $this->assertSame(['12 Royal Oak Drive'], array_column($this->suggestionsFor('12 royal oak ft example'), 'address'));
+    }
+
+    public function test_streets_that_start_with_what_was_typed_come_first(): void
+    {
+        $this->loadExamples();
+
+        $this->assertSame(['12 Oak Street', '12 Royal Oak Drive'], array_column($this->suggestionsFor('12 oak'), 'address'));
+    }
+
+    public function test_it_keeps_a_number_that_is_not_in_the_list(): void
+    {
+        $this->loadExamples();
+
+        $this->assertSame(
+            [['address' => '14B Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001', 'number_is_known' => false]],
+            $this->suggestionsFor('14b oak street'),
         );
-
-        $suggestions = $this->suggestionsFor('12B Oak St');
-
-        $this->assertSame(['12B Oak Street', '12B Oak Street'], array_column($suggestions, 'address'));
-        $this->assertSame(['62701', '62702'], array_column($suggestions, 'zip'));
-        $this->assertSame([false, false], array_column($suggestions, 'number_is_known'));
     }
 
-    public function test_a_known_house_comes_first_and_replaces_its_street(): void
+    public function test_there_is_nothing_to_suggest_without_a_house_number_a_street_or_a_list(): void
     {
-        $this->answerWith(
-            $this->place(['osm_key' => 'highway', 'name' => 'Oak Street', 'postcode' => '62709']),
-            $this->place(['osm_key' => 'highway', 'name' => 'Oak Street', 'city' => 'Peoria']),
-            $this->place(['housenumber' => '12', 'street' => 'Oak Street']),
-        );
-
-        $this->assertSame(['Springfield', 'Peoria'], array_column($this->suggestionsFor('12 Oak'), 'city'));
-    }
-
-    public function test_a_street_alone_is_not_an_address(): void
-    {
-        $this->answerWith($this->place(['osm_key' => 'highway', 'name' => '5th Avenue']));
-
-        $this->assertSame([], $this->suggestionsFor('5th Avenue'));
-    }
-
-    #[TestWith([500])]
-    #[TestWith([429])]
-    #[TestWith([null])]
-    public function test_there_are_no_suggestions_for_a_minute_when_the_service_fails(?int $status): void
-    {
-        Http::fake(['*' => $status ? Http::response('', $status) : Http::failedConnection()]);
-
         $this->assertSame([], $this->suggestionsFor('12 Oak Street'));
-        $this->assertSame([], $this->suggestionsFor('12 Oak Street S'));
-        Http::assertSentCount(1);
 
-        $this->travel(61)->seconds();
-        $this->suggestionsFor('12 Oak Street S');
-        Http::assertSentCount(2);
-    }
+        $this->loadExamples();
 
-    public function test_it_can_be_turned_off(): void
-    {
-        config(['services.address_search.url' => '']);
-
-        $this->assertSame([], $this->suggestionsFor('12 Oak Street'));
-        Http::assertNothingSent();
+        foreach (['Oak Street', '12', '5th Street', '12 %', '12 Nowhere Road'] as $typed) {
+            $this->assertSame([], $this->suggestionsFor($typed), $typed);
+        }
     }
 
     public function test_only_people_who_enter_addresses_can_search(): void
@@ -131,7 +156,6 @@ class AddressSuggestionsTest extends TestCase
 
         auth()->logout();
         $this->getJson(route('filament.admin.address-suggestions', ['typed' => '12 Oak']))->assertUnauthorized();
-        Http::assertNothingSent();
     }
 
     public function test_picking_one_fills_in_the_family_and_leaves_address_2_alone(): void
@@ -139,24 +163,18 @@ class AddressSuggestionsTest extends TestCase
         ProgramYear::factory()->create()->makeCurrent();
 
         Livewire::test(CreateFamily::class)
-            ->assertSee('OpenStreetMap contributors')
-            ->fillForm(['address' => '12 oak', 'address_2' => 'Apt 4', 'zip' => '60000'])
+            ->assertSee('Overture Maps')
+            ->fillForm(['address' => '12 oak', 'address_2' => 'Apt 4', 'city' => 'Elsewhere', 'zip' => '60000'])
             ->call('callSchemaComponentMethod', 'form.address', 'pickSuggestion', ['suggestion' => [
-                'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'IL', 'zip' => '',
-                'latitude' => 39.7817, 'longitude' => -89.6543,
+                'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001',
             ]])
             ->assertSchemaStateSet([
                 'address' => '12 Oak Street',
                 'address_2' => 'Apt 4',
                 'city' => 'Springfield',
-                'state' => 'IL',
-                'zip' => null, // The suggestion had none, and the old one may be wrong.
+                'state' => 'KY',
+                'zip' => '41001',
             ]);
-
-        // From now on, addresses around there come first.
-        $this->answerWith();
-        $this->suggestionsFor('14 Oak Street');
-        Http::assertSent(fn (Request $request) => str_contains($request->url(), '&lat=39.8&lon=-89.7&'));
     }
 
     public function test_picking_one_fills_in_a_location_in_one_box(): void
@@ -164,11 +182,11 @@ class AddressSuggestionsTest extends TestCase
         Livewire::test(CreateLocation::class)
             ->fillForm(['name' => 'Corner Store', 'address' => '12 oak'])
             ->call('callSchemaComponentMethod', 'form.address', 'pickSuggestion', ['suggestion' => [
-                'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'IL', 'zip' => '62701',
+                'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001',
             ]])
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('locations', ['name' => 'Corner Store', 'address' => '12 Oak Street, Springfield, IL 62701']);
+        $this->assertDatabaseHas('locations', ['name' => 'Corner Store', 'address' => '12 Oak Street, Springfield, KY 41001']);
     }
 }

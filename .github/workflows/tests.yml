@@ -76,6 +76,13 @@ jobs:
         run: |
           curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
 
+      - name: TEMPORARY - addresses can be loaded
+        run: |
+          sed -i "s|^ADDRESS_ZIP_CODES=.*|ADDRESS_ZIP_CODES=410|" .env
+          docker compose up -d --wait
+          sleep 10
+          time docker compose exec -T app php artisan app:load-addresses
+
       - name: Restarting keeps working
         run: |
           docker compose restart app

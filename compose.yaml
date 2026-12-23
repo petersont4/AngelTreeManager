@@ -18,8 +18,7 @@ services:
       APP_URL: ${APP_URL:?Set APP_URL in .env}
       APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      ADDRESS_SEARCH_URL: ${ADDRESS_SEARCH_URL-https://photon.komoot.io/api}
-      ADDRESS_SEARCH_COUNTRY: ${ADDRESS_SEARCH_COUNTRY:-US}
+      ADDRESS_ZIP_CODES: ${ADDRESS_ZIP_CODES:-}
       LOG_CHANNEL: stderr
       DB_CONNECTION: pgsql
       DB_HOST: db

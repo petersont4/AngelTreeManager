@@ -17,10 +17,10 @@
             const typed = input.value.trim()
 
             // Too little to go on, such as only a house number.
-            if (typed.length < 6 || ! /\p{L}{2}/u.test(typed)) return
+            if (! /^\d\S* .*[\p{L}\d]{2}/u.test(typed)) return
 
-            // Wait for a pause in the typing, so the address service gets few questions.
-            this.timer = setTimeout(() => this.search(input, typed), 500)
+            // Wait for a short pause in the typing.
+            this.timer = setTimeout(() => this.search(input, typed), 250)
         },
 
         async search(input, typed) {
@@ -102,11 +102,10 @@
                 >
                     <span x-text="suggestion.address"></span>
                     <small x-text="[suggestion.city, (suggestion.state + ' ' + suggestion.zip).trim()].filter(Boolean).join(', ')"></small>
-                    <small class="address-suggestions-note" x-show="! suggestion.number_is_known">This house number isn't on the map. Check the zip code.</small>
+                    <small class="address-suggestions-note" x-show="! suggestion.number_is_known">This house number isn't in the list. Check the zip code.</small>
                 </li>
             </template>
         </ul>
-        {{-- OpenStreetMap's license asks for this. --}}
-        <p>Addresses from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" tabindex="-1">© OpenStreetMap contributors</a></p>
+        <p>Addresses from <a href="https://docs.overturemaps.org/attribution/#addresses" target="_blank" rel="noopener" tabindex="-1">Overture Maps</a></p>
     </div>
 </div>

@@ -44,15 +44,21 @@ docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 
 ### Address suggestions
 
-While somebody types an address, the site suggests matching ones from
-[OpenStreetMap](https://www.openstreetmap.org/copyright). It asks a
-[Photon](https://github.com/komoot/photon) server, and sends it only what is typed
-in the address box and a rough area. No key is needed, and typing the whole
-address by hand always works.
+While somebody types an address, the site can suggest matching ones. It searches
+a copy of your area's addresses in its own database, so nothing that is typed
+leaves your server. Typing the whole address by hand always works.
 
-The normal server is Photon's public one. It is meant for occasional searches and
-can be down at any time. For heavy use, run your own Photon server and set
-`ADDRESS_SEARCH_URL` in `.env`, or leave that empty to turn the suggestions off.
+Set `ADDRESS_ZIP_CODES` in `.env` to the first digits of your zip codes, then run:
+
+```sh
+docker compose up -d
+docker compose exec app php artisan app:load-addresses
+```
+
+Run the second command again once a year to pick up new homes. It replaces the
+old list, and keeps it if anything goes wrong. The addresses are a free download
+from [Overture Maps](https://docs.overturemaps.org/attribution/#addresses), and
+some parts of the country are more complete than others.
 
 ## Work on the code
 
@@ -68,6 +74,9 @@ php artisan app:create-administrator
 php artisan serve
 ```
 
+Loading addresses also needs [DuckDB](https://duckdb.org/docs/installation/), which the
+Docker setup already has.
+
 Run the tests with `php artisan test`, and tidy the code style with
 `vendor/bin/pint`.
 
@@ -75,13 +84,14 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
 | `app/Filament/Forms` | Our own form fields, such as the address box with suggestions |
+| `app/Console/Commands` | Commands to run on the server, such as loading addresses |
 | `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |

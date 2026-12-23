@@ -35,11 +35,13 @@ return [
         ],
     ],
 
-    // Suggests addresses while people type. A Photon server, which has the addresses of OpenStreetMap.
-    // Leave the URL empty to turn the suggestions off. The country is a two-letter code.
-    'address_search' => [
-        'url' => env('ADDRESS_SEARCH_URL', 'https://photon.komoot.io/api'),
-        'country' => env('ADDRESS_SEARCH_COUNTRY', 'US'),
+    // Free addresses to suggest while people type, loaded by php artisan app:load-addresses.
+    // Which ones: the first digits of the zip codes, separated by commas, such as 410,45202.
+    'addresses' => [
+        'zip_codes' => env('ADDRESS_ZIP_CODES', ''),
+        'list_url' => 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com',
+        'bucket' => 's3://overturemaps-us-west-2',
+        'region' => 'us-west-2',
     ],
 
 ];

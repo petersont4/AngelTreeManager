@@ -72,7 +72,6 @@ class AdminPanelProvider extends PanelProvider
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
                 Route::get('/address-suggestions', AddressSuggestionsController::class)
-                    ->middleware('throttle:60,1')
                     ->name('address-suggestions');
                 Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
                     ->can(Permission::ManageFamilies->value)

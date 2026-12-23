@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Permission;
-use App\Support\AddressSearch;
+use App\Models\StreetAddress;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** The list under an address box. Its own page, so that a slow answer never holds up saving the form. */
+/** The list under an address box. Its own page, so that looking it up never holds up saving the form. */
 class AddressSuggestionsController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
@@ -16,6 +16,6 @@ class AddressSuggestionsController extends Controller
 
         $request->validate(['typed' => ['required', 'string', 'max:255']]);
 
-        return response()->json(AddressSearch::find($request->input('typed')));
+        return response()->json(StreetAddress::suggestionsFor($request->input('typed')));
     }
 }

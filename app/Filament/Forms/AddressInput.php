@@ -2,7 +2,6 @@
 
 namespace App\Filament\Forms;
 
-use App\Support\AddressSearch;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Support\Components\Attributes\ExposedLivewireMethod;
@@ -74,10 +73,6 @@ class AddressInput extends TextInput
             $this->evaluate($this->fillUsing, ['address' => $address]);
         } else {
             $this->state(collect([$address['address'], $address['city'], trim("{$address['state']} {$address['zip']}")])->filter()->join(', '));
-        }
-
-        if (is_numeric($suggestion['latitude'] ?? null) && is_numeric($suggestion['longitude'] ?? null)) {
-            AddressSearch::preferAreaOf((float) $suggestion['latitude'], (float) $suggestion['longitude']);
         }
     }
 }
