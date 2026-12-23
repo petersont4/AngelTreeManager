@@ -19,6 +19,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -61,6 +62,11 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotificationsPollingInterval('15s')
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
             ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
+            // Closed until someone opens it. The browser remembers the last choice.
+            ->navigationGroups([
+                NavigationGroup::make('Site setup')
+                    ->collapsed(),
+            ])
             ->navigationItems([
                 NavigationItem::make('Warehouse display')
                     ->icon(Heroicon::OutlinedTv)
