@@ -14,16 +14,16 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Component;
 
-/** Picks tags that were never printed and sends them to one location. */
-class PrintNewTagsAction
+/** Picks tags that are not printed yet or marked as needing a reprint, and sends them to one location. */
+class PrintPendingTagsAction
 {
     public static function make(): Action
     {
-        return Action::make('printNewTags')
-            ->label('Print new tags')
+        return Action::make('printPendingTags')
+            ->label(fn () => 'Print Pending Tags ('.self::pendingCount().')')
             ->icon(Heroicon::OutlinedPrinter)
             ->visible(fn () => auth()->user()->can('create', PrintRun::class))
-            ->modalDescription('Picks tags that have not been printed yet. A child\'s two tags never go to the same location this way.')
+            ->modalDescription('Picks tags that are not printed yet, or that are marked "needs reprinted". Reprints come first, and get a new barcode. A child\'s two tags never go to the same location this way.')
             ->schema([
                 self::locationField(),
                 TextInput::make('count')
@@ -40,13 +40,13 @@ class PrintNewTagsAction
             ->action(function (array $data, Action $action, Component $livewire) {
                 $year = ProgramYear::current();
                 $location = $year->tagLocations()->findOrFail($data['location_id']);
-                $run = PrintRun::startWithNewTags($year, $location, auth()->user(), (int) $data['count']);
+                $run = PrintRun::startWithPendingTags($year, $location, auth()->user(), (int) $data['count']);
 
                 if ($run === null) {
                     Notification::make()
                         ->warning()
-                        ->title("No new tags can go to {$location->name}")
-                        ->body('Every tag is printed, or the child\'s other tag is already there. To send one there anyway, tick it in the list and choose Print.')
+                        ->title("No pending tags can go to {$location->name}")
+                        ->body('No tag is waiting to be printed, or the child\'s other tag is already there. To send one there anyway, tick it in the list and choose Print.')
                         ->send();
 
                     $action->halt();
@@ -66,13 +66,31 @@ class PrintNewTagsAction
             ->live();
     }
 
+    /** All of this year's, wherever they can go. */
+    private static function pendingCount(): int
+    {
+        $year = ProgramYear::current();
+
+        return $year === null ? 0 : Wish::query()->readyForTags()->forYear($year)->pending()->count();
+    }
+
     private static function availableText(mixed $locationId): string
     {
         $year = ProgramYear::current();
         $location = $year?->tagLocations()->find($locationId);
 
-        return $location
-            ? Wish::newTagsFor($year, $location)->count()." new tags can go to {$location->name}. Three fit on a sheet."
-            : 'Three fit on a sheet.';
+        if ($location === null) {
+            return 'Three fit on a sheet.';
+        }
+
+        [$reprints, $new] = Wish::pendingTagsFor($year, $location)
+            ->partition(fn (Wish $wish) => $wish->needsReprintStep() !== null)
+            ->map->count();
+
+        $count = $reprints + $new;
+
+        return "Can go to {$location->name}: {$count} ({$new} not printed yet, {$reprints} to reprint). "
+            .($count < self::pendingCount() ? 'The others need another location, to keep a child\'s two tags apart. ' : '')
+            .'Three fit on a sheet.';
     }
 }
