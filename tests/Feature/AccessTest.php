@@ -233,4 +233,18 @@ class AccessTest extends TestCase
 
         $this->assertTrue(User::firstWhere('email', 'tim@example.com')->isAdministrator());
     }
+
+    public function test_saving_a_permission_level_goes_back_to_the_list(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+
+        Livewire::test(EditRole::class, ['record' => Role::findByName('Staff')->id])
+            ->call('save')
+            ->assertRedirect('/permission-levels');
+
+        Livewire::test(CreateRole::class)
+            ->fillForm(['name' => 'Pickup helper'])
+            ->call('create')
+            ->assertRedirect('/permission-levels');
+    }
 }

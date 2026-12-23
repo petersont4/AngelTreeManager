@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Gender;
+use App\Enums\NoteType;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/** A child in one year's registration. Numbered in order across all families of the year. */
+#[Fillable(['first_name', 'last_name', 'birthday', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
+class Child extends Model
+{
+    /** Each wish becomes one tag. */
+    public const WISHES = 2;
+
+    /** Keeps a wish short enough to read at a glance on a tag. */
+    public const WORDS_PER_WISH = 3;
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $child) {
+            $child->program_year_id = $child->family->program_year_id;
+            $child->number ??= $child->family->programYear->takeNextNumber('last_child_number');
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'birthday' => 'date',
+            'gender' => Gender::class,
+        ];
+    }
+
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+
+    /** @return HasMany<Wish, $this> */
+    public function wishes(): HasMany
+    {
+        return $this->hasMany(Wish::class)->orderBy('position');
+    }
+
+    /** @return HasMany<Note, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class)->orderBy('id');
+    }
+
+    /** @return HasOne<Note, $this> */
+    public function registrationNote(): HasOne
+    {
+        return $this->hasOne(Note::class)->withAttributes(['type' => NoteType::Registration]);
+    }
+
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}"));
+    }
+
+    /** In whole years, 0 for a baby under one. Null until the birthday is known. */
+    protected function age(): Attribute
+    {
+        return Attribute::get(fn () => $this->birthday === null ? null : $this->family->programYear->ageOf($this->birthday));
+    }
+
+    /** The number people see, such as 27001-0001: the year and family, then the child. */
+    protected function fullNumber(): Attribute
+    {
+        return Attribute::get(fn () => sprintf('%s-%04d', $this->family->full_number, $this->number));
+    }
+}

@@ -2,8 +2,10 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
+use App\Http\Controllers\BlankFormsController;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -17,6 +19,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -31,6 +34,9 @@ class AdminPanelProvider extends PanelProvider
             ->profile()
             ->strictAuthorization() // A model without a policy is an error, not open to everyone.
             ->databaseTransactions()
+            // Saving a form goes back to the list, unless the page says otherwise.
+            ->resourceCreatePageRedirect('index')
+            ->resourceEditPageRedirect('index')
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::Emerald,
@@ -41,6 +47,15 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
+            // Pages with their own layout that still need a login. Named filament.admin.<name>.
+            ->authenticatedRoutes(function () {
+                Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
+                    ->can(Permission::ManageFamilies->value)
+                    ->name('families.blank-forms.store');
+                Route::get('/families/blank-forms/{batch}', [BlankFormsController::class, 'show'])
+                    ->can(Permission::ManageFamilies->value)
+                    ->name('families.blank-forms');
+            })
             ->middleware([
                 DisableBladeIconComponents::class,
                 EncryptCookies::class,

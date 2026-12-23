@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\Phone;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** Someone who lives with the family but does not get tags. */
+#[Fillable(['first_name', 'last_name', 'birthday', 'relationship', 'phone', 'email'])]
+class HouseholdMember extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'birthday' => 'date',
+        ];
+    }
+
+    /** @return Attribute<string|null, string|null> */
+    protected function phone(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => Phone::format($value));
+    }
+
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+}
