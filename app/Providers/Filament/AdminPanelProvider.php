@@ -7,7 +7,6 @@ use App\Enums\Permission;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
-use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
 use App\Http\Controllers\AddressSuggestionsController;
 use App\Http\Controllers\BlankFormsController;
@@ -16,7 +15,6 @@ use App\Http\Controllers\WaitingRoomDisplayController;
 use App\Http\Controllers\WarehouseDisplayController;
 use App\Livewire\ScanToFind;
 use App\Models\PrintRun;
-use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -46,7 +44,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('')
             ->login(Login::class)
-            ->profile(EditProfile::class)
+            ->profile(EditProfile::class, isSimple: false)
             ->strictAuthorization() // A model without a policy is an error, not open to everyone.
             ->databaseTransactions()
             // Saving a form goes back to the list, unless the page says otherwise.
@@ -64,12 +62,6 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotificationsPollingInterval('15s')
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
             ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
-            ->userMenuItems([
-                Action::make('colors')
-                    ->label('Colors')
-                    ->icon(Heroicon::OutlinedSwatch)
-                    ->url(fn () => Colors::getUrl()),
-            ])
             ->navigationItems([
                 NavigationItem::make('Warehouse display')
                     ->icon(Heroicon::OutlinedTv)
@@ -90,6 +82,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
+                // Colors used to be a page of its own.
+                Route::redirect('/colors', '/profile');
                 Route::get('/address-suggestions', AddressSuggestionsController::class)
                     ->name('address-suggestions');
                 Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
