@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FamilyStatus;
 use App\Enums\NoteType;
 use App\Support\Barcode;
 use App\Support\PersonName;
@@ -348,6 +349,30 @@ class Family extends Model
     public function isComplete(): bool
     {
         return $this->completed_at !== null;
+    }
+
+    /** @return Attribute<FamilyStatus, never> */
+    protected function status(): Attribute
+    {
+        return Attribute::get(fn () => match (true) {
+            $this->isPickedUp() => FamilyStatus::PickedUp,
+            $this->isComplete() => FamilyStatus::Finished,
+            default => FamilyStatus::NotFinished,
+        });
+    }
+
+    /**
+     * The families that show this status.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereStatus(Builder $query, FamilyStatus $status): void
+    {
+        match ($status) {
+            FamilyStatus::PickedUp => $query->whereNotNull('picked_up_at'),
+            FamilyStatus::Finished => $query->whereNotNull('completed_at')->whereNull('picked_up_at'),
+            FamilyStatus::NotFinished => $query->whereNull('completed_at')->whereNull('picked_up_at'),
+        };
     }
 
     /**

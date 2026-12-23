@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FamilyStatus;
 use App\Filament\Pages\GiftCards;
 use App\Filament\Pages\PickUpBag;
 use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Families\Pages\ListFamilies;
+use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Models\Family;
 use App\Models\GiftCard;
 use App\Models\ProgramYear;
@@ -209,6 +212,35 @@ class GiftCardTest extends TestCase
 
         $this->assertTrue($family->fresh()->isPickedUp());
         $this->assertNull($family->fresh()->giftCard);
+    }
+
+    public function test_the_status_says_picked_up_until_it_is_undone(): void
+    {
+        $unfinished = Family::factory()->for($this->year)->create();
+        $waiting = $this->family();
+        $family = $this->family();
+        $family->markPickedUp($this->staff, '1234', self::SIGNATURE);
+
+        Livewire::test(ListFamilies::class)
+            ->assertTableColumnStateSet('status', FamilyStatus::PickedUp, $family)
+            ->assertTableColumnStateSet('status', FamilyStatus::Finished, $waiting)
+            ->assertTableColumnStateSet('status', FamilyStatus::NotFinished, $unfinished)
+            ->assertCanSeeTableRecords([$family, $waiting, $unfinished])
+            ->filterTable('status', FamilyStatus::PickedUp->value)
+            ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$waiting, $unfinished])
+            ->filterTable('status', FamilyStatus::Finished->value)
+            ->assertCanSeeTableRecords([$waiting])->assertCanNotSeeTableRecords([$family, $unfinished])
+            ->filterTable('status', FamilyStatus::NotFinished->value)
+            ->assertCanSeeTableRecords([$unfinished])->assertCanNotSeeTableRecords([$family, $waiting]);
+
+        $page = fn (Family $family) => Livewire::test(ViewFamily::class, ['record' => $family->id]);
+        $page($family)->assertSchemaComponentVisible('status', 'content');
+        $page($waiting)->assertSchemaComponentHidden('status', 'content')->assertDontSee('Picked up');
+
+        $family->undoPickedUp();
+
+        Livewire::test(ListFamilies::class)->assertTableColumnStateSet('status', FamilyStatus::Finished, $family);
+        $page($family)->assertSchemaComponentHidden('status', 'content')->assertDontSee('Picked up');
     }
 
     public function test_the_card_can_be_corrected_and_keeps_its_amount(): void

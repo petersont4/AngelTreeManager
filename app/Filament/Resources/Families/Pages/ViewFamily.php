@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
@@ -72,6 +73,14 @@ class ViewFamily extends ViewRecord
     private function pickupSection(): Section
     {
         return Section::make('Pickup details')
+            // "Finished" is left out: next to the pickup details, it reads as picked up.
+            ->afterHeader([
+                TextEntry::make('status')
+                    ->hiddenLabel()
+                    ->badge()
+                    ->size(TextSize::Large)
+                    ->visible(fn (Family $record) => $record->isPickedUp()),
+            ])
             ->columns(['default' => 1, 'lg' => 3])
             ->schema([
                 $this->largeEntry('full_number')
