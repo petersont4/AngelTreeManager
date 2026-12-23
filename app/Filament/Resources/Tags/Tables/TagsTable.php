@@ -68,7 +68,7 @@ class TagsTable
                     ->label('Status')
                     ->badge()
                     ->state(fn (Wish $record) => match (true) {
-                        $record->receivedStep() !== null => 'Complete',
+                        $record->receivedStep() !== null => 'Returned',
                         $record->needsReprintStep()?->step === TagStepType::ReprintRequested => 'Not back, needs reprinted',
                         $record->needsReprintStep() !== null => 'Needs reprinted',
                         $record->isOutdated() => 'Changed, needs reprinted',
@@ -76,7 +76,7 @@ class TagsTable
                     })
                     ->description(fn (Wish $record) => $record->reprintNote())
                     ->wrap()
-                    ->color(fn (string $state) => $state === 'Complete' ? 'success' : 'warning'),
+                    ->color(fn (string $state) => $state === 'Returned' ? 'success' : 'warning'),
             ])
             ->filters([
                 SelectFilter::make('program_year_id')
@@ -98,7 +98,7 @@ class TagsTable
                         ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
                 SelectFilter::make('returned')
                     ->label('Status')
-                    ->options(['received' => 'Complete', 'needsReprint' => 'Needs reprinted'])
+                    ->options(['received' => 'Returned', 'needsReprint' => 'Needs reprinted'])
                     ->query(fn (Builder $query, array $data) => match ($data['value']) {
                         'received' => $query->received(),
                         'needsReprint' => $query->toReprint(),

@@ -76,7 +76,7 @@ class ReceiveDonationsTest extends TestCase
 
         $this->assertSame('Sam O\'Staff', $this->wish->receivedStep()->user->name);
         Livewire::test(ListTags::class)
-            ->assertTableColumnStateSet('returned', 'Complete', $this->wish)
+            ->assertTableColumnStateSet('returned', 'Returned', $this->wish)
             ->filterTable('returned', 'needsReprint')->assertCanNotSeeTableRecords([$this->wish])
             ->filterTable('returned', 'received')->assertCanSeeTableRecords([$this->wish]);
     }

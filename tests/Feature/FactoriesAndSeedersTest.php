@@ -26,6 +26,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -87,6 +88,7 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertTrue($year->is_current);
         $this->assertSame(500, $year->families()->count());
         $this->assertSame(2000, Child::query()->count());
+        $this->assertCount(500, $year->families()->pluck('address')->map(fn (string $address) => Str::lower($address))->unique());
         $this->assertSame(495, $finished->clone()->whereNotNull('pickup_at')->count());
         $this->assertSame(0, $finished->clone()->outsidePickupHours($year)->count());
         $this->assertSame([500, 2000], [$year->last_family_number, $year->last_child_number]);

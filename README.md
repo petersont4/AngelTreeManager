@@ -66,8 +66,8 @@ On pickup day, this screen shows the numbers of the bags to get. Create a user
 with a permission level that only has "See the warehouse display", so the screen
 can't open anything else. On the TV's computer, log in with "Remember me"
 checked, which opens the display, and click "Full screen". To log it out, go to
-`/dashboard`. Over HTTPS the page also
-keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
+`/dashboard`. Over HTTPS the page also keeps the screen from going to sleep; otherwise,
+turn sleep off on that computer.
 
 ### Set up the waiting room display
 
@@ -77,7 +77,9 @@ has "See the waiting room display". Clicking "Full screen" also turns the sound 
 
 Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
 up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
-The files are in the `uploads` Docker volume. Anyone who has the long, random address
+The TV downloads each
+video once and keeps it, which needs HTTPS and enough free space on that computer;
+otherwise it plays them from the server each time. The files are in the `uploads` Docker volume. Anyone who has the long, random address
 of a video can open it without logging in.
 
 ## Try it with made-up data
@@ -147,6 +149,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, the pickup day displays, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
+| `public/js/saved-videos.js` | Keeps the waiting room videos on the TV |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
 | `database/factories` | Make made-up records, for the tests and the demo data |

@@ -26,6 +26,8 @@ class WaitingRoomVideoResource extends Resource
 {
     protected static ?string $model = WaitingRoomVideo::class;
 
+    protected static ?string $navigationLabel = 'Waiting room videos';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFilm;
 
     protected static string|UnitEnum|null $navigationGroup = 'Site setup';

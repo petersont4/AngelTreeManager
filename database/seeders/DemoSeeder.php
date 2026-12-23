@@ -272,7 +272,8 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Names and addresses that are hard to fit or easy to mix up.
+     * Names and addresses that are hard to fit, and names that are easy to mix up. Every family
+     * keeps an address of its own.
      *
      * @return array<string, string>
      */
@@ -282,13 +283,11 @@ class DemoSeeder extends Seeder
             7 => [
                 'guardian_first_name' => 'Maximiliana-Alexandrina',
                 'guardian_last_name' => 'Featherstonehaugh-Montgomery de la Cruz',
-                'address' => '12345 Northwest Old Meadowbrook Plantation Boulevard',
+                'address' => (12000 + $index).' Northwest Old Meadowbrook Plantation Boulevard',
                 'address_2' => 'Building 14, Apartment 1203B',
             ],
             // Different families with the same name.
             13 => ['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Garcia'],
-            // Two households at one address.
-            18, 19 => ['address' => (100 + intdiv($index, 25)).' Shared Street'],
             21 => ['guardian_first_name' => 'Zoë', 'guardian_last_name' => 'O\'Núñez-Smith'],
             default => [],
         };
