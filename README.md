@@ -5,7 +5,8 @@ gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
-print log. Scanning, tracking and displays come next.
+print log, receiving donations and marking bags ready by scanning, and a list of the tags
+that are not returned. Pickup day and displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -61,9 +62,10 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
+| `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
 | `app/Livewire` | The scan button next to the search bar |
