@@ -14,7 +14,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Component;
 
-/** Picks tags that are not printed yet or marked as needing a reprint, and sends them to one location. */
+/** Picks tags that are not printed yet or need a reprint, and sends them to one location. */
 class PrintPendingTagsAction
 {
     public static function make(): Action
@@ -23,7 +23,7 @@ class PrintPendingTagsAction
             ->label(fn () => 'Print Pending Tags ('.self::pendingCount().')')
             ->icon(Heroicon::OutlinedPrinter)
             ->visible(fn () => auth()->user()->can('create', PrintRun::class))
-            ->modalDescription('Picks tags that are not printed yet, or that are marked "needs reprinted". Reprints come first, and get a new barcode. A reprint never goes back to the location it was at, and a child\'s two tags never go to the same one.')
+            ->modalDescription('Picks tags that are not printed yet, marked "needs reprinted", or changed after they were printed. Reprints come first, and get a new barcode. A reprint never goes back to the location it was at, and a child\'s two tags never go to the same one.')
             ->schema([
                 self::locationField(),
                 TextInput::make('count')
@@ -84,7 +84,7 @@ class PrintPendingTagsAction
         }
 
         [$reprints, $new] = Wish::pendingTagsFor($year, $location)
-            ->partition(fn (Wish $wish) => $wish->needsReprintStep() !== null)
+            ->partition(fn (Wish $wish) => $wish->printRuns->isNotEmpty())
             ->map->count();
 
         $count = $reprints + $new;

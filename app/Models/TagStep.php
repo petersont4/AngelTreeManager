@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Something that happened to a tag after it was printed: what, who scanned it, and when
- * (created_at). It belongs to the wish, and remembers which printed copy was scanned.
+ * Something that happened to a tag after it was printed: what, who saved it, and when
+ * (created_at). It belongs to the wish, and remembers which printed copy it is about.
  *
  * A step that was saved by mistake is cancelled, not deleted.
  */
