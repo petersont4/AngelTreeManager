@@ -32,6 +32,12 @@ class ViewFamily extends ViewRecord
                     $this->redirect(FamilyResource::getUrl('pickup', ['record' => $record]));
                 })
                 ->failureNotificationTitle('There are no open pickup times left'),
+            Action::make('earlierRecord')
+                ->label(fn (Family $record) => $record->previous_family_id ? 'Change the earlier record' : 'Check for an earlier record')
+                ->color(fn (Family $record) => $record->earlier_family_checked ? 'gray' : 'warning')
+                ->authorize('update')
+                ->visible(fn (Family $record) => $record->isComplete() && $record->possibleEarlierFamilies()->isNotEmpty())
+                ->url(fn (Family $record) => FamilyResource::getUrl('pickup', ['record' => $record, 'earlier' => 1])),
             Action::make('pickup')
                 ->label('Pickup details')
                 ->color('gray')

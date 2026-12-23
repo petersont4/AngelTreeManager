@@ -12,16 +12,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
- * One family's registration for one program year. A family that comes back gets
+ * One household's registration for one program year. Everyone in it shares the address. A family that comes back gets
  * a new record, linked to the old one through previous_family_id.
  *
- * number, pickup_at and completed_at are not fillable on purpose: the number is
- * given out when the record is created, and complete() sets the other two.
+ * number, pickup_at, completed_at and previous_family_id are not fillable on
+ * purpose: the number is given out when the record is created, complete() sets
+ * the next two, and linkToEarlier() the last.
  */
-#[Fillable(['program_year_id', 'previous_family_id', 'guardian_name', 'address', 'phone', 'email', 'id_checked', 'notes'])]
+#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'phone', 'email', 'id_checked', 'notes'])]
 class Family extends Model
 {
     /** @use HasFactory<FamilyFactory> */
@@ -43,6 +46,7 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'earlier_family_checked' => 'boolean',
         ];
     }
 
@@ -96,6 +100,11 @@ class Family extends Model
         $query->whereNotNull('completed_at')->whereDoesntHave('printRuns');
     }
 
+    protected function guardianName(): Attribute
+    {
+        return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
+    }
+
     /** The number people see, such as 27001: the year, then the family. */
     protected function fullNumber(): Attribute
     {
@@ -144,6 +153,63 @@ class Family extends Model
     }
 
     /**
+     * Records from earlier years that could be this family: the guardian or one
+     * of the children has the same first and last name.
+     *
+     * @return Collection<int, self>
+     */
+    public function possibleEarlierFamilies(): Collection
+    {
+        $children = $this->children->filter(fn (Child $child) => filled($child->last_name));
+
+        $matches = self::query()
+            ->with(['programYear', 'children'])
+            ->whereHas('programYear', fn (Builder $query) => $query->where('year', '<', $this->programYear->year))
+            ->where(function (Builder $query) use ($children) {
+                $query->where(fn (Builder $query) => $query
+                    ->whereRaw('lower(guardian_first_name) = lower(?)', [$this->guardian_first_name])
+                    ->whereRaw('lower(guardian_last_name) = lower(?)', [$this->guardian_last_name]));
+
+                foreach ($children as $child) {
+                    $query->orWhereHas('children', fn (Builder $query) => $query
+                        ->whereRaw('lower(first_name) = lower(?)', [$child->first_name])
+                        ->whereRaw('lower(last_name) = lower(?)', [$child->last_name]));
+                }
+            })
+            ->get();
+
+        // A family that came several years in a row is offered once, as its newest record.
+        return $matches
+            ->whereNotIn('id', $matches->pluck('previous_family_id')->filter())
+            ->sortByDesc(fn (self $family) => $family->programYear->year)
+            ->values();
+    }
+
+    /** Whether staff still have to say if one of the earlier records is this family. */
+    public function needsEarlierFamilyCheck(): bool
+    {
+        return ! $this->earlier_family_checked && $this->possibleEarlierFamilies()->isNotEmpty();
+    }
+
+    /**
+     * Record staff's answer: this is the same family as the earlier record, or,
+     * with null, none of the earlier records are. Nothing else is copied.
+     */
+    public function linkToEarlier(?self $earlier): void
+    {
+        DB::transaction(function () use ($earlier) {
+            $this->forceFill(['previous_family_id' => $earlier?->id, 'earlier_family_checked' => true])->save();
+
+            foreach ($this->children as $child) {
+                $sameName = $earlier?->children
+                    ->filter(fn (Child $other) => Str::lower($other->first_name) === Str::lower($child->first_name));
+
+                $child->forceFill(['previous_child_id' => $sameName?->count() === 1 ? $sameName->first()->id : null])->save();
+            }
+        });
+    }
+
+    /**
      * Find families by guardian, phone, child's name, a family or child number, or a bag tag's code.
      *
      * @param  Builder<self>  $query
@@ -151,12 +217,24 @@ class Family extends Model
     public function scopeSearch(Builder $query, string $search): void
     {
         $query->where(function (Builder $query) use ($search) {
-            $query->whereLike('guardian_name', "%{$search}%")
+            $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
-                ->orWhereHas('children', fn (Builder $query) => $query->whereLike('name', "%{$search}%"))
                 ->orWhereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', PrintRun::plainCode($search)))
+                ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));
         });
+    }
+
+    /**
+     * Every word must be in the first or last name, so "maria exa" finds Maria Example.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    private static function whereName(Builder $query, string $search, string $first, string $last): void
+    {
+        foreach (preg_split('/\s+/u', trim($search)) as $word) {
+            $query->where(fn (Builder $query) => $query->whereLike($first, "%{$word}%")->orWhereLike($last, "%{$word}%"));
+        }
     }
 
     /**

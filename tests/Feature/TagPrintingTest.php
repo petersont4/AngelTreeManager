@@ -53,11 +53,11 @@ class TagPrintingTest extends TestCase
 
     private function family(int $children = 1, bool $finished = true, ?ProgramYear $year = null): Family
     {
-        $family = Family::factory()->for($year ?? $this->year)->create(['guardian_name' => 'Maria Example']);
+        $family = Family::factory()->for($year ?? $this->year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
 
         foreach (range(1, $children) as $number) {
             $child = $family->children()->create([
-                'name' => 'Secretname', 'age' => 6, 'gender' => 'girl',
+                'first_name' => 'Secretname', 'last_name' => 'Secretname', 'age' => 6, 'gender' => 'girl',
                 'shirt_size' => 'Youth S', 'pants_size' => '6X', 'shoe_size' => '12',
             ]);
             $child->wishes()->create(['position' => 1, 'description' => 'Art set']);

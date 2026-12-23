@@ -15,7 +15,8 @@
                 const details = await readId(photo)
 
                 if (details) {
-                    if (details.name) $wire.set('data.guardian_name', details.name, false)
+                    if (details.firstName) $wire.set('data.guardian_first_name', details.firstName, false)
+                    if (details.lastName) $wire.set('data.guardian_last_name', details.lastName, false)
                     if (details.address) $wire.set('data.address', details.address, false)
                     this.message = 'Name and address filled in. Check them against the card, since people move.'
                 } else {

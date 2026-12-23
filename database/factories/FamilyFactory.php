@@ -20,7 +20,8 @@ class FamilyFactory extends Factory
     {
         return [
             'program_year_id' => ProgramYear::factory(),
-            'guardian_name' => fake()->name(),
+            'guardian_first_name' => fake()->firstName(),
+            'guardian_last_name' => fake()->lastName(),
             'address' => fake()->address(),
             'phone' => fake()->numerify('555-01##'),
         ];
