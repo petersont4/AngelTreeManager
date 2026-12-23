@@ -32,6 +32,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 Permission::ManageFamilies,
                 Permission::ViewTags,
                 Permission::PrintTags,
+                Permission::ReceiveDonations,
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
                 Permission::ManageLocations,

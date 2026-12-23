@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TagStepType;
 use App\Support\Barcode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -49,6 +52,104 @@ class Wish extends Model
     public function allPrintRuns(): BelongsToMany
     {
         return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * What happened to this tag after it was printed, newest first.
+     *
+     * @return HasMany<TagStep, $this>
+     */
+    public function steps(): HasMany
+    {
+        return $this->hasMany(TagStep::class)->whereNull('cancelled_at')->latest('id');
+    }
+
+    /** Find a tag by the code on any copy of it that was ever printed. */
+    public static function findByTagCode(string $code): ?self
+    {
+        return self::query()
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('print_run_wish.tag_code', Barcode::plain($code)))
+            ->first();
+    }
+
+    /** Who received the gift, and when. Null while it is not back. It counts whichever copy of the tag it came with. */
+    public function receivedStep(): ?TagStep
+    {
+        return $this->steps->firstWhere('step', TagStepType::Received);
+    }
+
+    /**
+     * Who marked this tag as needing a reprint, and when. Null when it doesn't need one.
+     *
+     * The mark is on the printed copy, so printing the tag again clears it, and cancelling
+     * that printing brings it back.
+     */
+    public function needsReprintStep(): ?TagStep
+    {
+        return $this->receivedStep() === null
+            ? $this->steps->first(fn (TagStep $step) => $step->step === TagStepType::NeedsReprint
+                && $step->print_run_id === $this->printRuns->first()?->id)
+            : null;
+    }
+
+    /**
+     * Save a step for the copy of this tag that was scanned.
+     *
+     * @return bool False when nothing was saved, because the gift is already received or the copy already has this step.
+     */
+    public function addStep(TagStepType $type, PrintRun $copy, User $user): bool
+    {
+        return DB::transaction(function () use ($type, $copy, $user) {
+            // Lock the row, so two people scanning the same tag cannot both count it.
+            self::query()->lockForUpdate()->findOrFail($this->id);
+            $this->unsetRelation('steps');
+
+            if ($this->receivedStep() !== null || $this->steps->where('print_run_id', $copy->id)->contains('step', $type)) {
+                return false;
+            }
+
+            $this->steps()->create(['print_run_id' => $copy->id, 'step' => $type, 'user_id' => $user->id]);
+            $this->unsetRelation('steps');
+
+            return true;
+        });
+    }
+
+    /** Take back a gift that was marked received by mistake. The step stays in the database. */
+    public function cancelReceived(): void
+    {
+        $this->steps()->where('step', TagStepType::Received)->update(['cancelled_at' => now()]);
+        $this->unsetRelation('steps');
+    }
+
+    /**
+     * Tags whose gift came back complete, with any copy of the tag.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeReceived(Builder $query): void
+    {
+        $query->whereHas('steps', fn (Builder $query) => $query->where('step', TagStepType::Received));
+    }
+
+    /**
+     * Tags whose newest copy was marked as needing a reprint, and that are not received since.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNeedsReprint(Builder $query): void
+    {
+        $query
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->whereHas('steps', fn (Builder $query) => $query
+                ->where('step', TagStepType::NeedsReprint)
+                ->where('print_run_id', '=', PrintRun::query()
+                    ->select('print_runs.id')
+                    ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
+                    ->whereColumn('print_run_wish.wish_id', 'tag_steps.wish_id')
+                    ->whereNull('print_runs.cancelled_at')
+                    ->latest('print_runs.id')
+                    ->limit(1)));
     }
 
     /**
@@ -128,6 +229,8 @@ class Wish extends Model
             ->readyForTags()
             ->forYear($year)
             ->whereDoesntHave('printRuns')
+            // A gift can come back with a tag whose printing was cancelled.
+            ->whereNot(fn (Builder $query) => $query->received())
             ->whereNotIn('child_id', self::query()->atLocation($location)->select('child_id'))
             ->get()
             ->sortBy(fn (self $wish) => [$wish->position, $wish->child->number])
