@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\Gender;
+use App\Enums\PickupItem;
 use App\Enums\TagStepType;
 use App\Filament\Alert;
 use App\Models\Child;
@@ -441,8 +442,31 @@ class DemoSeeder extends Seeder
 
         $this->finishedHouseholds()->take(self::READY_BAGS)->diff($notReady)->values()->each(fn (Household $household, int $index) => Carbon::withTestNow(
             $this->daysAgo(3 - intdiv($index * 3, self::READY_BAGS), 9 + $index % 8, $index % 60),
-            fn () => $household->markBagReady($this->staff, $household->missingWishes()->modelKeys()),
+            function () use ($household, $index) {
+                $household->markBagReady($this->staff, $household->missingWishes()->modelKeys());
+
+                foreach ($this->itemsFor($index) as $item) {
+                    $household->changePickupItem($item, 1);
+                }
+            },
         ));
+    }
+
+    /**
+     * What a household gets besides its first bag. Most get nothing else, and one in 40 gets everything.
+     *
+     * @return list<PickupItem>
+     */
+    private function itemsFor(int $index): array
+    {
+        return match (true) {
+            $index % 40 === 5 => [PickupItem::Bag, PickupItem::Bike, PickupItem::Bike, PickupItem::Scooter, PickupItem::LargeBox],
+            $index % 10 === 1 => [PickupItem::Bag, PickupItem::Bike],
+            $index % 10 === 4 => [PickupItem::Bag],
+            $index % 10 === 6 => [PickupItem::Scooter],
+            $index % 10 === 8 => [PickupItem::Bag, PickupItem::Bag, PickupItem::LargeBox],
+            default => [],
+        };
     }
 
     /** Households at every stage of the pickup day. */

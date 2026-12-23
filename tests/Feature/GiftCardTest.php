@@ -128,7 +128,7 @@ class GiftCardTest extends TestCase
         $household = $this->household(idChecked: false);
         $screen = User::factory()->create()->assignRole('Warehouse display');
         $shows = fn (?string $ready, int $upNext) => $this->actingAs($screen)->getJson('/warehouse-display')
-            ->assertJsonPath('households.ready', $ready)
+            ->assertJsonPath('households.ready.number', $ready)
             ->assertJsonCount($upNext, 'households.upNext');
         $page = fn () => Livewire::actingAs($this->staff)->test(PickUpBag::class, ['household' => $household->fresh()]);
 

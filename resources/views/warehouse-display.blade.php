@@ -7,8 +7,12 @@
         h2 { margin: 0; font-size: 5vh; line-height: 1.2; }
 
         /* As big as five digits can be in this column. Longer numbers are made smaller by the script. */
-        #ready { height: 42vh; overflow: hidden; font-weight: bold; line-height: 42vh; white-space: nowrap; font-variant-numeric: tabular-nums; color: {{ $colors[600] }}; }
-        #ready + h2 { margin-top: 1vh; padding-top: 1vh; border-top: .5vh solid #d1d5db; }
+        #ready { height: 34vh; overflow: hidden; font-weight: bold; line-height: 34vh; white-space: nowrap; font-variant-numeric: tabular-nums; color: {{ $colors[600] }}; }
+        #ready-items { height: 8vh; overflow: hidden; font-weight: bold; line-height: 8vh; white-space: nowrap; }
+        #ready-items + h2 { margin-top: 1vh; padding-top: 1vh; border-top: .5vh solid #d1d5db; }
+
+        /* What to bring, under the number and never wider than it. It stays big enough to read when the numbers shrink. */
+        li small { display: block; width: 0; min-width: 100%; margin-top: .1em; font-size: max(.3em, 2.4vh); line-height: 1.1; }
 
         #ready.empty { font-weight: normal; font-size: 4vh !important; color: #4b5563; }
     </x-slot>
@@ -16,6 +20,7 @@
     <div>
         <h2>Household ready</h2>
         <div id="ready" aria-live="polite"></div>
+        <div id="ready-items" aria-live="polite"></div>
         <h2>Up next</h2>
         <ul id="up-next"></ul>
         <p class="more" hidden></p>
@@ -28,15 +33,19 @@
 
     <x-slot:script>
         const ready = document.getElementById('ready');
+        const readyItems = document.getElementById('ready-items');
 
         function show() {
-            ready.textContent = current.households.ready ?? 'None';
+            ready.textContent = current.households.ready?.number ?? 'None';
             ready.classList.toggle('empty', current.households.ready === null);
-            shrink(ready, 42, 10);
+            shrink(ready, 34, 10);
+
+            readyItems.textContent = current.households.ready?.items ?? '';
+            shrink(readyItems, 7, 3);
 
             // The sizes are percentages of the screen's height, from the biggest to the smallest that can still be read.
             showList(document.getElementById('up-next'), current.households.upNext, 18, 8);
-            showList(document.getElementById('checked-in'), current.households.checkedIn.map((number) => ({ number })), 9, 3.5);
+            showList(document.getElementById('checked-in'), current.households.checkedIn, 9, 3.5);
         }
     </x-slot>
 </x-display>

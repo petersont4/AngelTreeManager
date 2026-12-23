@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PickupItem;
 use App\Models\Household;
 use App\Models\ProgramYear;
 use App\Models\User;
@@ -66,11 +67,11 @@ class WarehouseDisplayTest extends TestCase
             ->assertExactJson([
                 'time' => '10:00 AM',
                 'households' => [
-                    'ready' => '27004',
+                    'ready' => ['number' => '27004', 'items' => null],
                     'upNext' => [
-                        ['number' => '27003', 'isNew' => false],
-                        ['number' => '27002', 'isNew' => false],
-                        ['number' => '27001', 'isNew' => false],
+                        ['number' => '27003', 'items' => null, 'isNew' => false],
+                        ['number' => '27002', 'items' => null, 'isNew' => false],
+                        ['number' => '27001', 'items' => null, 'isNew' => false],
                     ],
                     'checkedIn' => [],
                 ],
@@ -84,7 +85,36 @@ class WarehouseDisplayTest extends TestCase
         }
 
         $this->openAs('Warehouse display')->getJson('/warehouse-display')
-            ->assertJsonPath('households.checkedIn', ['27002', '27001', '27003']);
+            ->assertJsonPath('households.checkedIn.*.number', ['27002', '27001', '27003']);
+    }
+
+    public function test_each_number_comes_with_what_to_bring_once_the_bag_is_ready(): void
+    {
+        $staff = User::factory()->create();
+        $times = ['called_up_at' => '2027-12-18 09:50:00'];
+
+        $atGiftCards = $this->calledUpHousehold([...$times, 'pickup_id_checked_at' => '2027-12-18 09:51:00']);
+        $upNext = $this->calledUpHousehold($times);
+        $checkedIn = $this->household(null);
+        $checkedIn->forceFill(['pickup_at' => '2027-12-18 09:55:00', 'checked_in_at' => '2027-12-18 09:45:00'])->save();
+        $this->openAs('Warehouse display');
+
+        $this->getJson('/warehouse-display')
+            ->assertJsonPath('households.ready.items', null)
+            ->assertJsonPath('households.upNext.0.items', null)
+            ->assertJsonPath('households.checkedIn.0.items', null);
+
+        foreach ([$atGiftCards, $upNext, $checkedIn] as $household) {
+            $household->markBagReady($staff);
+        }
+        $atGiftCards->changePickupItem(PickupItem::Bag, 1);
+        $atGiftCards->changePickupItem(PickupItem::Bike, 1);
+        $upNext->changePickupItem(PickupItem::LargeBox, 1);
+
+        $this->getJson('/warehouse-display')
+            ->assertJsonPath('households.ready.items', '2 bags + bike')
+            ->assertJsonPath('households.upNext.0.items', '1 bag + large box')
+            ->assertJsonPath('households.checkedIn.0.items', '1 bag');
     }
 
     public function test_a_household_moves_along_the_screen_with_the_steps_of_pickup_day(): void
@@ -97,9 +127,9 @@ class WarehouseDisplayTest extends TestCase
         $shows = function (?string $ready = null, array $upNext = [], array $checkedIn = []) {
             $households = $this->getJson('/warehouse-display')->json('households');
 
-            $this->assertSame($ready, $households['ready']);
+            $this->assertSame($ready, $households['ready']['number'] ?? null);
             $this->assertSame($upNext, array_column($households['upNext'], 'number'));
-            $this->assertSame($checkedIn, $households['checkedIn']);
+            $this->assertSame($checkedIn, array_column($households['checkedIn'], 'number'));
         };
 
         $shows();

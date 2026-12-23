@@ -84,6 +84,12 @@
                     item.prepend(name);
                 }
 
+                if (household.items) {
+                    const items = document.createElement('small');
+                    items.textContent = household.items;
+                    item.append(items);
+                }
+
                 return item;
             }));
 
