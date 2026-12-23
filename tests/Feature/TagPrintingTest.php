@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
+use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Filament\Resources\PrintRuns\Pages\ListPrintRuns;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Models\Child;
@@ -188,6 +189,75 @@ class TagPrintingTest extends TestCase
         // The list goes by where the newest print went.
         Livewire::test(ListTags::class)->filterTable('location', $this->bank->id)->assertCanSeeTableRecords([$wish]);
         Livewire::test(ListTags::class)->filterTable('location', $this->mall->id)->assertCanNotSeeTableRecords([$wish]);
+    }
+
+    /** The "Reprint tag" button next to a wish on the family's page. A hidden one is not part of the page, so it does not exist. */
+    private function reprintButton(Wish $wish): TestAction
+    {
+        return TestAction::make('reprintTag')->schemaComponent(
+            "children.record-{$wish->child_id}.wishes.record-{$wish->id}.description",
+        );
+    }
+
+    public function test_a_tag_is_reprinted_from_the_family_page(): void
+    {
+        $family = $this->family(2);
+        $this->printNew($this->mall, 2);
+        [$printed, $notPrinted] = $family->children->last()->wishes->all();
+
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
+            ->assertActionDoesNotExist($this->reprintButton($notPrinted))
+            ->mountAction($this->reprintButton($printed))
+            ->assertSchemaStateSet(['location_id' => $this->mall->id])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertNotified('Ready to print')
+            ->assertJs($this->openInNewTab(PrintRun::latest('id')->first()));
+
+        $run = PrintRun::latest('id')->first();
+        $this->assertSame(2, PrintRun::count());
+        $this->assertTrue($run->location->is($this->mall));
+        $this->assertSame([$printed->id], $run->wishes->modelKeys());
+        $this->assertCount(2, $printed->printRuns->pluck('pivot.tag_code')->unique());
+
+        // Another location can be chosen, with the usual question when the child's other tag is there.
+        PrintRun::start($this->year, $this->bank, auth()->user(), Wish::findMany([$notPrinted->id]));
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
+            ->callAction($this->reprintButton($printed), ['location_id' => $this->bank->id])
+            ->assertHasFormErrors(['both_tags_are_fine']);
+        $this->assertSame(3, PrintRun::count());
+    }
+
+    public function test_a_reprint_asks_for_a_location_when_the_earlier_one_is_closed(): void
+    {
+        $family = $this->family();
+        $wish = $family->children->sole()->wishes->first();
+        $this->printNew($this->mall, 1);
+        $this->mall->update(['is_active' => false]);
+
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
+            ->mountAction($this->reprintButton($wish))
+            ->assertSchemaStateSet(['location_id' => null])
+            ->callMountedAction()
+            ->assertHasFormErrors(['location_id' => 'required']);
+        $this->assertSame(1, PrintRun::count());
+    }
+
+    public function test_the_reprint_button_is_only_for_people_who_print_tags_and_only_this_year(): void
+    {
+        $family = $this->family();
+        $wish = $family->children->sole()->wishes->first();
+        $this->printNew($this->mall, 1);
+        $this->get("/families/{$family->id}")->assertSee('Reprint tag');
+        $this->get("/families/{$family->id}/edit")->assertOk()->assertDontSee('Reprint tag');
+
+        $staff = auth()->user();
+        $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Interviewer')->givePermissionTo('families.view')));
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionDoesNotExist($this->reprintButton($wish));
+
+        $this->actingAs($staff);
+        ProgramYear::factory()->create(['year' => 2028])->makeCurrent();
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionDoesNotExist($this->reprintButton($wish));
     }
 
     public function test_choosing_both_tags_for_one_location_needs_a_confirmation(): void
