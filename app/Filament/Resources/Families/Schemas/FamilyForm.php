@@ -42,7 +42,8 @@ class FamilyForm
                 Section::make('Registration')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->columnSpanFull()
-                    ->hiddenOn('create')
+                    // The family's page starts with the pickup details, which say the same.
+                    ->hidden(fn (?Family $record, string $operation) => $operation === 'create' || ($operation === 'view' && $record->isComplete()))
                     ->schema(self::registrationEntries()),
                 Section::make('Family')
                     ->columns(2)
