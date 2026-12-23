@@ -278,6 +278,13 @@ class UpNextTest extends TestCase
         $this->assertCount(0, Family::query()->waiting()->get());
     }
 
+    public function test_a_button_leads_to_the_gift_cards_page(): void
+    {
+        Livewire::test(UpNext::class)
+            ->assertActionVisible('giftCards')
+            ->assertActionHasUrl('giftCards', GiftCards::getUrl());
+    }
+
     public function test_it_needs_the_pickup_day_permission(): void
     {
         $family = $this->family();

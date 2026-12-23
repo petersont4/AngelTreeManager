@@ -74,7 +74,7 @@ class Homepage extends Page
             [BagReady::canAccess(), 'Bag ready', 'Scan a bag tag once the bag is packed', Heroicon::OutlinedShoppingBag, BagReady::getUrl()],
             [CheckIn::canAccess(), 'Check-in', 'Scan appointment cards and call the next number', Heroicon::OutlinedClipboardDocumentCheck, CheckIn::getUrl()],
             [UpNext::canAccess(), 'Up next', 'Check the ID of whoever was called', Heroicon::OutlinedIdentification, UpNext::getUrl()],
-            [GiftCards::canAccess(), 'Gift cards', 'Give the gift card and get a signature', Heroicon::OutlinedCreditCard, GiftCards::getUrl()],
+            [GiftCards::canAccess(), 'Gift cards', 'Give the gift card, and mark the bag as picked up', Heroicon::OutlinedCreditCard, GiftCards::getUrl()],
         ];
 
         return collect($workflows)
