@@ -1,7 +1,7 @@
 /**
  * Reads the barcode on the back of a US or Canadian driver's license or ID card.
  *
- * Everything happens in the browser: the photo is never uploaded, and only the
+ * Everything happens in the browser: the picture is never uploaded, and only the
  * name and address are taken from the barcode. The rest is thrown away.
  */
 
@@ -31,31 +31,29 @@ function loadReader() {
 }
 
 // The library only reads this kind of barcode when it is within a few degrees of
-// level, and nobody holds a phone that straight. So the photo is tried at two
-// sizes, turned a little further each time.
-const SIZES = [1600, 2600]
+// level, and nobody holds a card or a phone that straight. So the picture is
+// tried several times, turned a little further each time.
 const ANGLES = [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]
 
-/** @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when no ID barcode was found */
+/**
+ * Read a photo.
+ *
+ * @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when no ID barcode was found
+ */
 export async function readId(photo) {
     const { readBarcodes } = await loadReader()
     const image = await createImageBitmap(photo)
 
     try {
-        for (const size of SIZES) {
+        for (const size of [1600, 2600]) {
+            const scale = Math.min(1, size / Math.max(image.width, image.height))
+
             for (const angle of ANGLES) {
-                const barcodes = await readBarcodes(turn(image, size, angle), {
-                    formats: ['PDF417'],
-                    tryHarder: true,
-                    textMode: 'Plain',
-                })
+                const picture = draw(image, image.width, image.height, image.width * scale, image.height * scale, scale, angle)
+                const details = await read(readBarcodes, picture)
 
-                for (const barcode of barcodes) {
-                    const details = parseId(barcode.text)
-
-                    if (details) {
-                        return details
-                    }
+                if (details) {
+                    return details
                 }
             }
         }
@@ -66,19 +64,56 @@ export async function readId(photo) {
     return null
 }
 
-/** Draw the photo with its longest side at the given size, turned by some degrees. */
-function turn(image, size, degrees) {
-    const scale = Math.min(1, size / Math.max(image.width, image.height))
+/**
+ * Watch a camera until an ID is held up to it, or until the signal is aborted.
+ *
+ * @param {HTMLVideoElement} video already playing
+ * @param {AbortSignal} signal
+ * @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when aborted
+ */
+export async function watchForId(video, signal) {
+    const { readBarcodes } = await loadReader()
+
+    for (let turn = 0; ! signal.aborted; turn++) {
+        const { videoWidth: width, videoHeight: height } = video
+        const angle = ANGLES[turn % ANGLES.length]
+
+        if (width) {
+            // Look at the whole picture, then at the middle of it doubled in size:
+            // webcams have few pixels to spare for the barcode's narrow bars.
+            const details = await read(readBarcodes, draw(video, width, height, width, height, 1, angle))
+                ?? await read(readBarcodes, draw(video, width, height, width * 1.3, height * 1.3, 2, angle))
+
+            if (details && ! signal.aborted) {
+                return details
+            }
+        }
+
+        // Let the page draw the next frame of the preview.
+        await new Promise((resolve) => setTimeout(resolve, 30))
+    }
+
+    return null
+}
+
+async function read(readBarcodes, picture) {
+    const barcodes = await readBarcodes(picture, { formats: ['PDF417'], tryHarder: true, textMode: 'Plain' })
+
+    return barcodes.map((barcode) => parseId(barcode.text)).find(Boolean) ?? null
+}
+
+/** Draw the middle of a photo or video on a canvas of the given size, scaled and turned by some degrees. */
+function draw(source, sourceWidth, sourceHeight, width, height, scale, degrees) {
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(image.width * scale)
-    canvas.height = Math.round(image.height * scale)
+    canvas.width = Math.round(width)
+    canvas.height = Math.round(height)
 
     const context = canvas.getContext('2d', { willReadFrequently: true })
     context.translate(canvas.width / 2, canvas.height / 2)
     context.rotate((degrees * Math.PI) / 180)
     context.scale(scale, scale)
     context.imageSmoothingQuality = 'high'
-    context.drawImage(image, -image.width / 2, -image.height / 2)
+    context.drawImage(source, -sourceWidth / 2, -sourceHeight / 2)
 
     return context.getImageData(0, 0, canvas.width, canvas.height)
 }
