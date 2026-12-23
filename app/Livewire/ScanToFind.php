@@ -2,14 +2,18 @@
 
 namespace App\Livewire;
 
+use App\Filament\Resources\ForgottenAngels\ForgottenAngelResource;
 use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Tags\TagResource;
+use App\Models\ForgottenAngel;
 use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\Wish;
+use App\Support\Barcode;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 
 /** The camera button next to the search bar, on phones and tablets. Goes straight to what was scanned. */
@@ -17,6 +21,12 @@ class ScanToFind extends Component
 {
     public function goToCode(string $code): void
     {
+        if ($this->findForgottenAngel($code) !== null) {
+            $this->redirect(ForgottenAngelResource::getUrl(parameters: ['search' => Barcode::plain($code)]));
+
+            return;
+        }
+
         $found = $this->findHousehold($code) ?? $this->findTag($code);
 
         // The same answer for a code that does not exist and one this person may not see.
@@ -58,6 +68,16 @@ class ScanToFind extends Component
 
         return $year && TagResource::canViewAny()
             ? Wish::query()->forYear($year)->whereCode($code)->first()
+            : null;
+    }
+
+    /** By the tag of a spare gift. */
+    private function findForgottenAngel(string $code): ?ForgottenAngel
+    {
+        $year = ProgramYear::current();
+
+        return $year && ForgottenAngelResource::canViewAny()
+            ? ForgottenAngel::query()->forYear($year)->whereHas('tags', fn (Builder $query) => $query->whereCode($code))->first()
             : null;
     }
 }

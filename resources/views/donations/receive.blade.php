@@ -27,6 +27,47 @@
                 <div class="receive-buttons">
                     <x-filament::button wire:click="next">Scan the next tag</x-filament::button>
                 </div>
+            @elseif ($forgottenAngelTag)
+                @php($angel = $forgottenAngelTag->forgottenAngel)
+                <x-filament::section>
+                    <div class="receive-stack">
+                        <div>
+                            <p class="receive-number">Forgotten Angel</p>
+                            <p class="receive-wish">{{ $angel->wish }}</p>
+                        </div>
+                        <p class="receive-details">
+                            <span>{{ $angel->person() }}</span>
+                            <span>Code: {{ Barcode::readable($code) }}</span>
+                        </p>
+
+                        @if ($forgottenAngelTag->received_at)
+                            <x-filament::callout
+                                color="warning"
+                                icon="heroicon-o-exclamation-triangle"
+                                heading="This gift was already received"
+                                :description="$when($forgottenAngelTag->received_at).', by '.$forgottenAngelTag->receivedBy->name.'. It is not counted again.'"
+                            />
+                            <div class="receive-buttons">
+                                <x-filament::button wire:click="next">Scan the next tag</x-filament::button>
+                                <x-filament::button color="gray" wire:click="undo" wire:confirm="Mark this gift as not received?">That was a mistake, undo it</x-filament::button>
+                            </div>
+                        @else
+                            @if ($angel->printRun->isCancelled())
+                                <x-filament::callout
+                                    color="warning"
+                                    icon="heroicon-o-exclamation-triangle"
+                                    heading="The printing of this tag was cancelled"
+                                    description="If the gift is here, it can still be received."
+                                />
+                            @endif
+                            <p>A spare gift, not meant for one particular child. It goes with the other spare gifts.</p>
+                            <div class="receive-buttons">
+                                <x-filament::button color="success" icon="heroicon-o-check" wire:click="complete">Received</x-filament::button>
+                                <x-filament::button color="gray" wire:click="next">Skip</x-filament::button>
+                            </div>
+                        @endif
+                    </div>
+                </x-filament::section>
             @elseif ($wish)
                 <x-filament::section>
                     <div class="receive-stack">

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use App\Filament\Resources\ForgottenAngels\ForgottenAngelResource;
 use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\ProgramYears\ProgramYearResource;
 use App\Filament\Resources\Tags\TagResource;
@@ -69,6 +70,7 @@ class Homepage extends Page
         $workflows = [
             [$user->can(Permission::ManageHouseholds->value), 'Print appointment cards', 'Blank cards to fill in at interviews', Heroicon::OutlinedDocumentText, HouseholdResource::getUrl(parameters: ['action' => 'blankForms'])],
             [$canPrint, 'Print gift tags', 'Choose a location and how many', Heroicon::OutlinedTag, TagResource::getUrl(parameters: ['action' => 'printPendingTags'])],
+            [$canPrint, 'Print Forgotten Angel tags', 'For spare gifts, to use where something is missing', Heroicon::OutlinedSparkles, ForgottenAngelResource::getUrl(parameters: ['action' => 'printForgottenAngels'])],
             [ReceiveDonations::canAccess(), 'Receive donations', 'Scan the tags on gifts that come back', Heroicon::OutlinedGift, ReceiveDonations::getUrl()],
             [$canPrint && $user->can('viewAny', Household::class), 'Print bag tags', 'For every bag that has none yet', Heroicon::OutlinedPrinter, HouseholdResource::getUrl(parameters: ['action' => 'printNewBagTags'])],
             [BagReady::canAccess(), 'Bag ready', 'Scan a bag tag once the bag is packed', Heroicon::OutlinedShoppingBag, BagReady::getUrl()],

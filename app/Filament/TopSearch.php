@@ -3,6 +3,7 @@
 namespace App\Filament;
 
 use App\Filament\Pages\DefaultColors;
+use App\Filament\Resources\ForgottenAngels\ForgottenAngelResource;
 use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Locations\LocationResource;
 use App\Filament\Resources\ProgramYears\ProgramYearResource;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Tags\TagResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Child;
+use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\PrintRun;
@@ -45,6 +47,7 @@ class TopSearch implements GlobalSearchProvider
             ->category('Children', $year ? $this->children($year, $query) : [])
             ->category('Households', $year ? $this->households($year, $query) : [])
             ->category('Tags', $year ? $this->tags($year, $query) : [])
+            ->category('Forgotten Angel tags', $year ? $this->forgottenAngelTags($year, $query) : [])
             ->category('Locations', $this->fromResource(LocationResource::class, $query))
             ->category('Users', $this->fromResource(UserResource::class, $query))
             ->category('Settings', $this->settings($query));
@@ -130,6 +133,35 @@ class TopSearch implements GlobalSearchProvider
                     'Wish' => $wish->description,
                     'Sent to' => $wish->allPrintRuns->first(fn (PrintRun $run) => ! $run->isCancelled())?->location->name ?? 'Not printed yet',
                     'Note' => PrintRun::whyOutdated($wish, $search),
+                ]),
+            ));
+    }
+
+    /**
+     * By code only, like the other tags.
+     *
+     * @return Collection<int, GlobalSearchResult>
+     */
+    private function forgottenAngelTags(ProgramYear $year, string $search): Collection
+    {
+        if (! ForgottenAngelResource::canGloballySearch()) {
+            return collect();
+        }
+
+        return ForgottenAngelTag::query()
+            ->with('forgottenAngel.printRun.location')
+            ->whereCode($search)
+            ->whereHas('forgottenAngel', fn (Builder $query) => $query->forYear($year))
+            ->get()
+            ->map(fn (ForgottenAngelTag $tag) => new GlobalSearchResult(
+                title: 'Forgotten Angel tag',
+                url: ForgottenAngelResource::getUrl(parameters: ['search' => $tag->tag_code]),
+                details: array_filter([
+                    'For' => $tag->forgottenAngel->person(),
+                    'Wish' => $tag->forgottenAngel->wish,
+                    'Sent to' => $tag->forgottenAngel->printRun->location->name,
+                    'Received' => $tag->received_at?->format('M j, Y'),
+                    'Note' => $tag->forgottenAngel->printRun->isCancelled() ? 'This tag\'s printing was cancelled.' : null,
                 ]),
             ));
     }

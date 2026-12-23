@@ -4,8 +4,8 @@ Open source software for running an angel tree program: household registration,
 gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
-setup, household registration with automatic pickup times, gift tags and bag tags with a
-print log, receiving donations and marking bags ready by scanning, a list of the tags
+setup, household registration with automatic pickup times, gift tags, "Forgotten Angel"
+tags for spare gifts and bag tags with a print log, receiving donations and marking bags ready by scanning, a list of the tags
 that are not returned, checking households in and calling them up on pickup day, gift
 cards with a signature, and a display for the warehouse.
 
@@ -138,7 +138,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Household`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Household`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `ForgottenAngel` (tags for spare gifts), `ForgottenAngelTag` (one copy of them), `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |

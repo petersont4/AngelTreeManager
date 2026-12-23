@@ -6,6 +6,7 @@ use App\Enums\TagStepType;
 use App\Filament\Pages\CheckIn;
 use App\Filament\Pages\GiftCards;
 use App\Filament\Pages\TagsNotReturned;
+use App\Filament\Resources\ForgottenAngels\Pages\ListForgottenAngels;
 use App\Filament\Resources\Households\Pages\ListHouseholds;
 use App\Filament\Resources\Locations\Pages\ListLocations;
 use App\Filament\Resources\PrintRuns\Pages\ListPrintRuns;
@@ -14,6 +15,7 @@ use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\WaitingRoomVideos\Pages\ManageWaitingRoomVideos;
+use App\Filament\Widgets\ForgottenAngelsStillOut;
 use App\Models\Child;
 use App\Models\Household;
 use App\Models\Location;
@@ -89,6 +91,8 @@ class SortListsTest extends TestCase
             'households' => [ListHouseholds::class],
             'tags' => [ListTags::class],
             'tags not returned' => [TagsNotReturned::class],
+            'Forgotten Angel tags' => [ListForgottenAngels::class],
+            'Forgotten Angel tags not returned' => [ForgottenAngelsStillOut::class],
             'print log' => [ListPrintRuns::class],
             'locations' => [ListLocations::class],
             'program years' => [ListProgramYears::class],
@@ -101,6 +105,9 @@ class SortListsTest extends TestCase
     #[DataProvider('lists')]
     public function test_every_column_has_a_heading_that_sorts(string $page): void
     {
+        // That list is left out while there is nothing on it.
+        PrintRun::startForgottenAngels($this->year, Location::factory()->create(), $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 1);
+
         $list = Livewire::test($page);
 
         foreach ($list->instance()->getTable()->getColumns() as $name => $column) {
@@ -226,9 +233,39 @@ class SortListsTest extends TestCase
 
         $three = $this->print($location, ...$wishes);
         $two = PrintRun::startBags($this->year, $this->admin, Household::query()->limit(2)->get());
+        $four = PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 4);
         $one = $this->print($location, $wishes[0]);
 
-        $this->assertSorts(Livewire::test(ListPrintRuns::class), 'printed', [$one, $two, $three]);
+        $this->assertSorts(Livewire::test(ListPrintRuns::class), 'printed', [$one, $two, $three, $four]);
+    }
+
+    public function test_forgotten_angel_tags_sort_by_what_each_column_shows(): void
+    {
+        [$bank, $mall] = [Location::factory()->create(['name' => 'bank']), Location::factory()->create(['name' => 'Mall'])];
+        $print = fn (Location $location, ?string $gender, string $age, string $wish, int $received) => tap(
+            PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => $gender, 'age' => $age, 'wish' => $wish], 3)->forgottenAngel,
+            fn ($angel) => $angel->tags->take($received)->each->receive($this->admin),
+        );
+
+        $girl = $print($mall, 'girl', '6 to 8', 'art set', 1);
+        $boy = $print($mall, 'boy', '10', 'Ball', 0);
+        $any = $print($bank, null, '9 to 12', 'Car', 2);
+
+        $list = Livewire::test(ListForgottenAngels::class)->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true);
+        $this->assertSorts($list, 'wish', [$girl, $boy, $any]);
+        $this->assertSorts($list, 'person', [$any, $boy, $girl]);
+        $this->assertSorts($list, 'received', [$boy, $girl, $any]);
+        $list->sortTable('printRun.location.name', 'desc')->assertCanSeeTableRecords([$boy, $girl, $any]);
+
+        // Within each location.
+        Livewire::test(ForgottenAngelsStillOut::class)
+            ->sortTable('out')->assertCanSeeTableRecords([$any, $girl, $boy], inOrder: true)
+            ->sortTable('out', 'desc')->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true)
+            ->assertTableColumnHidden('printRun.location.name');
+
+        // Without the groups, across all of them.
+        $list = Livewire::test(ForgottenAngelsStillOut::class, ['isGrouped' => false])->assertTableColumnVisible('printRun.location.name');
+        $this->assertSorts($list, 'out', [$any, $girl, $boy]);
     }
 
     public function test_program_years_sort_by_their_first_pickup_day(): void

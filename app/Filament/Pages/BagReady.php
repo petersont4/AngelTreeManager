@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\PaperForm;
 use App\Models\Wish;
@@ -177,6 +178,7 @@ class BagReady extends Page
             return match (true) {
                 PaperForm::findByCode($code) !== null => 'That is an appointment card. Scan the tag on the bag.',
                 Wish::findByTagCode($code) !== null => 'That is a gift tag. Scan the tag on the bag.',
+                ForgottenAngelTag::findByCode($code) !== null => 'That is a Forgotten Angel tag, for a spare gift. Scan the tag on the bag.',
                 default => 'That is not a bag tag. Check the code under the barcode. It starts with BAG.',
             };
         }

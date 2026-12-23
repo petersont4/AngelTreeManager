@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Gender;
+use App\Filament\Resources\ForgottenAngels\ForgottenAngelResource;
+use App\Filament\Resources\Tags\TagResource;
 use App\Models\Child;
+use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\PrintRun;
 use App\Models\TagLayout;
@@ -19,6 +22,10 @@ class TagSheetController extends Controller
     {
         if ($printRun->isForBags()) {
             return $this->bagTags($printRun);
+        }
+
+        if ($printRun->forgottenAngel !== null) {
+            return $this->forgottenAngelTags($printRun);
         }
 
         return $this->sheets(
@@ -45,14 +52,34 @@ class TagSheetController extends Controller
     }
 
     /** @param  list<list<array<string, string>>>  $sheets */
-    private function sheets(array $sheets, string $title, bool $isTest = false): View
+    private function sheets(array $sheets, string $title, bool $isTest = false, ?string $back = null): View
     {
         return view('print.tags', [
             'sheets' => $sheets,
             'title' => $title,
             'isTest' => $isTest,
+            'back' => $back ?? TagResource::getUrl(),
             'layout' => TagLayout::current(),
         ]);
+    }
+
+    /** The same tag over and over, each with its own code. */
+    private function forgottenAngelTags(PrintRun $printRun): View
+    {
+        $angel = $printRun->forgottenAngel;
+
+        $tags = $angel->tags->map(fn (ForgottenAngelTag $tag) => [
+            'heading' => 'Forgotten Angel',
+            'person' => $angel->person(),
+            'wish' => $angel->wish,
+            ...$this->barcode($tag->tag_code),
+        ]);
+
+        return $this->sheets(
+            $tags->chunk(PrintRun::TAGS_PER_SHEET)->map(fn ($sheet) => $sheet->values()->all())->values()->all(),
+            title: "Forgotten Angel tags for {$printRun->location->name}",
+            back: ForgottenAngelResource::getUrl(),
+        );
     }
 
     /** One page for each household's bag. Donors never see these, so they can say whose it is. */
