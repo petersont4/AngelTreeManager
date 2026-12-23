@@ -184,7 +184,7 @@ class ReceiveDonationsTest extends TestCase
     {
         $this->get('/receive-donations')->assertOk()->assertSee('Scan gift tags');
 
-        $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
+        $this->actingAs(User::factory()->create()->givePermissionTo('locations.view'));
         $this->get('/receive-donations')->assertForbidden();
 
         $this->actingAs(User::factory()->create()->assignRole(Role::findOrCreate('Receiver')->givePermissionTo('donations.receive')));

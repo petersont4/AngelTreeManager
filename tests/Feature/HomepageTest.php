@@ -113,10 +113,21 @@ class HomepageTest extends TestCase
         ];
     }
 
-    public function test_people_with_nothing_to_start_are_pointed_to_the_menu(): void
+    public function test_volunteers_see_the_two_workflows_they_help_with(): void
     {
         $this->setUpYear();
         $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
+
+        $html = Livewire::test(Homepage::class)->html();
+
+        preg_match_all('/<strong>([^<]+)<\/strong>/', $html, $buttons);
+        $this->assertSame(['Receive donations', 'Bag ready'], $buttons[1]);
+    }
+
+    public function test_people_with_nothing_to_start_are_pointed_to_the_menu(): void
+    {
+        $this->setUpYear();
+        $this->actingWith(Permission::ViewLocations);
 
         $this->get('/')->assertOk()->assertSee('Nothing to start here');
     }
