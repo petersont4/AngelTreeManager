@@ -96,17 +96,17 @@ class PrintRun extends Model
     }
 
     /**
-     * Print up to this many bag tags for families that have none yet.
+     * Print a bag tag for every family that has none yet.
      *
      * @return self|null Null when every finished registration has one.
      */
-    public static function startWithNewBags(ProgramYear $year, User $user, int $limit): ?self
+    public static function startWithNewBags(ProgramYear $year, User $user): ?self
     {
-        return DB::transaction(function () use ($year, $user, $limit) {
+        return DB::transaction(function () use ($year, $user) {
             // Lock the year, so two people printing together cannot both take the same families.
             ProgramYear::query()->lockForUpdate()->findOrFail($year->id);
 
-            $families = $year->families()->withoutBagTag()->orderBy('number')->limit($limit)->get();
+            $families = $year->families()->withoutBagTag()->orderBy('number')->get();
 
             return $families->isEmpty() ? null : self::startBags($year, $user, $families);
         });
