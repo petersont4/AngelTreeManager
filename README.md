@@ -61,7 +61,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Wish`, `HouseholdMember`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `ChildNote`, `Wish`, `HouseholdMember`, `Location`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Policies` | Who may do what |
 | `app/Filament` | The staff screens |

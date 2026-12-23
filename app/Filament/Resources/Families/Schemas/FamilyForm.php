@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Families\Schemas;
 use App\Enums\Gender;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
+use App\Models\ChildNote;
 use App\Models\Family;
 use App\Models\ProgramYear;
 use Closure;
@@ -20,11 +21,8 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /** The questions in the family interview. */
 class FamilyForm
@@ -34,7 +32,7 @@ class FamilyForm
         return $schema
             ->components([
                 Section::make('Registration')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
                     ->columnSpanFull()
                     ->hiddenOn('create')
                     ->schema(self::registrationEntries()),
@@ -47,7 +45,7 @@ class FamilyForm
                     ->columnSpanFull()
                     ->schema([self::childrenField()]),
                 Section::make('Others in the household')
-                    ->description('Anyone else who lives there. Leave out the guardian and the children above.')
+                    ->description('Anyone else who lives at this address. Leave out the guardian and the children above.')
                     ->columnSpanFull()
                     ->schema([self::householdMembersField()]),
                 Section::make('Notes')
@@ -75,6 +73,11 @@ class FamilyForm
                 ->label('Pickup appointment')
                 ->dateTime('D, M j, Y \a\t g:i A')
                 ->placeholder('Given when the registration is finished'),
+            TextEntry::make('previousFamily.full_number')
+                ->label('Earlier record')
+                ->visible(fn (?Family $record) => $record?->previous_family_id !== null)
+                ->url(fn (Family $record) => FamilyResource::getUrl('view', ['record' => $record->previousFamily]))
+                ->color('primary'),
         ];
     }
 
@@ -82,43 +85,26 @@ class FamilyForm
     private static function familyFields(): array
     {
         return [
-            Select::make('previous_family_id')
-                ->label('Have they registered in an earlier year?')
-                ->validationAttribute('earlier registration')
-                ->placeholder('Search by name, phone or family number')
-                ->helperText('This only links the two records. Nothing is copied from the old one.')
-                ->searchable()
-                ->getSearchResultsUsing(fn (string $search, $livewire) => self::earlierFamilies($livewire)
-                    ->search($search)
-                    ->limit(30)
-                    ->get()
-                    ->mapWithKeys(fn (Family $family) => [$family->id => self::describe($family)])
-                    ->all())
-                ->getOptionLabelUsing(fn ($value, $livewire) => ($family = self::earlierFamilies($livewire)->find($value))
-                    ? self::describe($family)
-                    : null)
-                ->hintAction(Action::make('openEarlier')
-                    ->label('Open the old record')
-                    ->visible(fn (Get $get) => filled($get('previous_family_id')))
-                    ->url(fn (Get $get) => FamilyResource::getUrl('view', ['record' => $get('previous_family_id')]))
-                    ->openUrlInNewTab())
-                ->live()
-                // The children were matched to the family that is no longer selected.
-                ->afterStateUpdated(function (Get $get, Set $set) {
-                    foreach (array_keys($get('children') ?? []) as $key) {
-                        $set("children.{$key}.previous_child_id", null);
-                    }
-                })
-                ->columnSpanFull(),
             View::make('families.scan-id')
                 ->hiddenOn('view')
                 ->columnSpanFull(),
-            TextInput::make('guardian_name')
-                ->label('Guardian\'s name')
-                ->validationAttribute('guardian\'s name')
+            TextInput::make('guardian_first_name')
+                ->label('Guardian\'s first name')
+                ->validationAttribute('guardian\'s first name')
                 ->required()
-                ->maxLength(255)
-                ->columnSpanFull(),
+                ->trim()
+                ->maxLength(255),
+            TextInput::make('guardian_last_name')
+                ->label('Guardian\'s last name')
+                ->validationAttribute('guardian\'s last name')
+                ->required()
+                ->trim()
+                ->maxLength(255),
+            self::neededToFinish(TextInput::make('guardian_relationship'))
+                ->label('Relationship to the children')
+                ->validationAttribute('relationship')
+                ->placeholder('Mother, grandparent')
+                ->maxLength(255),
             self::neededToFinish(TextInput::make('address'))
                 ->maxLength(255)
                 ->columnSpanFull(),
@@ -151,11 +137,17 @@ class FamilyForm
             ->addActionLabel('Add another child')
             ->deleteAction(fn (Action $action) => $action->requiresConfirmation())
             ->itemLabel(fn (Schema $item, array $state) => trim(
-                ($item->getRecord() instanceof Child ? $item->getRecord()->full_number.' ' : '').($state['name'] ?? ''),
+                ($item->getRecord() instanceof Child ? $item->getRecord()->full_number.' ' : '').($state['first_name'] ?? '').' '.($state['last_name'] ?? ''),
             ) ?: 'New child')
             ->schema([
-                TextInput::make('name')
+                TextInput::make('first_name')
                     ->required()
+                    ->trim()
+                    ->maxLength(255)
+                    ->live(onBlur: true)
+                    ->columnSpan(['default' => 'full', 'md' => 3]),
+                self::neededToFinish(TextInput::make('last_name'))
+                    ->trim()
                     ->maxLength(255)
                     ->live(onBlur: true)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
@@ -168,10 +160,10 @@ class FamilyForm
                         ? Text::make('Over the age limit of '.self::programYear($livewire)->child_age_limit)
                             ->color('warning')
                         : 'Use 0 for a baby under one')
-                    ->columnSpan(['default' => 'full', 'md' => 1]),
+                    ->columnSpan(['default' => 'full', 'md' => 3]),
                 self::neededToFinish(Select::make('gender'))
                     ->options(Gender::class)
-                    ->columnSpan(['default' => 'full', 'md' => 2]),
+                    ->columnSpan(['default' => 'full', 'md' => 3]),
                 self::neededToFinish(TextInput::make('shirt_size'))
                     ->placeholder('4T, Youth M')
                     ->maxLength(255)
@@ -206,18 +198,32 @@ class FamilyForm
                             ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath())),
                     )
                     ->columnSpanFull(),
-                Select::make('previous_child_id')
-                    ->label('Which child were they in the old record?')
-                    ->validationAttribute('child in the old record')
-                    ->options(fn (Get $get) => Child::query()
-                        ->where('family_id', $get('../../previous_family_id'))
-                        ->orderBy('number')
-                        ->pluck('name', 'id'))
-                    ->visible(fn (Get $get) => filled($get('../../previous_family_id')))
-                    // Saved while hidden too, so removing the family link also removes this one.
-                    ->dehydratedWhenHidden()
-                    ->columnSpanFull(),
+                self::childNotesField(),
             ]);
+    }
+
+    private static function childNotesField(): Repeater
+    {
+        return Repeater::make('notes')
+            ->relationship()
+            ->defaultItems(0)
+            ->addActionLabel('Add a note')
+            ->deleteAction(fn (Action $action) => $action->requiresConfirmation())
+            ->itemLabel(function (Schema $item) {
+                $note = $item->getRecord();
+
+                return $note instanceof ChildNote
+                    ? collect([$note->created_at->format('M j, Y, g:i A'), $note->user?->name])->filter()->join(', ')
+                    : 'New note';
+            })
+            ->schema([
+                Textarea::make('body')
+                    ->hiddenLabel()
+                    ->validationAttribute('note')
+                    ->required()
+                    ->rows(2),
+            ])
+            ->columnSpanFull();
     }
 
     private static function householdMembersField(): Repeater
@@ -252,10 +258,6 @@ class FamilyForm
                     ->email()
                     ->maxLength(255)
                     ->columnSpan(['default' => 'full', 'md' => 3]),
-                TextInput::make('address')
-                    ->placeholder('Same as the family')
-                    ->maxLength(255)
-                    ->columnSpanFull(),
             ]);
     }
 
@@ -290,25 +292,5 @@ class FamilyForm
         $limit = self::programYear($livewire)->child_age_limit;
 
         return $limit !== null && is_numeric($age) && $age > $limit;
-    }
-
-    /** @return Builder<Family> */
-    private static function earlierFamilies(Page $livewire): Builder
-    {
-        return Family::query()
-            ->with('programYear')
-            ->withCount('children')
-            ->whereHas('programYear', fn (Builder $query) => $query->where('year', '<', self::programYear($livewire)->year))
-            ->latest('id');
-    }
-
-    private static function describe(Family $family): string
-    {
-        return collect([
-            $family->full_number,
-            $family->guardian_name,
-            $family->phone,
-            $family->children_count.' '.Str::plural('child', $family->children_count),
-        ])->filter()->join(', ');
     }
 }

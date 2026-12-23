@@ -36,7 +36,7 @@ function loadReader() {
 const SIZES = [1600, 2600]
 const ANGLES = [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]
 
-/** @returns {Promise<{name: string, address: string} | null>} null when no ID barcode was found */
+/** @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when no ID barcode was found */
 export async function readId(photo) {
     const { readBarcodes } = await loadReader()
     const image = await createImageBitmap(photo)
@@ -113,7 +113,8 @@ export function parseId(text) {
     const street = [value('DAG'), value('DAH')].filter(Boolean).join(' ')
 
     const details = {
-        name: capitalize([firstName, lastName].filter(Boolean).join(' ')),
+        firstName: capitalize(firstName),
+        lastName: capitalize(lastName),
         address: [
             capitalize(street),
             capitalize(value('DAI')),
@@ -121,7 +122,7 @@ export function parseId(text) {
         ].filter(Boolean).join(', '),
     }
 
-    return details.name || details.address ? details : null
+    return Object.values(details).some(Boolean) ? details : null
 }
 
 /** Cards are printed in capitals: MARY-ANN O'NEIL becomes Mary-Ann O'Neil. */

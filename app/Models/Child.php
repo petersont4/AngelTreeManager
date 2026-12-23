@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** A child in one year's registration. Numbered in order across all families of the year. */
-#[Fillable(['previous_child_id', 'name', 'age', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
+#[Fillable(['first_name', 'last_name', 'age', 'gender', 'shirt_size', 'pants_size', 'shoe_size'])]
 class Child extends Model
 {
     /** Each wish becomes one tag. */
@@ -54,6 +54,17 @@ class Child extends Model
     public function wishes(): HasMany
     {
         return $this->hasMany(Wish::class)->orderBy('position');
+    }
+
+    /** @return HasMany<ChildNote, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(ChildNote::class)->orderBy('id');
+    }
+
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}"));
     }
 
     /** The number people see, such as 27001-0001: the year and family, then the child. */

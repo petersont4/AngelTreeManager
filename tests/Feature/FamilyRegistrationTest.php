@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
+use App\Filament\Resources\Families\Pages\ShowPickupDetails;
 use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Filament\Resources\ProgramYears\Pages\EditProgramYear;
 use App\Models\Child;
@@ -13,6 +14,7 @@ use App\Models\ProgramYear;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -46,7 +48,8 @@ class FamilyRegistrationTest extends TestCase
     private function child(array $changes = []): array
     {
         return [
-            'name' => 'Ana',
+            'first_name' => 'Ana',
+            'last_name' => 'Example',
             'age' => 6,
             'gender' => 'girl',
             'shirt_size' => '6',
@@ -61,7 +64,9 @@ class FamilyRegistrationTest extends TestCase
     private function answers(array $changes = []): array
     {
         return [
-            'guardian_name' => 'Maria Example',
+            'guardian_first_name' => 'Maria',
+            'guardian_last_name' => 'Example',
+            'guardian_relationship' => 'Mother',
             'address' => '1 Test Street',
             'phone' => '555-0100',
             'id_checked' => true,
@@ -84,8 +89,8 @@ class FamilyRegistrationTest extends TestCase
     {
         Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
-                'children' => [$this->child(), $this->child(['name' => 'Ben', 'gender' => 'boy'])],
-                'householdMembers' => [['name' => 'Rosa', 'age' => 70, 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com', 'address' => null]],
+                'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
+                'householdMembers' => [['name' => 'Rosa', 'age' => 70, 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
             ->assertHasNoFormErrors()
@@ -94,6 +99,7 @@ class FamilyRegistrationTest extends TestCase
         $family = Family::sole();
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
+        $this->assertSame('Mother', $family->guardian_relationship);
         $this->assertSame(['27001-0001', '27001-0002'], $family->children->map->full_number->all());
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
         $this->assertSame('555-0101', $family->householdMembers->sole()->phone);
@@ -118,12 +124,12 @@ class FamilyRegistrationTest extends TestCase
 
         // Every time is taken, so the fifth family is kept as unfinished.
         Livewire::test(CreateFamily::class)
-            ->fillForm($this->answers(['guardian_name' => 'Fifth']))
+            ->fillForm($this->answers(['guardian_first_name' => 'Fifth']))
             ->call('finish')
             ->assertNotified('There are no open pickup times left')
             ->assertRedirect('/families');
 
-        $fifth = Family::firstWhere('guardian_name', 'Fifth');
+        $fifth = Family::firstWhere('guardian_first_name', 'Fifth');
         $this->assertFalse($fifth->isComplete());
         $this->assertNull($fifth->pickup_at);
 
@@ -143,9 +149,9 @@ class FamilyRegistrationTest extends TestCase
     public function test_an_unfinished_interview_can_be_saved_and_finished_later(): void
     {
         Livewire::test(CreateFamily::class)
-            ->fillForm(['guardian_name' => 'Maria Example', 'children' => [['name' => 'Ana']]])
+            ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'children' => [['first_name' => 'Ana']]])
             ->call('finish')
-            ->assertHasFormErrors(['address', 'phone', 'id_checked', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
+            ->assertHasFormErrors(['guardian_relationship', 'address', 'phone', 'id_checked', 'children.0.last_name', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect('/families');
@@ -162,7 +168,7 @@ class FamilyRegistrationTest extends TestCase
             ->call('finish')
             ->assertHasFormErrors(['address'])
             ->fillForm([
-                'address' => '1 Test Street', 'phone' => '555-0100', 'id_checked' => true,
+                'guardian_relationship' => 'Mother', 'address' => '1 Test Street', 'phone' => '555-0100', 'id_checked' => true,
                 'children' => ["record-{$childId}" => $this->child(['wishes' => [
                     "record-{$wishIds[0]}" => ['description' => 'Art set'],
                     "record-{$wishIds[1]}" => ['description' => 'Soccer ball'],
@@ -182,7 +188,7 @@ class FamilyRegistrationTest extends TestCase
     public function test_an_interview_can_be_saved_before_getting_to_the_children(): void
     {
         Livewire::test(CreateFamily::class)
-            ->fillForm(['guardian_name' => 'Maria Example'])
+            ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example'])
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -208,6 +214,26 @@ class FamilyRegistrationTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame(['Bicycle', 'Remote control car'], Family::sole()->children->sole()->wishes->pluck('description')->all());
+    }
+
+    public function test_a_child_can_have_several_notes_added_over_time(): void
+    {
+        $family = $this->register(['children' => [$this->child(['notes' => [['body' => 'Allergic to wool'], ['body' => 'Loves horses']]])]]);
+        $child = $family->children->sole();
+        [$first, $second] = $child->notes;
+        $author = auth()->user();
+        $this->assertTrue($first->user->is($author));
+
+        $this->travel(3)->days();
+        $this->actingAs(User::factory()->create(['name' => 'Sam Later'])->assignRole('Staff'));
+        Livewire::test(EditFamily::class, ['record' => $family->id])
+            ->set("data.children.record-{$child->id}.notes.new", ['body' => 'Gift was swapped'])
+            ->call('finish')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(['Allergic to wool', 'Loves horses', 'Gift was swapped'], $child->notes()->pluck('body')->all());
+        $this->assertTrue($first->fresh()->user->is($author));
+        $this->get("/families/{$family->id}")->assertSee('Nov 5, 2027')->assertSee('Nov 8, 2027, 10:00 AM, Sam Later');
     }
 
     public function test_finishing_needs_at_least_one_child(): void
@@ -248,66 +274,93 @@ class FamilyRegistrationTest extends TestCase
             ->assertHasNoFormErrors();
     }
 
-    public function test_a_returning_family_is_linked_without_copying_anything(): void
+    private function startYear2028(): void
     {
-        $old = $this->register(['children' => [$this->child(), $this->child(['name' => 'Ben'])]]);
-        $stranger = $this->register();
-
         $this->travelTo('2028-11-05 10:00');
         $year = ProgramYear::factory()->create(['year' => 2028]);
         $year->pickupDays()->create(['date' => '2028-12-16', 'opens_at' => '09:00', 'closes_at' => '12:00']);
         $year->makeCurrent();
+    }
 
-        $children = [$this->child(['age' => 7, 'previous_child_id' => $old->children[0]->id])];
+    public function test_a_matching_name_is_offered_as_an_earlier_record_and_linked_once_confirmed(): void
+    {
+        $old = $this->register(['children' => [$this->child(), $this->child(['first_name' => 'Ben'])]]);
+        $this->register(['guardian_first_name' => 'Paul', 'children' => [$this->child(['first_name' => 'Cal'])]]);
+        $this->startYear2028();
 
-        // A child from another family cannot be picked.
-        Livewire::test(CreateFamily::class)
-            ->fillForm($this->answers(['previous_family_id' => $stranger->id]))
-            ->fillForm(['children' => $children])
-            ->call('finish')
-            ->assertHasFormErrors(['children.0.previous_child_id']);
+        $new = $this->register(['guardian_first_name' => 'MARIA', 'children' => [$this->child(['age' => 7]), $this->child(['first_name' => 'Dee'])]]);
 
-        Livewire::test(CreateFamily::class)
-            ->fillForm($this->answers(['previous_family_id' => $old->id]))
-            ->fillForm(['children' => $children])
-            ->call('finish')
-            ->assertHasNoFormErrors();
-        $new = Family::query()->latest('id')->first();
+        // Nothing is linked until someone says so.
+        $this->assertNull($new->previous_family_id);
+        $this->get("/families/{$new->id}/pickup")
+            ->assertSee('Has this family registered before?')->assertSee('27001')->assertDontSee('27002');
 
-        $this->assertSame('28001-0001', $new->children->sole()->full_number);
+        Livewire::test(ShowPickupDetails::class, ['record' => $new->id])
+            ->callAction(TestAction::make("sameAs{$old->id}")->schemaComponent(schema: 'content'))
+            ->assertRedirect("/families/{$new->id}/pickup");
+
+        $new = $new->fresh();
         $this->assertTrue($new->previousFamily->is($old));
-        $this->assertTrue($new->children->sole()->previousChild->is($old->children[0]));
+        $this->assertTrue($new->children[0]->previousChild->is($old->children[0]));
+        $this->assertNull($new->children[1]->previous_child_id);
         $this->assertSame(6, $old->children[0]->fresh()->age);
 
-        // Removing the family link removes the child links as well.
-        Livewire::test(EditFamily::class, ['record' => $new->id])
-            ->set('data.previous_family_id', null)
-            ->call('finish')
-            ->assertHasNoFormErrors();
-        $this->assertNull($new->fresh()->previous_family_id);
-        $this->assertNull($new->children()->sole()->previous_child_id);
+        $this->get("/families/{$new->id}/pickup")->assertDontSee('Has this family registered before?');
+        $this->get("/families/{$new->id}")->assertSee('Change the earlier record');
+        $this->get("/families/{$new->id}/pickup?earlier=1")->assertSee('Has this family registered before?');
 
         // Last year's record is history now.
         $this->get("/families/{$old->id}")->assertOk();
         $this->get("/families/{$old->id}/edit")->assertForbidden();
     }
 
-    public function test_only_earlier_years_can_be_linked(): void
+    public function test_saying_no_to_a_match_is_remembered(): void
     {
-        $sameYear = $this->register();
+        $this->register();
+        $this->startYear2028();
+        $new = $this->register();
 
-        Livewire::test(CreateFamily::class)
-            ->fillForm($this->answers(['previous_family_id' => $sameYear->id]))
-            ->call('finish')
-            ->assertHasFormErrors(['previous_family_id']);
+        Livewire::test(ShowPickupDetails::class, ['record' => $new->id])
+            ->callAction(TestAction::make('notTheSame')->schemaComponent(schema: 'content'));
+
+        $this->assertNull($new->fresh()->previous_family_id);
+        $this->get("/families/{$new->id}/pickup")->assertDontSee('Has this family registered before?');
+    }
+
+    public function test_a_child_with_the_same_name_is_also_a_match_but_only_in_earlier_years(): void
+    {
+        $old = $this->register();
+        $sameYear = $this->register();
+        $this->assertCount(0, $sameYear->possibleEarlierFamilies());
+
+        $this->startYear2028();
+        $byChild = $this->register(['guardian_first_name' => 'Jose']);
+        $this->assertEqualsCanonicalizing([$old->id, $sameYear->id], $byChild->possibleEarlierFamilies()->modelKeys());
+
+        $stranger = $this->register(['guardian_first_name' => 'Jose', 'children' => [$this->child(['first_name' => 'Zoe'])]]);
+        $this->assertCount(0, $stranger->possibleEarlierFamilies());
+        $this->get("/families/{$stranger->id}/pickup")->assertDontSee('Has this family registered before?');
+    }
+
+    public function test_a_family_from_several_years_is_offered_once(): void
+    {
+        $first = $this->register();
+        $this->startYear2028();
+        $second = $this->register();
+        $second->linkToEarlier($first);
+
+        $year = ProgramYear::factory()->create(['year' => 2029]);
+        $third = Family::factory()->for($year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
+
+        $this->assertSame([$second->id], $third->possibleEarlierFamilies()->modelKeys());
     }
 
     public function test_families_are_found_by_name_phone_child_or_number(): void
     {
-        $ana = $this->register(['guardian_name' => 'Maria Example', 'phone' => '555-0111']);
-        $ben = $this->register(['guardian_name' => 'Paul Sample', 'phone' => '555-0122', 'children' => [$this->child(['name' => 'Ben'])]]);
+        $ana = $this->register(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'phone' => '555-0111']);
+        $ben = $this->register(['guardian_first_name' => 'Paul', 'guardian_last_name' => 'Sample', 'phone' => '555-0122', 'children' => [$this->child(['first_name' => 'Ben'])]]);
 
-        foreach (['paul', '0122', 'ben', '27002', '27002-0002'] as $search) {
+        foreach (['paul', 'paul sam', 'ben exa', '0122', 'ben', '27002', '27002-0002'] as $search) {
             Livewire::test(ListFamilies::class)
                 ->searchTable($search)
                 ->assertCanSeeTableRecords([$ben])
@@ -350,9 +403,9 @@ class FamilyRegistrationTest extends TestCase
         $this->assertFalse(auth()->user()->can('delete', $finished));
 
         Livewire::test(CreateFamily::class)
-            ->fillForm(['guardian_name' => 'Mistake', 'children' => [['name' => 'X']]])
+            ->fillForm(['guardian_first_name' => 'Test', 'guardian_last_name' => 'Mistake', 'children' => [['first_name' => 'X']]])
             ->call('create');
-        Livewire::test(EditFamily::class, ['record' => Family::firstWhere('guardian_name', 'Mistake')->id])->callAction('delete');
+        Livewire::test(EditFamily::class, ['record' => Family::firstWhere('guardian_last_name', 'Mistake')->id])->callAction('delete');
 
         $this->assertSame(1, Child::count());
         $this->assertSame('27003-0003', $this->register()->children->sole()->full_number);
