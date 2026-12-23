@@ -2,12 +2,15 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\ColorScheme;
 use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
+use App\Filament\Pages\Colors;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
 use App\Models\PrintRun;
+use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -15,7 +18,9 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
+use Filament\Support\Facades\FilamentColor;
+use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -40,8 +45,16 @@ class AdminPanelProvider extends PanelProvider
             ->resourceCreatePageRedirect('index')
             ->resourceEditPageRedirect('index')
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
-            ->colors([
-                'primary' => Color::Emerald,
+            // Worked out while the page is drawn, because it depends on who is logged in.
+            ->bootUsing(fn () => FilamentColor::register(fn () => [
+                'primary' => ColorScheme::current()->shades(),
+            ]))
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
+            ->userMenuItems([
+                Action::make('colors')
+                    ->label('Colors')
+                    ->icon(Heroicon::OutlinedSwatch)
+                    ->url(fn () => Colors::getUrl()),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
