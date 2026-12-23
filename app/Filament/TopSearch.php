@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Filament;
+
+use App\Filament\Pages\Colors;
+use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Locations\LocationResource;
+use App\Filament\Resources\ProgramYears\ProgramYearResource;
+use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Resources\Tags\TagResource;
+use App\Filament\Resources\Users\UserResource;
+use App\Models\Child;
+use App\Models\Family;
+use App\Models\HouseholdMember;
+use App\Models\PrintRun;
+use App\Models\ProgramYear;
+use App\Models\Wish;
+use App\Support\PersonName;
+use Filament\Facades\Filament;
+use Filament\GlobalSearch\GlobalSearchResult;
+use Filament\GlobalSearch\GlobalSearchResults;
+use Filament\GlobalSearch\Providers\Contracts\GlobalSearchProvider;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+
+/**
+ * What the search bar at the top of every page finds.
+ *
+ * Filament's own version searches one resource at a time. Ours also finds children and
+ * settings, which have no resource, and keeps to the current year. Each group is left out
+ * for people whose permission level does not include it.
+ */
+class TopSearch implements GlobalSearchProvider
+{
+    /** The most results shown in one group. */
+    private const LIMIT = 50;
+
+    public function getResults(string $query): GlobalSearchResults
+    {
+        $year = ProgramYear::current();
+
+        // The search bar leaves out empty groups.
+        return GlobalSearchResults::make()
+            ->category('Children', $year ? $this->children($year, $query) : [])
+            ->category('Families', $year ? $this->families($year, $query) : [])
+            ->category('Tags', $year ? $this->tags($year, $query) : [])
+            ->category('Locations', $this->fromResource(LocationResource::class, $query))
+            ->category('Users', $this->fromResource(UserResource::class, $query))
+            ->category('Settings', $this->settings($query));
+    }
+
+    /** @return Collection<int, GlobalSearchResult> */
+    private function children(ProgramYear $year, string $search): Collection
+    {
+        if (! FamilyResource::canGloballySearch()) {
+            return collect();
+        }
+
+        return Child::query()
+            ->with('family.programYear')
+            ->where('program_year_id', $year->id)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => PersonName::search($query, $search))
+                ->orWhere(fn (Builder $query) => $query->whereFullNumber($search)))
+            ->orderBy('number')
+            ->limit(self::LIMIT)
+            ->get()
+            ->map(fn (Child $child) => new GlobalSearchResult(
+                title: $child->name ?: 'No name yet',
+                url: FamilyResource::getUrl('view', ['record' => $child->family]),
+                details: array_filter(['Number' => $child->full_number, 'Guardian' => $child->family->guardian_name]),
+            ));
+    }
+
+    /** @return Collection<int, GlobalSearchResult> */
+    private function families(ProgramYear $year, string $search): Collection
+    {
+        if (! FamilyResource::canGloballySearch()) {
+            return collect();
+        }
+
+        return $year->families()
+            ->with(['programYear', 'children', 'householdMembers', 'allPrintRuns'])
+            ->search($search)
+            ->orderBy('number')
+            ->limit(self::LIMIT)
+            ->get()
+            ->map(fn (Family $family) => new GlobalSearchResult(
+                title: FamilyResource::getRecordTitle($family),
+                url: FamilyResource::getUrl('view', ['record' => $family]),
+                details: array_filter([
+                    'Guardian' => $family->guardian_name,
+                    'Children' => $family->children->pluck('name')->filter()->join(', '),
+                    'Others' => $family->householdMembers
+                        ->map(fn (HouseholdMember $member) => trim("{$member->first_name} {$member->last_name}"))
+                        ->filter()
+                        ->join(', '),
+                    'Note' => PrintRun::whyOutdated($family, $search),
+                ]),
+            ));
+    }
+
+    /**
+     * By number or code only: a wish such as "Art set" is on too many tags to be useful here.
+     *
+     * @return Collection<int, GlobalSearchResult>
+     */
+    private function tags(ProgramYear $year, string $search): Collection
+    {
+        if (! TagResource::canGloballySearch()) {
+            return collect();
+        }
+
+        return Wish::query()
+            ->with(['child.family.programYear', 'allPrintRuns.location'])
+            ->readyForTags()
+            ->forYear($year)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query->whereCode($search))
+                ->orWhereHas('child', fn (Builder $query) => $query->whereFullNumber($search)))
+            ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
+            ->orderBy('position')
+            ->limit(self::LIMIT)
+            ->get()
+            ->map(fn (Wish $wish) => new GlobalSearchResult(
+                title: "Tag for {$wish->child->full_number}",
+                url: TagResource::getGlobalSearchResultUrl($wish),
+                details: array_filter([
+                    'Wish' => $wish->description,
+                    'Sent to' => $wish->allPrintRuns->first(fn (PrintRun $run) => ! $run->isCancelled())?->location->name ?? 'Not printed yet',
+                    'Note' => PrintRun::whyOutdated($wish, $search),
+                ]),
+            ));
+    }
+
+    /** @return Collection<int, GlobalSearchResult> */
+    private function settings(string $search): Collection
+    {
+        // Each page with other words people may look for.
+        $pages = collect([
+            ['Program years', 'yearly setup set up new year settings dates deadlines registration pickup days hours appointments age limit', ProgramYearResource::getUrl(), ProgramYearResource::canViewAny()],
+            ['Permission levels', 'permissions roles access settings', RoleResource::getUrl(), RoleResource::canViewAny()],
+            ['Paper measurements', 'tag tags size settings print test sheet', TagResource::getUrl(parameters: ['action' => 'paperMeasurements']), auth()->user()->can('create', PrintRun::class)],
+            ['Colors', 'theme look settings', Colors::getUrl(), true],
+            ['Your account', 'profile name email password settings', Filament::getProfileUrl(), true],
+        ])
+            ->filter(fn (array $page) => $page[3] && Str::containsAll("{$page[0]} {$page[1]}", preg_split('/\s+/u', $search), ignoreCase: true))
+            ->map(fn (array $page) => new GlobalSearchResult(title: $page[0], url: $page[2]));
+
+        return $pages
+            ->concat($this->fromResource(ProgramYearResource::class, $search, 'Program year'))
+            ->concat($this->fromResource(RoleResource::class, $search, 'Permission level'));
+    }
+
+    /**
+     * Filament's own search of one resource, which looks at its $recordTitleAttribute.
+     *
+     * @param  class-string<\Filament\Resources\Resource>  $resource
+     * @return Collection<int, GlobalSearchResult>
+     */
+    private function fromResource(string $resource, string $search, ?string $type = null): Collection
+    {
+        if (! $resource::canGloballySearch()) {
+            return collect();
+        }
+
+        return $resource::getGlobalSearchResults($search)
+            ->map(fn (GlobalSearchResult $result) => $type
+                ? new GlobalSearchResult(title: "{$type}: {$result->title}", url: $result->url)
+                : $result)
+            ->toBase();
+    }
+}

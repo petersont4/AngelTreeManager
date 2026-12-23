@@ -3,9 +3,10 @@
 
     kind: "id" or "code", see public/js/scanner.js, which reads the picture in the browser. The file input has no name
     and no wire:model, so nothing is sent to the server.
+    icon-only: show just a barcode icon, and messages as notifications.
     start-now: open the camera as soon as the page has loaded.
 --}}
-@props(['kind', 'label', 'help', 'instructions', 'failed', 'done' => '', 'startNow' => false])
+@props(['kind', 'label', 'instructions', 'failed', 'help' => '', 'done' => '', 'startNow' => false, 'iconOnly' => false])
 
 <div
     {{ $attributes }}
@@ -120,10 +121,16 @@
     }"
 >
     <input type="file" accept="image/*" capture="environment" x-ref="photo" x-on:change="readPhoto" hidden aria-label="Photo of the barcode">
-    <x-filament::button color="gray" icon="heroicon-o-camera" x-on:click="start" x-bind:disabled="busy">
-        <span x-text="busy ? 'Reading…' : @js($label)">{{ $label }}</span>
-    </x-filament::button>
-    <p class="fi-sc-text" style="margin-top: .5rem" role="status" x-text="message || @js($help)"></p>
+    @if ($iconOnly)
+        {{-- Heroicons has no barcode, so this one is drawn here in the same style. --}}
+        @php($barcode = new \Illuminate\Support\HtmlString('<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 5v14M6.5 5v14M14 5v14M21 5v14"/><path stroke-width="2.5" d="M10.25 5v14M17.5 5v14"/></svg>'))
+        <x-filament::icon-button color="gray" :icon="$barcode" size="lg" :label="$label" x-on:click="start" x-bind:disabled="busy" x-effect="message && new FilamentNotification().title(message).warning().send()" />
+    @else
+        <x-filament::button color="gray" icon="heroicon-o-camera" x-on:click="start" x-bind:disabled="busy">
+            <span x-text="busy ? 'Reading…' : @js($label)">{{ $label }}</span>
+        </x-filament::button>
+        <p class="fi-sc-text" style="margin-top: .5rem" role="status" x-text="message || @js($help)"></p>
+    @endif
 
     <style>
         .scanner-dialog { margin: auto; width: min(48rem, 95vw); padding: 1.25rem; border: 0; border-radius: .75rem; background: #fff; color: #18181b; }

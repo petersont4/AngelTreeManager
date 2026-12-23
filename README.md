@@ -65,7 +65,8 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Policies` | Who may do what |
-| `app/Filament` | The staff screens |
+| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
+| `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |

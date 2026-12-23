@@ -149,6 +149,23 @@ class PrintRun extends Model
         });
     }
 
+    /**
+     * Why a printed code should no longer be in use, or null when it is the newest one.
+     * An appointment card's code is never outdated, because those are not reprinted.
+     */
+    public static function whyOutdated(Wish|Family $printed, string $code): ?string
+    {
+        $runs = $printed->allPrintRuns;
+        $run = $runs->first(fn (self $run) => $run->pivot->tag_code === Barcode::plain($code));
+        $newest = $runs->first(fn (self $run) => ! $run->isCancelled());
+
+        return match (true) {
+            $run === null, $run->is($newest) => null,
+            $run->isCancelled() => 'This tag\'s printing was cancelled.',
+            default => "This is an old tag. It was printed again on {$newest->created_at->format('M j, Y')}.",
+        };
+    }
+
     public function isCancelled(): bool
     {
         return $this->cancelled_at !== null;
