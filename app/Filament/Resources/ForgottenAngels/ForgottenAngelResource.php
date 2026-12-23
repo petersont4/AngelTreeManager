@@ -49,16 +49,19 @@ class ForgottenAngelResource extends Resource
             ->emptyStateHeading('No Forgotten Angel tags yet')
             ->emptyStateDescription('Print tags for spare gifts, to use where something is missing on pickup day.')
             ->columns([
-                TextColumn::make('wish'),
+                TextColumn::make('wish')
+                    ->wrap(),
                 TextColumn::make('person')
                     ->label('For')
                     ->state(fn (ForgottenAngel $record) => $record->person()),
                 TextColumn::make('printRun.location.name')
                     ->label('Sent to')
+                    ->wrap()
                     ->visibleFrom('md'),
                 TextColumn::make('printRun.created_at')
                     ->label('Printed')
                     ->dateTime('M j, Y')
+                    ->wrap()
                     ->visibleFrom('lg'),
                 TextColumn::make('received')
                     ->label('Came back')

@@ -56,7 +56,8 @@ class ForgottenAngelsStillOut extends TableWidget
             ->groupingSettingsHidden()
             ->paginated([25, 50, 100, 'all'])
             ->columns([
-                TextColumn::make('wish'),
+                TextColumn::make('wish')
+                    ->wrap(),
                 TextColumn::make('person')
                     ->label('For')
                     ->state(fn (ForgottenAngel $record) => $record->person()),
@@ -66,6 +67,7 @@ class ForgottenAngelsStillOut extends TableWidget
                 TextColumn::make('printRun.created_at')
                     ->label('Printed')
                     ->dateTime('M j, Y')
+                    ->wrap()
                     ->visibleFrom('md'),
             ]);
     }
