@@ -18,7 +18,11 @@ class UsersTable
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('username')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('email')
+                    ->placeholder('None')
                     ->searchable()
                     ->visibleFrom('md'),
                 TextColumn::make('roles.name')
