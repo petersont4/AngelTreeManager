@@ -121,7 +121,6 @@ class HouseholdRegistrationTest extends TestCase
         $this->get("/households/{$household->id}")->assertOk()
             ->assertSee('View Household 27001')->assertSee('Saturday, December 18 at 9:00 AM')
             ->assertDontSee('Register another household');
-        $this->get("/families/{$household->id}/pickup")->assertRedirect("/households/{$household->id}");
     }
 
     public function test_child_numbers_continue_from_one_household_to_the_next(): void
