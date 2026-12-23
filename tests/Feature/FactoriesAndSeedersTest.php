@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Households\HouseholdResource;
 use App\Models\Child;
+use App\Models\ForgottenAngel;
+use App\Models\ForgottenAngelTag;
 use App\Models\GiftCard;
 use App\Models\GiftCardAmount;
 use App\Models\Household;
@@ -49,7 +51,7 @@ class FactoriesAndSeedersTest extends TestCase
     public static function models(): array
     {
         $models = [
-            Child::class, Household::class, GiftCard::class, GiftCardAmount::class, HouseholdMember::class, Location::class,
+            Child::class, ForgottenAngel::class, ForgottenAngelTag::class, Household::class, GiftCard::class, GiftCardAmount::class, HouseholdMember::class, Location::class,
             Note::class, PaperForm::class, PickupDay::class, PrintRun::class, ProgramYear::class, StreetAddress::class,
             TagStep::class, User::class, WaitingRoomVideo::class, Wish::class,
         ];
@@ -108,6 +110,9 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertGreaterThan(0, $wishes()->outdated()->count());
         $this->assertGreaterThan(0, $wishes()->substituted()->count());
         $this->assertGreaterThan(0, $wishes()->has('printRuns', '>=', 2)->count());
+
+        $this->assertSame(4, ForgottenAngel::query()->forYear($year)->stillOut()->count());
+        $this->assertSame(16, ForgottenAngelTag::query()->whereNotNull('received_at')->count());
 
         // One household at the gift card spot, and one up next.
         $this->assertSame([true, false], Household::query()->calledUp()->get()->map->isPickupIdChecked()->all());

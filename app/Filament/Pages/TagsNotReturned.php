@@ -2,7 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\ForgottenAngelsStillOut;
 use App\Models\Child;
+use App\Models\ForgottenAngelTag;
 use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
@@ -60,7 +62,15 @@ class TagsNotReturned extends Page implements HasTable
             return null;
         }
 
-        return "{$this->year->year}: ".self::countTags($this->totals->sum()).' still out';
+        $forgottenAngels = $this->forgottenAngelCount();
+
+        return "{$this->year->year}: ".self::countTags($this->totals->sum()).' still out'
+            .($forgottenAngels === 0 ? '' : ', plus '.Number::format($forgottenAngels).' Forgotten Angel '.Str::plural('tag', $forgottenAngels));
+    }
+
+    protected function getFooterWidgets(): array
+    {
+        return [ForgottenAngelsStillOut::class];
     }
 
     public function content(Schema $schema): Schema
@@ -189,6 +199,15 @@ class TagsNotReturned extends Page implements HasTable
                 fn (Builder $query, ProgramYear $year) => $query->forYear($year),
                 fn (Builder $query) => $query->whereRaw('1 = 0'),
             );
+    }
+
+    /** They are for no child, so they are counted and listed apart from the others. */
+    private function forgottenAngelCount(): int
+    {
+        return ForgottenAngelTag::query()
+            ->whereNull('received_at')
+            ->whereHas('forgottenAngel', fn (Builder $query) => $query->stillOut()->forYear($this->year))
+            ->count();
     }
 
     private function printing(Wish $wish): PrintRun

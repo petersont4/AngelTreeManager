@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Alert;
+use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\PaperForm;
 use App\Support\Barcode;
@@ -355,6 +356,10 @@ class CheckIn extends Page implements HasTable
             ),
             str_starts_with($code, 'BAG') => $this->problem(
                 'That is a bag tag',
+                'Nobody was checked in. Scan the household\'s appointment card, or look the household up by name.',
+            ),
+            ForgottenAngelTag::findByCode($code) !== null => $this->problem(
+                'That is a Forgotten Angel tag, for a spare gift',
                 'Nobody was checked in. Scan the household\'s appointment card, or look the household up by name.',
             ),
             default => $this->problem(

@@ -2,9 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Enums\Gender;
 use App\Enums\TagStepType;
 use App\Filament\Alert;
 use App\Models\Child;
+use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\HouseholdMember;
 use App\Models\Location;
@@ -91,6 +93,7 @@ class DemoSeeder extends Seeder
 
             $this->printTags();
             $this->returnTags();
+            $this->addForgottenAngels();
             $this->changeHouseholds();
             $this->fillBags();
             $this->runPickupDay();
@@ -358,6 +361,27 @@ class DemoSeeder extends Seeder
 
         // Some of those are printed again, and go to another location.
         $this->at(5, fn () => PrintRun::startWithPendingTags($this->year, $this->year->tagLocations()->get()->last(), $this->staff, 12));
+    }
+
+    /** Tags for spare gifts, at a few locations. Most of the gifts are back, and are on the table by now. */
+    private function addForgottenAngels(): void
+    {
+        $locations = $this->year->tagLocations()->get();
+
+        $angels = [
+            ['gender' => Gender::Girl->value, 'age_from' => 6, 'age_to' => 8, 'wish' => 'Art set'],
+            ['gender' => Gender::Boy->value, 'age_from' => 3, 'age_to' => 5, 'wish' => 'Toy trucks'],
+            ['gender' => null, 'age_from' => 9, 'age_to' => 12, 'wish' => 'Board game'],
+            ['gender' => null, 'age_from' => 0, 'age_to' => null, 'wish' => 'Stuffed animal'],
+        ];
+
+        foreach ($angels as $index => $details) {
+            $run = Carbon::withTestNow($this->daysAgo(12, 10, $index * 5), fn () => PrintRun::startForgottenAngels(
+                $this->year, $locations[$index % 3], $this->staff, $details, copies: 6,
+            ));
+
+            $run->forgottenAngel->tags->take(4)->each(fn (ForgottenAngelTag $tag, int $copy) => $this->at(4 + $copy, fn () => $tag->receive($this->staff)));
+        }
     }
 
     /**

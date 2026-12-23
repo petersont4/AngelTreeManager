@@ -2,7 +2,7 @@
     'paper' => 'legal',
     'width' => $layout::PAGE_WIDTH,
     'height' => $layout::PAGE_HEIGHT,
-    'back' => \App\Filament\Resources\Tags\TagResource::getUrl(),
+    'back' => $back,
 ])
 
 @section('styles')
@@ -12,6 +12,7 @@
 
         .content { display: flex; flex-direction: column; gap: .3in; }
         .number { font-size: 1.15em; font-weight: bold; white-space: nowrap; }
+        .heading { font-size: 1.3em; font-weight: bold; margin-bottom: .5em; }
         .person { margin-top: .2em; }
         .sizes { margin: 1em 0 0; }
         .sizes dt, .wish-label { font-size: .6em; }
@@ -33,15 +34,21 @@
             <section class="sheet">
                 @foreach ($sheet as $index => $tag)
                     <article class="tag" style="left: {{ $layout->leftOf($index) }}in">
-                        <div class="content" data-number="{{ $tag['number'] }}">
+                        <div class="content" data-number="{{ $tag['number'] ?? $tag['wish'] }}">
                             <div class="details">
-                                <div class="number">{{ $tag['number'] }}</div>
-                                <div class="person">{{ $tag['person'] }}</div>
-                                <dl class="sizes">
-                                    <div><dt>Shirt</dt><dd>{{ $tag['shirt'] }}</dd></div>
-                                    <div><dt>Pants</dt><dd>{{ $tag['pants'] }}</dd></div>
-                                    <div><dt>Shoes</dt><dd>{{ $tag['shoes'] }}</dd></div>
-                                </dl>
+                                {{-- A Forgotten Angel tag is for no particular child, so it has no number or sizes. --}}
+                                @isset($tag['heading'])
+                                    <div class="heading">{{ $tag['heading'] }}</div>
+                                    <div class="person">{{ $tag['person'] }}</div>
+                                @else
+                                    <div class="number">{{ $tag['number'] }}</div>
+                                    <div class="person">{{ $tag['person'] }}</div>
+                                    <dl class="sizes">
+                                        <div><dt>Shirt</dt><dd>{{ $tag['shirt'] }}</dd></div>
+                                        <div><dt>Pants</dt><dd>{{ $tag['pants'] }}</dd></div>
+                                        <div><dt>Shoes</dt><dd>{{ $tag['shoes'] }}</dd></div>
+                                    </dl>
+                                @endisset
                                 <div class="wish-label">Wish</div>
                                 <div class="wish">{{ $tag['wish'] }}</div>
                             </div>

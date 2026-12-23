@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\Homepage;
+use App\Filament\Resources\ForgottenAngels\Pages\ListForgottenAngels;
 use App\Filament\Resources\Households\Pages\ListHouseholds;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Models\ProgramYear;
@@ -21,7 +22,7 @@ class HomepageTest extends TestCase
     use RefreshDatabase;
 
     private const BUTTONS = [
-        'Register household', 'Print appointment cards', 'Print gift tags', 'Receive donations',
+        'Register household', 'Print appointment cards', 'Print gift tags', 'Print Forgotten Angel tags', 'Receive donations',
         'Print bag tags', 'Bag ready', 'Check-in', 'Up next', 'Gift cards',
     ];
 
@@ -79,6 +80,8 @@ class HomepageTest extends TestCase
             ->call('mountAction', 'blankForms')->assertActionMounted('blankForms');
         Livewire::withQueryParams(['action' => 'printPendingTags'])->test(ListTags::class)
             ->call('mountAction', 'printPendingTags')->assertActionMounted('printPendingTags');
+        Livewire::withQueryParams(['action' => 'printForgottenAngels'])->test(ListForgottenAngels::class)
+            ->call('mountAction', 'printForgottenAngels')->assertActionMounted('printForgottenAngels');
         Livewire::withQueryParams(['action' => 'printNewBagTags'])->test(ListHouseholds::class)
             ->call('mountAction', 'printNewBagTags')
             ->assertNotified('Every finished registration already has a bag tag');
@@ -105,8 +108,8 @@ class HomepageTest extends TestCase
         return [
             'households' => [[Permission::ManageHouseholds], ['Register household', 'Print appointment cards']],
             'only looking' => [[Permission::ViewHouseholds, Permission::ViewTags], []],
-            'tags' => [[Permission::PrintTags], ['Print gift tags']],
-            'tags and households' => [[Permission::PrintTags, Permission::ViewHouseholds], ['Print gift tags', 'Print bag tags']],
+            'tags' => [[Permission::PrintTags], ['Print gift tags', 'Print Forgotten Angel tags']],
+            'tags and households' => [[Permission::PrintTags, Permission::ViewHouseholds], ['Print gift tags', 'Print Forgotten Angel tags', 'Print bag tags']],
             'donations' => [[Permission::ReceiveDonations], ['Receive donations']],
             'bags' => [[Permission::MarkBagsReady], ['Bag ready']],
             'pickup day' => [[Permission::RunPickup], ['Check-in', 'Up next', 'Gift cards']],

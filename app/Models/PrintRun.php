@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Bag tags have runs of their own, without a location: one page per household. Their codes start with
  * BAG, so scanning tells a bag from a gift.
+ *
+ * So do Forgotten Angel tags, for spare gifts: the same tag, in as many copies as needed. Their
+ * codes start with FA.
  *
  * A run that was started by mistake is cancelled, not deleted.
  */
@@ -77,6 +82,22 @@ class PrintRun extends Model
     public function households(): BelongsToMany
     {
         return $this->belongsToMany(Household::class)->withPivot('tag_code');
+    }
+
+    /**
+     * What the tags say, when these are Forgotten Angel tags.
+     *
+     * @return HasOne<ForgottenAngel, $this>
+     */
+    public function forgottenAngel(): HasOne
+    {
+        return $this->hasOne(ForgottenAngel::class);
+    }
+
+    /** @return HasManyThrough<ForgottenAngelTag, ForgottenAngel, $this> */
+    public function forgottenAngelTags(): HasManyThrough
+    {
+        return $this->hasManyThrough(ForgottenAngelTag::class, ForgottenAngel::class);
     }
 
     public function isForBags(): bool
@@ -136,6 +157,28 @@ class PrintRun extends Model
                 'tag_code' => Barcode::newCode(),
                 'printed_details' => json_encode($wish->tagDetails()),
             ]]));
+
+            return $run;
+        });
+    }
+
+    /**
+     * Record that copies of a new Forgotten Angel tag are being printed for a location.
+     *
+     * @param  array{gender: ?string, age_from: int|string, age_to: int|string|null, wish: string}  $details
+     */
+    public static function startForgottenAngels(ProgramYear $year, Location $location, User $user, array $details, int $copies): self
+    {
+        return DB::transaction(function () use ($year, $location, $user, $details, $copies) {
+            $run = self::create([
+                'program_year_id' => $year->id,
+                'location_id' => $location->id,
+                'user_id' => $user->id,
+            ]);
+
+            $run->forgottenAngel()->create($details)->tags()->createMany(
+                array_map(fn () => ['tag_code' => Barcode::newCode(ForgottenAngelTag::CODE_PREFIX)], range(1, $copies)),
+            );
 
             return $run;
         });

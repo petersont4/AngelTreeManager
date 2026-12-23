@@ -11,6 +11,7 @@ use App\Models\Child;
 use App\Models\Household;
 use App\Models\Note;
 use App\Models\ProgramYear;
+use App\Rules\ShortWish;
 use App\Support\Barcode;
 use App\Support\Phone;
 use Closure;
@@ -222,11 +223,7 @@ class HouseholdForm
                         self::neededToFinish(TextInput::make('description'))
                             ->validationAttribute('wish')
                             ->maxLength(255)
-                            ->rule(fn () => function (string $attribute, mixed $value, Closure $fail) {
-                                if (count(preg_split('/\s+/u', trim($value))) > Child::WORDS_PER_WISH) {
-                                    $fail('Use '.Child::WORDS_PER_WISH.' words or fewer.');
-                                }
-                            })
+                            ->rule(new ShortWish)
                             // Say so as soon as they leave the field, not only when saving.
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath()))

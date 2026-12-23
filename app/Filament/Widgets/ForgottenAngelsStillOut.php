@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Models\ForgottenAngel;
+use App\Models\Location;
+use App\Models\PrintRun;
+use App\Models\ProgramYear;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Grouping\Group;
+use Filament\Tables\Table;
+use Filament\Widgets\TableWidget;
+use Illuminate\Database\Eloquent\Builder;
+
+/** The Forgotten Angel tags that did not come back yet, below the other ones on Tags not returned. */
+class ForgottenAngelsStillOut extends TableWidget
+{
+    protected int|string|array $columnSpan = 'full';
+
+    /** Keeps it off the dashboard. */
+    protected static bool $isDiscovered = false;
+
+    protected static bool $isLazy = false;
+
+    /** Only on Tags not returned, and only when there is something to list. */
+    public static function canView(): bool
+    {
+        return auth()->user()->can('viewAny', ForgottenAngel::class) && self::query()->exists();
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading('Forgotten Angel tags')
+            ->query(fn () => self::query()
+                ->with('printRun.location')
+                ->withCount(['tags', 'tags as out_count' => fn (Builder $query) => $query->whereNull('received_at')]))
+            ->defaultSort('id')
+            ->defaultGroup(
+                Group::make('location')
+                    ->titlePrefixedWithLabel(false)
+                    ->collapsible()
+                    ->getKeyFromRecordUsing(fn (ForgottenAngel $record) => (string) $record->printRun->location_id)
+                    ->getTitleFromRecordUsing(fn (ForgottenAngel $record) => $record->printRun->location->name)
+                    // The location is not a column of this table, so say how to find and sort by it.
+                    ->scopeQueryByKeyUsing(fn (Builder $query, string $key) => $query->whereRelation('printRun', 'location_id', (int) $key))
+                    ->orderQueryUsing(fn (Builder $query) => $query
+                        ->orderBy(Location::query()
+                            ->select('locations.name')
+                            ->join('print_runs', 'print_runs.location_id', '=', 'locations.id')
+                            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'))
+                        ->orderBy(PrintRun::query()
+                            ->select('location_id')
+                            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'))),
+            )
+            ->groupingSettingsHidden()
+            ->paginated([25, 50, 100, 'all'])
+            ->columns([
+                TextColumn::make('wish'),
+                TextColumn::make('person')
+                    ->label('For')
+                    ->state(fn (ForgottenAngel $record) => $record->person()),
+                TextColumn::make('out')
+                    ->label('Still out')
+                    ->state(fn (ForgottenAngel $record) => "{$record->out_count} of {$record->tags_count}"),
+                TextColumn::make('printRun.created_at')
+                    ->label('Printed')
+                    ->dateTime('M j, Y')
+                    ->visibleFrom('md'),
+            ]);
+    }
+
+    /** @return Builder<ForgottenAngel> */
+    private static function query(): Builder
+    {
+        $year = ProgramYear::current();
+
+        return ForgottenAngel::query()
+            ->stillOut()
+            ->when($year, fn (Builder $query) => $query->forYear($year), fn (Builder $query) => $query->whereRaw('1 = 0'));
+    }
+}
