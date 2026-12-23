@@ -21,6 +21,9 @@
         #bags li { padding: .1em .2em; border: .04em solid #d1d5db; border-radius: .12em; }
         #bags li.new { color: #fff; background: {{ $colors[600] }}; border-color: {{ $colors[600] }}; }
 
+        /* Below the number, for a bag that nobody marked as ready. */
+        #bags li small { display: block; margin-top: .3em; padding: .15em 0; font-size: .25em; text-align: center; color: #111827; background: #fde047; border-radius: .3em; }
+
         #empty { flex: 1; display: grid; place-content: center; margin: 0; padding: 3vh; font-size: 8vh; text-align: center; color: #4b5563; }
         #more { margin: 0; padding: 1vh 3vh 2vh; font-size: 5vh; font-weight: bold; }
     </style>
@@ -58,6 +61,12 @@
                 const item = document.createElement('li');
                 item.textContent = bag.number;
                 item.classList.toggle('new', bag.isNew);
+
+                if (! bag.isReady) {
+                    const label = document.createElement('small');
+                    label.textContent = 'Not ready';
+                    item.append(label);
+                }
 
                 return item;
             }));

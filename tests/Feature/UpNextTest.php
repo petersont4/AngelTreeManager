@@ -218,6 +218,23 @@ class UpNextTest extends TestCase
         $this->assertTrue($family->callUp($this->staff));
     }
 
+    public function test_a_bag_that_is_not_marked_ready_is_pointed_out(): void
+    {
+        $family = $this->family();
+        $family->callUp($this->staff);
+        $url = PickUpBag::getUrl(['family' => $family]);
+        $waiting = $this->family();
+
+        Livewire::test(UpNext::class)->assertTableColumnStateSet('bag_ready_at', 'Bag not ready', $waiting);
+        $this->get($url)->assertSee("This family's bag isn't marked ready yet");
+
+        $family->markBagReady($this->staff);
+        $waiting->markBagReady($this->staff);
+
+        Livewire::test(UpNext::class)->assertTableColumnStateSet('bag_ready_at', null, $waiting);
+        $this->get($url)->assertDontSee("This family's bag isn't marked ready yet");
+    }
+
     public function test_checking_in_explains_a_family_that_was_called_up_or_has_its_bag(): void
     {
         $family = $this->family();

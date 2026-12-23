@@ -37,7 +37,7 @@ class WarehouseDisplayController extends Controller
     /**
      * The bags to get, first called first.
      *
-     * @return list<array{number: string, isNew: bool}>
+     * @return list<array{number: string, isReady: bool, isNew: bool}>
      */
     private function bags(): array
     {
@@ -47,6 +47,7 @@ class WarehouseDisplayController extends Controller
             ->get()
             ->map(fn (Family $family) => [
                 'number' => $family->full_number,
+                'isReady' => $family->isBagReady(),
                 'isNew' => $family->called_up_at->gt(now()->subSeconds(self::NEW_FOR_SECONDS)),
             ])
             ->all();

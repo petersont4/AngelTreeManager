@@ -64,6 +64,12 @@ class PickUpBag extends Page
                         ->label('Bag number'),
                     $this->largeEntry('guardian_name')
                         ->label('Name'),
+                    TextEntry::make('bag_ready_at')
+                        ->hiddenLabel()
+                        ->badge()
+                        ->color('danger')
+                        ->visible(fn (Family $record) => ! $record->isBagReady() && ! $record->isPickedUp())
+                        ->state('This family\'s bag isn\'t marked ready yet'),
                     TextEntry::make('pickup_at')
                         ->label('Appointment')
                         ->dateTime('l, F j \a\t g:i A'),

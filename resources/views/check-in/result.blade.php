@@ -13,6 +13,9 @@
                 </div>
             </template>
             <p x-text="$wire.result.body"></p>
+            <template x-if="$wire.result.family && ! $wire.result.family.isBagReady">
+                <p class="check-in-notice">This family's bag isn't marked ready yet.</p>
+            </template>
             <template x-if="$wire.result.canCheckInAnyway">
                 <div style="margin-top: .75rem">
                     <x-filament::button x-on:click="$wire.checkInFamily($wire.result.family.id, true)">Check in anyway</x-filament::button>

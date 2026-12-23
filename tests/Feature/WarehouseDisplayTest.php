@@ -46,7 +46,7 @@ class WarehouseDisplayTest extends TestCase
     public function test_it_lists_the_bags_still_to_get_with_the_first_call_first(): void
     {
         $this->family('2027-12-18 09:50:00');
-        $this->family('2027-12-18 09:40:00');
+        $this->family('2027-12-18 09:40:00')->forceFill(['bag_ready_at' => now()])->save();
         $this->family(null);
         $this->family('2027-12-18 09:30:00', '2027-12-18 09:45:00');
 
@@ -55,8 +55,8 @@ class WarehouseDisplayTest extends TestCase
             ->assertExactJson([
                 'time' => '10:00 AM',
                 'bags' => [
-                    ['number' => '27002', 'isNew' => false],
-                    ['number' => '27001', 'isNew' => false],
+                    ['number' => '27002', 'isReady' => true, 'isNew' => false],
+                    ['number' => '27001', 'isReady' => false, 'isNew' => false],
                 ],
             ]);
     }

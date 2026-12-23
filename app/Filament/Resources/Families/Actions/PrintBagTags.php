@@ -3,11 +3,11 @@
 namespace App\Filament\Resources\Families\Actions;
 
 use App\Filament\OpenPrintRun;
+use App\Models\Family;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
-use Filament\Forms\Components\TextInput;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Component;
@@ -15,7 +15,7 @@ use Livewire\Component;
 /** Prints the page that goes on each family's bag. */
 class PrintBagTags
 {
-    /** For families that have no bag tag yet. */
+    /** For every family that has no bag tag yet. */
     public static function forNew(): Action
     {
         return Action::make('printNewBagTags')
@@ -23,21 +23,21 @@ class PrintBagTags
             ->icon(Heroicon::OutlinedShoppingBag)
             ->color('gray')
             ->visible(fn () => auth()->user()->can('create', PrintRun::class))
-            ->modalDescription(fn () => self::waiting().' finished registrations have no bag tag yet. Each one is a letter-size page. To print one again, tick the family in the list.')
-            ->schema([
-                TextInput::make('count')
-                    ->label('How many bag tags?')
-                    ->validationAttribute('number of bag tags')
-                    ->required()
-                    ->integer()
-                    ->minValue(1)
-                    ->maxValue(1000)
-                    ->default(fn () => self::waiting() ?: null),
-            ])
+            ->requiresConfirmation()
+            ->modalHeading('Print bag tags')
+            ->modalDescription(function () {
+                $waiting = self::waiting();
+
+                return $waiting === 1
+                    ? 'One finished registration has no bag tag yet. It is a letter-size page.'
+                    : "{$waiting} finished registrations have no bag tag yet. Each one is a letter-size page.";
+            })
+            // With nothing to print there is nothing to confirm, only the message below.
+            ->modalHidden(fn () => self::waiting() === 0)
             ->modalSubmitActionLabel('Record and open the pages')
             ->failureNotificationTitle('Every finished registration already has a bag tag')
-            ->action(function (array $data, Action $action, Component $livewire) {
-                $run = PrintRun::startWithNewBags(ProgramYear::current(), auth()->user(), (int) $data['count']);
+            ->action(function (Action $action, Component $livewire) {
+                $run = PrintRun::startWithNewBags(ProgramYear::current(), auth()->user());
 
                 if ($run === null) {
                     $action->failure();
@@ -47,6 +47,25 @@ class PrintBagTags
 
                 OpenPrintRun::inNewTab($run, $livewire);
             });
+    }
+
+    /** For one family whose bag tag was printed before. */
+    public static function again(): Action
+    {
+        return Action::make('reprintBagTag')
+            ->label('Reprint bag tag')
+            ->icon(Heroicon::OutlinedShoppingBag)
+            ->color('gray')
+            ->authorize('printBagTag')
+            ->visible(fn (Family $record) => $record->print_runs_count > 0)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Family $record) => "Reprint the bag tag for {$record->full_number}")
+            ->modalDescription('It gets a new barcode and replaces the one printed before.')
+            ->modalSubmitActionLabel('Record and open the page')
+            ->action(fn (Family $record, Component $livewire) => OpenPrintRun::inNewTab(
+                PrintRun::startBags(ProgramYear::current(), auth()->user(), new Collection([$record])),
+                $livewire,
+            ));
     }
 
     public static function forSelected(): BulkAction

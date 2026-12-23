@@ -93,6 +93,11 @@ class UpNext extends Page implements HasTable
                     ->badge()
                     ->color('warning')
                     ->state(fn (Family $record) => $record->arrived_late ? 'Late' : null),
+                TextColumn::make('bag_ready_at')
+                    ->label('')
+                    ->badge()
+                    ->color('danger')
+                    ->state(fn (Family $record) => $record->isBagReady() ? null : 'Bag not ready'),
             ])
             ->recordActions([
                 Action::make('callUp')

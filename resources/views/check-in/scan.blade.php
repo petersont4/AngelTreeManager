@@ -52,6 +52,7 @@
         .check-in-matches li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 0; border-top: 1px solid var(--gray-300); }
         .dark .check-in-matches li { border-color: var(--gray-700); }
         .check-in-result { padding: 1rem; border: 1px solid; border-left-width: .5rem; border-radius: .5rem; }
+        .check-in-notice { width: fit-content; margin-top: .75rem; padding: .375rem .75rem; border-radius: .375rem; background: var(--warning-100); color: var(--warning-900); font-weight: 600; }
         .check-in-family { font-size: 1.75rem; line-height: 1.25; font-weight: 700; }
     </style>
 </div>
