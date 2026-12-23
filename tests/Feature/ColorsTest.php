@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ColorScheme;
 use App\Filament\Auth\EditProfile;
+use App\Filament\Pages\DefaultColors;
 use App\Models\Role;
 use App\Models\SiteSetting;
 use App\Models\User;
@@ -30,9 +31,9 @@ class ColorsTest extends TestCase
         return User::factory()->create()->assignRole($role);
     }
 
-    private function changeSiteDefault(): TestAction
+    private function save(): TestAction
     {
-        return TestAction::make('changeSiteDefault')->schemaComponent(schema: 'content');
+        return TestAction::make('save')->schemaComponent(schema: 'content');
     }
 
     /** Load a page like a new request does, and check its main color. */
@@ -103,13 +104,14 @@ class ColorsTest extends TestCase
         $admin->save();
         $this->actingAs($admin);
 
-        Livewire::test(EditProfile::class)
-            ->mountAction($this->changeSiteDefault())
-            ->assertMountedActionModalSee('2 people have picked their own')
+        Livewire::test(DefaultColors::class)
+            ->assertSchemaStateSet(['color_scheme' => ColorScheme::Red])
             ->fillForm(['color_scheme' => ColorScheme::Blue->value])
+            ->mountAction($this->save())
+            ->assertMountedActionModalSee('2 people have picked their own')
             ->callMountedAction()
             ->assertHasNoFormErrors()
-            ->assertRedirect('/profile');
+            ->assertNotified('The colors are changed for everyone');
 
         $this->assertSame(ColorScheme::Blue, SiteSetting::current()->color_scheme);
         $this->assertNull($volunteer->fresh()->color_scheme);
@@ -133,8 +135,9 @@ class ColorsTest extends TestCase
         $volunteer->save();
         $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
 
-        Livewire::test(EditProfile::class)
-            ->callAction($this->changeSiteDefault(), ['color_scheme' => ColorScheme::Red->value]);
+        Livewire::test(DefaultColors::class)
+            ->callAction($this->save())
+            ->assertNotified('Nothing changed');
 
         $this->assertSame(ColorScheme::Purple, $volunteer->fresh()->color_scheme);
     }
@@ -156,13 +159,25 @@ class ColorsTest extends TestCase
         $this->get('/colors')->assertRedirect('/profile');
     }
 
+    public function test_a_default_that_does_not_exist_is_refused(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+
+        Livewire::test(DefaultColors::class)
+            ->fillForm(['color_scheme' => 'plaid'])
+            ->callAction($this->save())
+            ->assertHasErrors(['data.color_scheme']);
+
+        $this->assertSame(0, SiteSetting::count());
+    }
+
     public function test_only_administrators_can_change_the_sites_default(): void
     {
         $this->actingAs($this->userWithRole('Staff'));
-        Livewire::test(EditProfile::class)->assertDontSee('Change the site');
+        $this->get('/default-colors')->assertForbidden();
 
         $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
-        Livewire::test(EditProfile::class)->assertActionVisible($this->changeSiteDefault());
+        $this->get('/default-colors')->assertOk();
     }
 
     public function test_buttons_are_the_main_color_with_light_text_in_every_scheme(): void
