@@ -13,6 +13,7 @@ use App\Models\Wish;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -52,6 +53,9 @@ class TagsNotReturned extends Page implements HasTable
     /** Between Bag ready and the print log. Pages come before resources with the same number. */
     protected static ?int $navigationSort = 2;
 
+    /** The checkbox above the lists. Off makes each one list, that sorts across all locations. */
+    public bool $isGrouped = true;
+
     public static function canAccess(): bool
     {
         return auth()->user()->can('viewAny', Wish::class);
@@ -74,9 +78,25 @@ class TagsNotReturned extends Page implements HasTable
         return [ForgottenAngelsStillOut::class];
     }
 
+    /** The checkbox is for the list of Forgotten Angel tags too. */
+    public function getWidgetData(): array
+    {
+        return ['isGrouped' => $this->isGrouped];
+    }
+
     public function content(Schema $schema): Schema
     {
-        return $schema->components([EmbeddedTable::make()]);
+        return $schema->components([
+            Checkbox::make('isGrouped')
+                ->label('Group by location')
+                ->live(),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    public function updatedIsGrouped(): void
+    {
+        $this->resetPage();
     }
 
     public function table(Table $table): Table
@@ -86,8 +106,8 @@ class TagsNotReturned extends Page implements HasTable
             ->defaultSort(fn (Builder $query) => $query
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
                 ->orderBy('position'))
-            ->defaultGroup(
-                Group::make('location')
+            ->defaultGroup(fn () => $this->isGrouped
+                ? Group::make('location')
                     ->titlePrefixedWithLabel(false)
                     ->collapsible()
                     ->getKeyFromRecordUsing(fn (Wish $record) => (string) $this->printing($record)->location_id)
@@ -98,8 +118,8 @@ class TagsNotReturned extends Page implements HasTable
                     ->scopeQueryByKeyUsing(fn (Builder $query, string $key) => $query->atLocation((int) $key))
                     ->orderQueryUsing(fn (Builder $query) => $query
                         ->orderBy(Location::query()->select('name')->where('id', Wish::newestPrinting('location_id')))
-                        ->orderBy(Wish::newestPrinting('location_id'))),
-            )
+                        ->orderBy(Wish::newestPrinting('location_id')))
+                : null)
             ->groupingSettingsHidden()
             ->paginated([25, 50, 100, 'all'])
             ->defaultPaginationPageOption(50)
@@ -112,12 +132,22 @@ class TagsNotReturned extends Page implements HasTable
             ->columns([
                 TextColumn::make('child.full_number')
                     ->label('Number')
-                    // Sorting stays within each location, because the groups go first.
+                    // While the list is grouped, sorting stays within each location, because the groups go first.
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFullNumber($direction)),
                 TextColumn::make('description')
                     ->label('Wish')
                     ->sortable(query: SortText::by('description'))
                     ->limit(80)
+                    ->wrap(),
+                // Grouped, the location is the heading above its tags.
+                TextColumn::make('sent_to')
+                    ->label('Sent to')
+                    ->hidden(fn () => $this->isGrouped)
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        Location::query()->selectRaw('lower(name)')->where('id', Wish::newestPrinting('location_id')),
+                        $direction,
+                    ))
+                    ->state(fn (Wish $record) => $this->printing($record)->location->name)
                     ->wrap(),
                 TextColumn::make('printed_at')
                     ->label('Printed')

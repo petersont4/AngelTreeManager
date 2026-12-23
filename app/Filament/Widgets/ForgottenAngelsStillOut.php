@@ -11,6 +11,7 @@ use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Reactive;
 
 /** The Forgotten Angel tags that did not come back yet, below the other ones on Tags not returned. */
 class ForgottenAngelsStillOut extends TableWidget
@@ -21,6 +22,10 @@ class ForgottenAngelsStillOut extends TableWidget
     protected static bool $isDiscovered = false;
 
     protected static bool $isLazy = false;
+
+    /** The "Group by location" checkbox of the page. */
+    #[Reactive]
+    public bool $isGrouped = true;
 
     /** Only on Tags not returned, and only when there is something to list. */
     public static function canView(): bool
@@ -36,8 +41,8 @@ class ForgottenAngelsStillOut extends TableWidget
                 ->with('printRun.location')
                 ->withCount(['tags', 'tags as out_count' => fn (Builder $query) => $query->whereNull('received_at')]))
             ->defaultSort('id')
-            ->defaultGroup(
-                Group::make('location')
+            ->defaultGroup(fn () => $this->isGrouped
+                ? Group::make('location')
                     ->titlePrefixedWithLabel(false)
                     ->collapsible()
                     ->getKeyFromRecordUsing(fn (ForgottenAngel $record) => (string) $record->printRun->location_id)
@@ -48,8 +53,8 @@ class ForgottenAngelsStillOut extends TableWidget
                         ->orderByLocation()
                         ->orderBy(PrintRun::query()
                             ->select('location_id')
-                            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'))),
-            )
+                            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id')))
+                : null)
             ->groupingSettingsHidden()
             ->paginated([25, 50, 100, 'all'])
             ->columns([
@@ -60,6 +65,12 @@ class ForgottenAngelsStillOut extends TableWidget
                     ->label('For')
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderByPerson($direction))
                     ->state(fn (ForgottenAngel $record) => $record->person()),
+                // Grouped, the location is the heading above its tags.
+                TextColumn::make('printRun.location.name')
+                    ->label('Sent to')
+                    ->hidden(fn () => $this->isGrouped)
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByLocation($direction))
+                    ->wrap(),
                 TextColumn::make('out')
                     ->label('Still out')
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('out_count', $direction))
