@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use App\Filament\Alert;
 use App\Models\Family;
 use App\Models\PaperForm;
 use App\Support\Barcode;
@@ -172,7 +173,13 @@ class CheckIn extends Page implements HasTable
         $this->authorize('callUp', $family);
         $this->reset('typed', 'search');
 
-        $this->result = ['family' => $this->describe($family)] + ($family->callUp(auth()->user())
+        $isCalled = $family->callUp(auth()->user());
+
+        if ($isCalled && ! $family->isBagReady()) {
+            Alert::calledUpWithoutBag($family);
+        }
+
+        $this->result = ['family' => $this->describe($family)] + ($isCalled
             ? [
                 'color' => 'success',
                 'title' => 'Called up',

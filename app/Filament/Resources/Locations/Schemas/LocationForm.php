@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Locations\Schemas;
 
+use App\Filament\Forms\AddressInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -34,8 +35,7 @@ class LocationForm
                 ->required()
                 ->maxLength(255)
                 ->unique(table: 'locations', ignoreRecord: true),
-            TextInput::make('address')
-                ->maxLength(255),
+            AddressInput::make('address'),
             TextInput::make('contact_name')
                 ->label('Contact person')
                 ->maxLength(255),
