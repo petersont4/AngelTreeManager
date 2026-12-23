@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages;
 
+use App\Filament\Pages\PickUpBag;
 use App\Filament\Resources\Families\Actions\ScanCard;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
@@ -9,10 +10,22 @@ use App\Support\FamilyChanges;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Schema;
 
 class ViewFamily extends ViewRecord
 {
     protected static string $resource = FamilyResource::class;
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->record($this->getRecord())
+            ->components([
+                PickUpBag::savedSection()
+                    ->visible($this->getRecord()->isPickedUp()),
+                $this->getFormContentComponent(),
+            ]);
+    }
 
     protected function getHeaderActions(): array
     {

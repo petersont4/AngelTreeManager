@@ -17,7 +17,7 @@ use Livewire\Attributes\Computed;
 /**
  * Pickup day: the families that were called up from the CheckIn page. Staff at the
  * up next spot check their ID here. When nobody is at that spot, the ID is checked
- * on the family's own page instead, before it gets its bag.
+ * on the PickUpBag page instead, before it gets its gift card.
  */
 class UpNext extends Page
 {
@@ -45,12 +45,6 @@ class UpNext extends Page
                 ->extraAttributes(['wire:poll.3s' => ''])
                 ->schema([
                     View::make('pickup.check-ids'),
-                ]),
-            Section::make('Waiting for their bag')
-                ->description('Open a family to mark its bag as picked up. If the ID wasn\'t checked yet, that is done there first.')
-                ->visible(fn () => $this->calledUp->isNotEmpty())
-                ->schema([
-                    View::make('pickup.called-up'),
                 ]),
         ]);
     }
