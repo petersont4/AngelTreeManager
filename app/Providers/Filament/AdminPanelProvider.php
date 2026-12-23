@@ -7,8 +7,10 @@ use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Filament\Pages\Colors;
+use App\Filament\TopSearch;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
+use App\Livewire\ScanToFind;
 use App\Models\PrintRun;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
@@ -28,6 +30,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Livewire\Livewire;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -50,6 +53,9 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => ColorScheme::current()->shades(),
             ]))
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
+            ->globalSearch(TopSearch::class)
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
+            ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
             ->userMenuItems([
                 Action::make('colors')
                     ->label('Colors')

@@ -1,0 +1,36 @@
+name: Release
+
+# Creates a GitHub release when the version number in config/app.php is new.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# Two merges close together are handled one after the other.
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE "s/^ *'version' => '([0-9]+\.[0-9]+\.[0-9]+)',.*/\1/p" config/app.php)
+          if [ -z "$version" ]; then
+            echo "No version number found in config/app.php."
+            exit 1
+          fi
+
+          if [ -n "$(gh release list --limit 1000 --json tagName --jq ".[] | select(.tagName == \"v$version\") | .tagName")" ]; then
+            echo "Version $version already has a release."
+            exit 0
+          fi
+
+          gh release create "v$version" --title "Version $version" --target "$GITHUB_SHA" --generate-notes

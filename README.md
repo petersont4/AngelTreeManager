@@ -5,7 +5,8 @@ gift tags, tag tracking and pickup day.
 
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
-print log. Scanning, tracking and displays come next.
+print log, and receiving donations and marking bags ready by scanning. More tracking and
+displays come next.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -61,16 +62,38 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `Location`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
+| `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
-| `app/Filament` | The staff screens |
+| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
+| `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
 | `tests/Feature` | The tests |
+
+## Version numbers
+
+The version is at the bottom of every page once you are logged in. Mention it
+when you report a problem. It has three numbers, such as 0.8.2:
+
+- A new feature raises the middle number and sets the last one to 0.
+- A fix raises the last number.
+- The first number stays 0 until the first live season, which becomes 1.0.0.
+  After that, it goes up when an update needs more from you than the normal
+  update steps.
+
+The number is kept in `config/app.php`. Every pull request that changes the
+software raises it, as the last step before merging: bring the branch up to date
+with `main`, then set the next number. Raising it earlier makes open pull
+requests conflict with each other.
+
+When a new number reaches `main`, GitHub creates a
+[release](https://github.com/petersont4/AngelTreeManager/releases) with a list of
+the pull requests in it.
 
 ## License
 
