@@ -107,6 +107,8 @@ class FamilyForm
                 ->maxLength(255),
             self::neededToFinish(TextInput::make('address'))
                 ->maxLength(255)
+                ->live(onBlur: true)
+                ->belowContent(fn (?string $state, Page $livewire) => self::duplicateAddressWarning($state, $livewire))
                 ->columnSpanFull(),
             self::neededToFinish(TextInput::make('phone'))
                 ->label('Phone number')
@@ -285,6 +287,30 @@ class FamilyForm
     private static function programYear(Page $livewire): ProgramYear
     {
         return $livewire->getRecord()?->programYear ?? ProgramYear::current();
+    }
+
+    /**
+     * The address is what tells households apart, so a second family at the same one is probably a mistake.
+     *
+     * @return array<Component|Action>
+     */
+    private static function duplicateAddressWarning(?string $address, Page $livewire): array
+    {
+        $families = self::programYear($livewire)->familiesAt($address, except: $livewire->getRecord());
+
+        if ($families->isEmpty()) {
+            return [];
+        }
+
+        return [
+            Text::make('This address is already registered this year:')
+                ->color('warning'),
+            ...$families->map(fn (Family $family) => Action::make("sameAddress{$family->id}")
+                ->label("{$family->full_number}, {$family->guardian_name}")
+                ->link()
+                ->url(FamilyResource::getUrl('view', ['record' => $family]))
+                ->openUrlInNewTab()),
+        ];
     }
 
     private static function isTooOld(mixed $age, Page $livewire): bool

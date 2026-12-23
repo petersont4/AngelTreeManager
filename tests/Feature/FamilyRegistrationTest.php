@@ -236,6 +236,26 @@ class FamilyRegistrationTest extends TestCase
         $this->get("/families/{$family->id}")->assertSee('Nov 5, 2027')->assertSee('Nov 8, 2027, 10:00 AM, Sam Later');
     }
 
+    public function test_an_address_already_registered_this_year_gives_a_warning(): void
+    {
+        $old = Family::factory()->for(ProgramYear::factory()->create(['year' => 2026]))->create(['address' => '12 Oak Street']);
+        $first = $this->register(['address' => '12 Oak Street, Springfield']);
+
+        Livewire::test(CreateFamily::class)
+            ->fillForm($this->answers(['address' => '14 Oak Street']))
+            ->assertDontSee('already registered')
+            ->fillForm(['address' => '12 oak st.'])
+            ->assertSee('already registered')
+            ->assertSee($first->full_number)
+            ->assertDontSee($old->full_number)
+            // Only a warning: it can still be finished.
+            ->call('finish')
+            ->assertHasNoFormErrors();
+
+        $this->get("/families/{$first->id}/edit")->assertSee('already registered')->assertSee('27002');
+        $this->get("/families/{$old->id}")->assertDontSee('already registered');
+    }
+
     public function test_finishing_needs_at_least_one_child(): void
     {
         Livewire::test(CreateFamily::class)

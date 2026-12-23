@@ -67,6 +67,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Filament` | The staff screens |
 | `resources/views` | Pages for printing, and the ID scan button |
 | `public/js/scan-id.js` | Reads the barcode on an ID, in the browser |
+| `app/Support` | Small helpers, such as comparing addresses |
 | `database/migrations` | The database tables |
 | `tests/Feature` | The tests |
 

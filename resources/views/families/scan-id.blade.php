@@ -17,7 +17,7 @@
                 if (details) {
                     if (details.firstName) $wire.set('data.guardian_first_name', details.firstName, false)
                     if (details.lastName) $wire.set('data.guardian_last_name', details.lastName, false)
-                    if (details.address) $wire.set('data.address', details.address, false)
+                    if (details.address) $wire.set('data.address', details.address)
                     this.message = 'Name and address filled in. Check them against the card, since people move.'
                 } else {
                     this.message = 'No barcode could be read. Fill the photo with the wide barcode on the back, in good light, and hold steady. Or type the details in.'
