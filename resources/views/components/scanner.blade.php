@@ -1,5 +1,5 @@
 {{--
-    A button that scans a barcode with the camera, then fires a "scanned" event with the result.
+    A button that scans a barcode with the camera, beeps, and fires a "scanned" event with the result.
 
     kind: "id" or "code", see public/js/scanner.js, which reads the picture in the browser. The file input has no name
     and no wire:model, so nothing is sent to the server.
@@ -34,6 +34,7 @@
         load: () => import(@js(asset('js/scanner.js').'?v='.filemtime(public_path('js/scanner.js')))),
 
         start() {
+            this.wakeSound().catch(() => {})
             // Browsers only allow live video on secure (https) pages.
             navigator.mediaDevices ? this.openCamera() : this.$refs.photo.click()
         },
@@ -178,7 +179,40 @@
             this.busy = false
         },
 
+        // Browsers, and iPhones above all, only allow sound after a tap or while the camera is on. So this is called at
+        // both moments, before there is anything to play. After that, the page may beep at any time.
+        async wakeSound() {
+            window.scannerSound ??= new AudioContext()
+            await window.scannerSound.resume()
+        },
+
+        async beep() {
+            const readAt = Date.now()
+
+            try {
+                await this.wakeSound()
+            } catch {
+                return // No sound on this device. The scan itself still counts.
+            }
+
+            // The browser held the sound back until a later tap, when a beep would only confuse.
+            if (Date.now() - readAt > 500) return
+
+            const sound = window.scannerSound
+            const tone = new OscillatorNode(sound, { frequency: 1800 })
+            const volume = new GainNode(sound, { gain: 0.5 })
+            const end = sound.currentTime + 0.15
+
+            // Fade out at the end, because a sudden stop makes a click.
+            volume.gain.setValueAtTime(0.5, end - 0.03)
+            volume.gain.linearRampToValueAtTime(0, end)
+            tone.connect(volume).connect(sound.destination)
+            tone.start()
+            tone.stop(end)
+        },
+
         finish(result) {
+            this.beep()
             this.message = @js($done); // The semicolon is needed: PHP swallows a line break right after its closing tag.
             this.$dispatch('scanned', result)
         },
@@ -209,6 +243,7 @@
         x-ref="dialog"
         x-on:close="isPaused || stopCamera()"
         aria-label="{{ $label }}"
+        x-on:playing.capture="wakeSound().catch(() => {})"
         class="scanner-dialog"
     >
         <p style="margin-bottom: .75rem">{{ $instructions }}</p>

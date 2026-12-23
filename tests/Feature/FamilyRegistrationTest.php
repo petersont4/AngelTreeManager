@@ -6,7 +6,6 @@ use App\Enums\NoteType;
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
-use App\Filament\Resources\Families\Pages\ShowPickupDetails;
 use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Filament\Resources\ProgramYears\Pages\EditProgramYear;
 use App\Models\Child;
@@ -105,7 +104,7 @@ class FamilyRegistrationTest extends TestCase
             ->assertHasNoFormErrors();
 
         $family = Family::sole();
-        $page->assertRedirect("/families/{$family->id}/pickup");
+        $page->assertRedirect("/families/{$family->id}?registered=1");
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
         $this->assertSame('Mother', $family->guardian_relationship);
@@ -115,8 +114,13 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
         $this->assertSame('(555)555-0101', $family->householdMembers->sole()->phone);
 
-        $this->get("/families/{$family->id}/pickup")->assertOk()->assertSee('27001')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM');
-        $this->get("/families/{$family->id}")->assertOk()->assertSee('27001-0002');
+        $this->get("/families/{$family->id}?registered=1")->assertOk()
+            ->assertSee('Family 27001 is registered')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM')
+            ->assertSee('Register another family')->assertSee('27001-0002');
+        $this->get("/families/{$family->id}")->assertOk()
+            ->assertSee('View Family 27001')->assertSee('Saturday, December 18 at 9:00 AM')
+            ->assertDontSee('Register another family');
+        $this->get("/families/{$family->id}/pickup")->assertRedirect("/families/{$family->id}");
     }
 
     public function test_child_numbers_continue_from_one_family_to_the_next(): void
@@ -170,7 +174,8 @@ class FamilyRegistrationTest extends TestCase
         $family = Family::sole();
         $this->assertFalse($family->isComplete());
         $this->assertNull($family->pickup_at);
-        $this->get("/families/{$family->id}/pickup")->assertNotFound();
+        $this->get("/families/{$family->id}")->assertOk()->assertSee('Not finished')->assertDontSee('Pickup details')->assertDontSee('Scan the appointment card');
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->call('addPaperForm', 'APMT-0000-0000')->assertForbidden();
 
         $childId = $family->children->sole()->id;
         $wishIds = $family->children->sole()->wishes->modelKeys();
@@ -187,7 +192,7 @@ class FamilyRegistrationTest extends TestCase
             ])
             ->call('finish')
             ->assertHasNoFormErrors()
-            ->assertRedirect("/families/{$family->id}/pickup");
+            ->assertRedirect("/families/{$family->id}?registered=1");
 
         $family->refresh();
         $this->assertTrue($family->isComplete());
@@ -283,18 +288,20 @@ class FamilyRegistrationTest extends TestCase
         $other = $this->register();
         $noForm = fn () => Livewire::test(ListFamilies::class)->filterTable('no_paper_form');
         $noForm()->assertCanSeeTableRecords([$family, $other])->assertTableActionVisible('scanCard', $family);
-        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHasUrl('scanCard', url("/families/{$family->id}/pickup?scan=1"));
+        Livewire::test(ListFamilies::class)->assertActionHasUrl(TestAction::make('scanCard')->table($family), url("/families/{$family->id}?scan=1"));
+        $this->get("/families/{$family->id}?scan=1")->assertSee('$nextTick(() => start())', false);
+        $this->get("/families/{$family->id}")->assertSee('Scan the appointment card')->assertDontSee('$nextTick(() => start())', false);
 
-        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
             ->call('addPaperForm', 'APMT-0000-0000')
             ->assertNotified('That is not one of the printed cards')
             // Typed by hand, so the case and dashes do not matter.
             ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
-            ->assertRedirect("/families/{$family->id}/pickup");
+            ->assertRedirect("/families/{$family->id}");
         $this->assertTrue($family->paperForms->sole()->is($form));
-        Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHidden('scanCard');
+        Livewire::test(ListFamilies::class)->assertActionHidden(TestAction::make('scanCard')->table($family));
 
-        Livewire::test(ShowPickupDetails::class, ['record' => $other->id])
+        Livewire::test(ViewFamily::class, ['record' => $other->id])
             ->call('addPaperForm', $form->code)
             ->assertNotified('That card belongs to another family');
         $this->assertCount(0, $other->fresh()->paperForms);
@@ -304,7 +311,7 @@ class FamilyRegistrationTest extends TestCase
             ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$other]);
 
         // A family can have several, and any of them finds it.
-        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
             ->assertDontSee('Scan the appointment card')
             ->callAction(TestAction::make('addAnotherCard')->schemaComponent(schema: 'content'))
             ->assertSee('Scan the appointment card')
@@ -314,11 +321,19 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame([$family->id], Family::query()->search($spare->code)->pluck('id')->all());
 
         // A lost one can be removed, and no longer finds the family.
-        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+        Livewire::test(ViewFamily::class, ['record' => $family->id])
             ->callAction(TestAction::make("removeCard{$form->id}")->schemaComponent("card{$form->id}", schema: 'content'))
-            ->assertNotified('Appointment card removed');
+            ->assertNotified('Appointment card removed')
+            ->assertRedirect("/families/{$family->id}");
         $this->assertTrue($family->fresh()->paperForms->sole()->is($spare));
         $this->assertSame(0, Family::query()->search($form->code)->count());
+
+        // Right after the interview, the page stays the one that offers to register the next family.
+        $third = $this->register();
+        PaperForm::createBatch(1);
+        Livewire::withQueryParams(['registered' => 1])->test(ViewFamily::class, ['record' => $third->id])
+            ->call('addPaperForm', PaperForm::latest('id')->first()->code)
+            ->assertRedirect("/families/{$third->id}?registered=1");
     }
 
     public function test_the_guardians_last_name_is_filled_in_for_everyone_else(): void
@@ -381,7 +396,7 @@ class FamilyRegistrationTest extends TestCase
             'Child Ana Example, shirt size: "6" changed to "8"',
             'Child Ana Example, first wish: "Art set" changed to "Red bicycle"',
         ], explode("\n", $note->body));
-        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
+        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name);
 
         // Saving without changing anything, or with a mistake, adds nothing.
         Livewire::test(EditFamily::class, ['record' => $family->id])->call('finish')->assertHasNoFormErrors();
@@ -398,7 +413,7 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame("Child Ana Example: removed\nChild Ben Example: added", $family->changeNotes()->first()->body);
 
         PaperForm::createBatch(1);
-        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])->call('addPaperForm', PaperForm::sole()->code);
+        Livewire::test(ViewFamily::class, ['record' => $family->id])->call('addPaperForm', PaperForm::sole()->code);
         $this->assertStringStartsWith('APMT-', Barcode::readable(PaperForm::sole()->code));
         $this->assertSame('Appointment card '.Barcode::readable(PaperForm::sole()->code).': added', $family->changeNotes()->first()->body);
     }
@@ -557,7 +572,9 @@ class FamilyRegistrationTest extends TestCase
             ->assertCanNotSeeTableRecords([$fine]);
 
         Livewire::test(ViewFamily::class, ['record' => $fine->id])->assertActionHidden('newPickupTime');
-        Livewire::test(ViewFamily::class, ['record' => $moved->id])->callAction('newPickupTime');
+        Livewire::test(ViewFamily::class, ['record' => $moved->id])->callAction('newPickupTime')
+            ->assertNotified('New pickup time: Sunday, December 19 at 9:00 AM')
+            ->assertRedirect("/families/{$moved->id}");
 
         $this->assertSame('2027-12-19 09:00', $moved->fresh()->pickup_at->format('Y-m-d H:i'));
     }
@@ -587,7 +604,7 @@ class FamilyRegistrationTest extends TestCase
     public function test_only_people_with_permission_see_families(): void
     {
         $family = $this->register();
-        $urls = ['/families', '/families/create', '/families/blank-forms/'.PaperForm::createBatch(1), "/families/{$family->id}", "/families/{$family->id}/edit", "/families/{$family->id}/pickup"];
+        $urls = ['/families', '/families/create', '/families/blank-forms/'.PaperForm::createBatch(1), "/families/{$family->id}", "/families/{$family->id}/edit"];
 
         foreach ($urls as $url) {
             $this->get($url)->assertOk();
@@ -606,8 +623,8 @@ class FamilyRegistrationTest extends TestCase
     {
         $family = $this->register();
 
-        // Every page has one for the scan button at the top. The pages with a form also have one for the ID.
-        foreach (['/families/create' => 2, "/families/{$family->id}/edit" => 2, "/families/{$family->id}" => 1] as $url => $count) {
+        // Every page has one for the scan button at the top. The pages with a form also have one for the ID, and a family without an appointment card has one for that.
+        foreach (['/families/create' => 2, "/families/{$family->id}/edit" => 2, "/families/{$family->id}" => 2] as $url => $count) {
             $inputs = str($this->get($url)->assertOk()->getContent())->matchAll('/<input type="file"[^>]*>/');
 
             $this->assertCount($count, $inputs);

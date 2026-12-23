@@ -197,4 +197,45 @@ class ProgramYearTest extends TestCase
 
         $this->get('/')->assertSee('2027 registration opens')->assertSee('In 3 days')->assertSee('In 9 days');
     }
+
+    public function test_the_setup_starts_from_last_years_gift_card_amounts(): void
+    {
+        $lastYear = ProgramYear::factory()->create(['year' => 2026]);
+        $lastYear->giftCardAmounts()->createMany([['people' => 4, 'amount' => 75], ['people' => 1, 'amount' => 25.5]]);
+
+        Livewire::test(CreateProgramYear::class)
+            ->fillForm($this->answers(['locations' => [Location::factory()->create()->id]]))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $year = ProgramYear::firstWhere('year', 2027);
+        $this->assertSame([1 => 25.5, 4 => 75.0], $year->giftCardAmounts->pluck('amount', 'people')->all());
+        $this->assertSame(25.5, $year->giftCardAmountFor(1));
+        $this->assertSame(25.5, $year->giftCardAmountFor(3));
+        $this->assertSame(75.0, $year->giftCardAmountFor(4));
+        $this->assertSame(75.0, $year->giftCardAmountFor(12));
+    }
+
+    public function test_every_family_size_gets_one_gift_card_amount(): void
+    {
+        $year = ProgramYear::factory()->create(['year' => 2027]);
+        $year->pickupDays()->create(['date' => '2027-12-18', 'opens_at' => '09:00', 'closes_at' => '12:00']);
+        $year->locations()->attach(Location::factory()->create());
+
+        $page = Livewire::test(EditProgramYear::class, ['record' => $year->id]);
+
+        $page->fillForm(['giftCardAmounts' => [['people' => 2, 'amount' => 50]]])
+            ->call('save')
+            ->assertHasFormErrors(['giftCardAmounts']);
+
+        $page->fillForm(['giftCardAmounts' => [['people' => 1, 'amount' => 25], ['people' => 1, 'amount' => 50]]])
+            ->call('save')
+            ->assertHasFormErrors(['giftCardAmounts.0.people']);
+
+        $page->fillForm(['giftCardAmounts' => []])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull($year->fresh()->giftCardAmountFor(3));
+    }
 }

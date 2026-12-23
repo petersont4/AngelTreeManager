@@ -131,14 +131,18 @@ class PrintRun extends Model
                 'user_id' => $user->id,
             ]);
 
-            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => ['tag_code' => Barcode::newCode()]]));
+            $wishes->loadMissing('child');
+            $run->wishes()->attach($wishes->mapWithKeys(fn (Wish $wish) => [$wish->id => [
+                'tag_code' => Barcode::newCode(),
+                'printed_details' => json_encode($wish->tagDetails()),
+            ]]));
 
             return $run;
         });
     }
 
     /**
-     * Print up to this many pending tags: not printed yet, or marked as needing a reprint.
+     * Print up to this many pending tags: not printed yet, or needing a reprint.
      *
      * @return self|null Null when there are no pending tags that can go to the location.
      */

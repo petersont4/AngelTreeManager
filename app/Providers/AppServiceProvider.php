@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Filament\PopupNotification;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\ServiceProvider;
 
@@ -14,7 +16,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Popups that report a problem are kept in the list behind the bell.
+        $this->app->bind(Notification::class, PopupNotification::class);
     }
 
     /**

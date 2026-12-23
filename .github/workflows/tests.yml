@@ -76,6 +76,9 @@ jobs:
         run: |
           curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
 
+      - name: DuckDB, which loads the addresses, runs in the container
+        run: docker compose exec -T app duckdb -c "SELECT 1"
+
       - name: Restarting keeps working
         run: |
           docker compose restart app

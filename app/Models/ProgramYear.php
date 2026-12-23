@@ -53,6 +53,23 @@ class ProgramYear extends Model
         return $this->hasMany(PickupDay::class)->orderBy('date')->orderBy('opens_at');
     }
 
+    /** @return HasMany<GiftCardAmount, $this> */
+    public function giftCardAmounts(): HasMany
+    {
+        return $this->hasMany(GiftCardAmount::class)->orderBy('people');
+    }
+
+    /**
+     * The gift card for a family with this many people. A size that is not on the list
+     * gets the amount of the next smaller one.
+     *
+     * @return float|null Null when this year has no gift cards.
+     */
+    public function giftCardAmountFor(int $people): ?float
+    {
+        return $this->giftCardAmounts->last(fn (GiftCardAmount $amount) => $amount->people <= $people)?->amount;
+    }
+
     /** @return BelongsToMany<Location, $this> */
     public function locations(): BelongsToMany
     {
@@ -83,12 +100,12 @@ class ProgramYear extends Model
         return self::query()->where('is_current', true)->first();
     }
 
-    /** How old someone is today, or was at Christmas once this program year is over. */
-    public function ageOf(Carbon $birthday): int
+    /** How old someone is on a day, normally today, or was at Christmas once this program year is over. */
+    public function ageOf(Carbon $birthday, ?Carbon $on = null): int
     {
         $christmas = Carbon::create($this->year, 12, 25);
 
-        return (int) $birthday->diffInYears(today()->min($christmas));
+        return (int) $birthday->diffInYears(($on ?? today())->copy()->startOfDay()->min($christmas));
     }
 
     /** Make this the year the program is working on, in place of any other. */

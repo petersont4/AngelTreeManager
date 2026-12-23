@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Tags\Tables;
 
+use App\Enums\TagStepType;
+use App\Filament\Resources\Tags\Actions\KeepPrintedTagAction;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
 use App\Models\Location;
@@ -10,6 +12,7 @@ use App\Models\ProgramYear;
 use App\Models\Wish;
 use App\Support\Barcode;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -25,7 +28,7 @@ class TagsTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->readyForTags()
-                ->with(['child.family.programYear', 'printRuns.location', 'steps']))
+                ->with(['child.family.programYear', 'printRuns.location', 'steps.user']))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderByDesc(Child::query()->select('program_year_id')->whereColumn('children.id', 'wishes.child_id'))
                 ->orderBy(Child::query()->select('number')->whereColumn('children.id', 'wishes.child_id'))
@@ -62,13 +65,17 @@ class TagsTable
                     ->state(fn (Wish $record) => $record->printRuns->first()?->location->name)
                     ->visibleFrom('md'),
                 TextColumn::make('returned')
-                    ->label('Returned')
+                    ->label('Status')
                     ->badge()
                     ->state(fn (Wish $record) => match (true) {
                         $record->receivedStep() !== null => 'Complete',
+                        $record->needsReprintStep()?->step === TagStepType::ReprintRequested => 'Not back, needs reprinted',
                         $record->needsReprintStep() !== null => 'Needs reprinted',
+                        $record->isOutdated() => 'Changed, needs reprinted',
                         default => null,
                     })
+                    ->description(fn (Wish $record) => $record->reprintNote())
+                    ->wrap()
                     ->color(fn (string $state) => $state === 'Complete' ? 'success' : 'warning'),
             ])
             ->filters([
@@ -90,33 +97,36 @@ class TagsTable
                     ->query(fn (Builder $query, array $data) => $query
                         ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
                 SelectFilter::make('returned')
-                    ->label('Returned')
+                    ->label('Status')
                     ->options(['received' => 'Complete', 'needsReprint' => 'Needs reprinted'])
                     ->query(fn (Builder $query, array $data) => match ($data['value']) {
                         'received' => $query->received(),
-                        'needsReprint' => $query->needsReprint(),
+                        'needsReprint' => $query->toReprint(),
                         default => $query,
                     }),
             ])
             ->recordActions([
-                Action::make('log')
-                    ->label('Print log')
-                    ->icon(Heroicon::OutlinedClock)
-                    ->color('gray')
-                    ->visible(fn (Wish $record) => $record->printRuns->isNotEmpty())
-                    ->modalHeading(fn (Wish $record) => "Print log for {$record->child->full_number}")
-                    ->modalDescription(fn (Wish $record) => "Wish: {$record->description}")
-                    ->schema([
-                        TextEntry::make('log')
-                            ->hiddenLabel()
-                            ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user'])->get()
-                                ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".Barcode::readable($run->pivot->tag_code))
-                                ->all())
-                            ->listWithLineBreaks(),
-                    ])
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel('Close'),
                 PrintSelectedTags::forOne(),
+                ActionGroup::make([
+                    Action::make('log')
+                        ->label('Print log')
+                        ->icon(Heroicon::OutlinedClock)
+                        ->color('gray')
+                        ->visible(fn (Wish $record) => $record->printRuns->isNotEmpty())
+                        ->modalHeading(fn (Wish $record) => "Print log for {$record->child->full_number}")
+                        ->modalDescription(fn (Wish $record) => "Wish: {$record->description}")
+                        ->schema([
+                            TextEntry::make('log')
+                                ->hiddenLabel()
+                                ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user'])->get()
+                                    ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".Barcode::readable($run->pivot->tag_code))
+                                    ->all())
+                                ->listWithLineBreaks(),
+                        ])
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Close'),
+                    KeepPrintedTagAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 PrintSelectedTags::forMany(),
