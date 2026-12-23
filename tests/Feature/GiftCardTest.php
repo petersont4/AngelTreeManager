@@ -119,6 +119,28 @@ class GiftCardTest extends TestCase
             ->assertSee(['0042', self::SIGNATURE]);
     }
 
+    public function test_picked_up_takes_the_number_off_the_warehouse_display(): void
+    {
+        $family = $this->family();
+        $screen = User::factory()->create()->assignRole('Warehouse display');
+        $shows = fn (int $bags) => $this->actingAs($screen)->getJson('/warehouse-display')->assertJsonCount($bags, 'bags');
+
+        $shows(1);
+
+        $this->actingAs($this->staff);
+        Livewire::test(PickUpBag::class, ['family' => $family])
+            ->set('lastFour', '1234')
+            ->set('signature', self::SIGNATURE)
+            ->callAction('pickedUp');
+
+        $shows(0);
+
+        $this->actingAs($this->staff);
+        Livewire::test(PickUpBag::class, ['family' => $family->fresh()])->callAction('undoPickedUp');
+
+        $shows(1);
+    }
+
     public function test_the_id_has_to_be_checked_and_can_be_checked_here(): void
     {
         $family = $this->family(idChecked: false);
