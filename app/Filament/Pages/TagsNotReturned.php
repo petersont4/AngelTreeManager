@@ -83,6 +83,8 @@ class TagsNotReturned extends Page implements HasTable
                     ->getTitleFromRecordUsing(fn (Wish $record) => $this->printing($record)->location->name)
                     // The whole location, also when a search or the next page hides some of its tags.
                     ->getDescriptionFromRecordUsing(fn (Wish $record) => self::countTags($this->totals->get($this->printing($record)->location_id, 0)).' not returned')
+                    // The location is not a column of the tag, so say how to find the tags of one, such as to select them all.
+                    ->scopeQueryByKeyUsing(fn (Builder $query, string $key) => $query->atLocation((int) $key))
                     ->orderQueryUsing(fn (Builder $query) => $query
                         ->orderBy(Location::query()->select('name')->where('id', Wish::newestPrinting('location_id')))
                         ->orderBy(Wish::newestPrinting('location_id'))),

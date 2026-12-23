@@ -215,6 +215,18 @@ class TagsNotReturnedTest extends TestCase
         $this->assertSame(2, Wish::query()->needsReprint()->count());
     }
 
+    public function test_all_tags_of_one_location_can_be_selected(): void
+    {
+        [$art, $ball, $doll] = [$this->wish('Art set'), $this->wish('Soccer ball'), $this->wish('Doll')];
+        $this->print($this->mall, $art, $ball);
+        $this->print($this->bank, $doll);
+
+        $page = Livewire::test(TagsNotReturned::class)->instance();
+
+        $this->assertEqualsCanonicalizing([$art->id, $ball->id], $page->getGroupedSelectableTableRecordKeys((string) $this->mall->id));
+        $this->assertEquals([$doll->id], $page->getGroupedSelectableTableRecordKeys((string) $this->bank->id));
+    }
+
     public function test_a_tag_that_is_no_longer_out_is_not_marked(): void
     {
         $wish = $this->wish('Art set');
