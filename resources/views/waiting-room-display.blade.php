@@ -1,28 +1,111 @@
-{{-- The numbers that have been called on pickup day. Needs the data from WaitingRoomDisplayController. --}}
-<x-display title="Waiting room display" heading="Now calling" :$families :empty="[]" :$time :$colors>
+{{--
+    A looping video with the called families in a strip beside it, the newest call on top. Without a video,
+    the families fill the screen. Needs the data from WaitingRoomDisplayController.
+--}}
+<x-display title="Waiting room display" heading="Now calling" :$data :empty="[]" :$colors>
     <x-slot:styles>
-        main { display: flex; flex-direction: column; }
-        .more { padding: 0 3vh 2vh; text-align: center; }
-        ul#called { margin: 0; padding: 3vh; align-content: safe center; justify-content: safe center; }
-        ul#called.empty { font-size: 7vh !important; }
+        /* The video covers the left of the screen, and everything else moves into the strip on the right. */
+        video { display: none; position: fixed; top: 0; left: 0; width: calc(100vw - 44vh); height: 100vh; background: #000; }
+        .has-video video { display: block; }
+        .has-video header, .has-video #problem, .has-video main { margin-left: calc(100vw - 44vh); }
+        .has-video header { flex-wrap: wrap; gap: 1vh; padding: 1vh 2vh; }
+        .has-video header button { order: 1; width: 100%; }
+        .has-video #problem { padding: 1.5vh 2vh; font-size: 2.5vh; }
 
-        /* A number that was just called slowly fades between two shades, to catch the eye of its family. */
+        main { display: flex; flex-direction: column; }
+        #called { margin: 0; padding: 3vh; align-content: safe center; justify-content: safe center; align-items: center; }
+        #called.empty { font-size: 7vh !important; }
+        .has-video #called { gap: 1.5vh; padding: 2vh; align-content: flex-start; }
+        .has-video #called.empty { font-size: 4vh !important; }
+        .has-video li { width: 100%; }
+
+        /* The name is as wide as the number below it, on two lines if it can be. The script makes long ones smaller. */
+        #called li { text-align: center; }
+        #called span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 0; min-width: 100%; margin-bottom: .1em; overflow: hidden; font-size: .5em; line-height: 1.15; }
+
+        /* A family that was just called slowly fades between two shades, to catch their eye. */
         li.new { animation: just-called 2s ease-in-out infinite; }
         @keyframes just-called { 50% { background: {{ $colors[400] }}; border-color: {{ $colors[400] }}; } }
     </x-slot>
 
+    <video playsinline></video>
     <ul id="called" aria-live="polite"></ul>
-    <p class="more" hidden></p>
 
     <x-slot:script>
+        const secondsBeforeRetry = 60;
+
         const called = document.getElementById('called');
+        const video = document.querySelector('video');
+        const failed = new Set();
+        let playing = null;
 
         function show() {
-            // The sizes are percentages of the screen's height. Numbers get smaller as more are called.
-            showList(called, current.families, 50, 10, 'Please wait for your number to be called.');
+            chooseVideo();
+
+            // The sizes are percentages of the screen's height. The oldest calls drop off when there is no more room.
+            if (playing) {
+                showList(called, current.families, 8.5, 8.5, 'Please wait to be called.');
+            } else {
+                showList(called, current.families, 40, 14, 'Please wait to be called.');
+            }
 
             // The list is made again on every check, so pick up the fading where it was.
             called.querySelectorAll('.new').forEach((item) => item.style.animationDelay = `-${Date.now() % 2000}ms`);
         }
+
+        // Keep playing what is on, unless it was deleted.
+        function chooseVideo() {
+            const videos = current.videos.filter((url) => ! failed.has(url));
+
+            if (! videos.includes(playing)) {
+                play(videos[0] ?? null);
+            }
+
+            document.body.classList.toggle('has-video', playing !== null);
+        }
+
+        function play(url) {
+            if (url === null) {
+                video.removeAttribute('src');
+                video.load();
+            } else if (url === playing) {
+                video.currentTime = 0;
+            } else {
+                video.src = url;
+            }
+
+            playing = url;
+
+            if (url !== null) {
+                // Browsers may refuse sound until someone clicks the page. Play without it until then.
+                video.play().catch((error) => {
+                    if (error.name === 'NotAllowedError') {
+                        video.muted = true;
+                        video.play().catch(() => {});
+                    }
+                });
+            }
+        }
+
+        video.addEventListener('ended', () => {
+            const videos = current.videos.filter((url) => ! failed.has(url));
+
+            play(videos[(videos.indexOf(playing) + 1) % videos.length] ?? null);
+        });
+
+        // A video that can't be loaded or played is skipped for a while. With none left, the families fill the screen.
+        video.addEventListener('error', () => {
+            if (playing === null) {
+                return;
+            }
+
+            const url = playing;
+            failed.add(url);
+            setTimeout(() => failed.delete(url), secondsBeforeRetry * 1000);
+            draw();
+        });
+
+        // The click on "Full screen" also turns the sound on.
+        document.addEventListener('click', () => video.muted = false);
     </x-slot>
 </x-display>

@@ -1,5 +1,5 @@
 {{-- Whose bags are needed on pickup day. Needs the data from WarehouseDisplayController. --}}
-<x-display title="Warehouse display" heading="Warehouse" :$families :empty="['ready' => null, 'upNext' => [], 'checkedIn' => []]" :$time :$colors>
+<x-display title="Warehouse display" heading="Warehouse" :$data :empty="['ready' => null, 'upNext' => [], 'checkedIn' => []]" :$colors>
     <x-slot:styles>
         main { display: grid; grid-template-columns: 3fr 1fr; }
         main > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 2vh 3vh; }
