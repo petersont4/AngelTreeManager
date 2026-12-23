@@ -265,14 +265,15 @@ class Wish extends Model
      * Tags whose newest copy was marked as needing a reprint, and that are not received or substituted since.
      *
      * @param  Builder<self>  $query
+     * @param  TagStepType|null  $type  Only tags marked in this way. Null for any.
      */
-    public function scopeNeedsReprint(Builder $query): void
+    public function scopeNeedsReprint(Builder $query, ?TagStepType $type = null): void
     {
         $query
             ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('steps', fn (Builder $query) => $query
-                ->whereIn('step', TagStepType::reprints())
+                ->whereIn('step', $type ? [$type] : TagStepType::reprints())
                 ->where('print_run_id', '=', PrintRun::query()
                     ->select('print_runs.id')
                     ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
@@ -390,6 +391,72 @@ class Wish extends Model
             ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereNot(fn (Builder $query) => $query->needsReprint());
+    }
+
+    /**
+     * By the number people see: the year, the household, then the child.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByFullNumber(Builder $query, string $direction = 'asc'): void
+    {
+        $child = Child::query()
+            ->join('households', 'households.id', '=', 'children.household_id')
+            ->join('program_years', 'program_years.id', '=', 'households.program_year_id')
+            ->whereColumn('children.id', 'wishes.child_id');
+
+        foreach (['program_years.year', 'households.number', 'children.number'] as $part) {
+            $query->orderBy($child->clone()->select($part), $direction);
+        }
+    }
+
+    /**
+     * The database's version of the child's age, see ProgramYear::ageOf().
+     *
+     * With dates written as numbers, such as 20271225 - 20190704 = 80521, everything before the last 4 digits is the age.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByAge(Builder $query, string $direction = 'asc'): void
+    {
+        $today = (int) today()->format('Ymd');
+        $christmas = 'program_years.year * 10000 + 1225';
+        $birthday = "cast(replace(substr(cast(children.birthday as varchar(10)), 1, 10), '-', '') as integer)";
+
+        $query->orderBy(
+            Child::query()
+                ->join('program_years', 'program_years.id', '=', 'children.program_year_id')
+                ->whereColumn('children.id', 'wishes.child_id')
+                ->selectRaw("((case when {$christmas} < {$today} then {$christmas} else {$today} end) - {$birthday}) / 10000"),
+            $direction,
+        );
+    }
+
+    /**
+     * By the words in the Status column of the Tags page: the kinds of reprints, then returned, then tags without a status.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOrderByStatus(Builder $query, string $direction = 'asc'): void
+    {
+        // The first one that fits a tag counts. The numbers are the order of the words.
+        $statuses = [
+            [4, self::query()->received()],
+            [2, self::query()->needsReprint(TagStepType::NeedsReprint)],
+            [3, self::query()->needsReprint()],
+            [1, self::query()->outdated()],
+        ];
+
+        $cases = '';
+        $bindings = [];
+
+        foreach ($statuses as [$place, $wishes]) {
+            $wishes->select('wishes.id');
+            $cases .= " when wishes.id in ({$wishes->toSql()}) then {$place}";
+            $bindings = [...$bindings, ...$wishes->getBindings()];
+        }
+
+        $query->orderByRaw("case{$cases} else 5 end ".($direction === 'desc' ? 'desc' : 'asc'), $bindings);
     }
 
     /**

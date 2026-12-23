@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\WaitingRoomVideos;
 
+use App\Filament\BackToOrderAction;
 use App\Filament\Resources\WaitingRoomVideos\Pages\ManageWaitingRoomVideos;
+use App\Filament\SortText;
 use App\Models\WaitingRoomVideo;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -15,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Number;
@@ -57,15 +60,20 @@ class WaitingRoomVideoResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->inOrder())
+            // Sorting is only for looking. The videos always play in the order they were dragged into.
+            ->defaultSort(fn (Builder $query) => $query->inOrder())
+            ->headerActions([BackToOrderAction::make('Back to playing order')])
             ->reorderable('position')
             ->paginated(false)
             ->columns([
-                TextColumn::make('name'),
+                TextColumn::make('name')
+                    ->sortable(query: SortText::by('name')),
                 TextColumn::make('size')
+                    ->sortable()
                     ->formatStateUsing(fn (int $state) => Number::fileSize($state)),
                 TextColumn::make('created_at')
                     ->label('Uploaded')
+                    ->sortable()
                     ->dateTime('M j, Y g:i A')
                     ->visibleFrom('md'),
             ])

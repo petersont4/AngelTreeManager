@@ -6,6 +6,7 @@ use App\Enums\HouseholdStatus;
 use App\Filament\Resources\Households\Actions\PrintBagTags;
 use App\Filament\Resources\Households\Actions\ScanCard;
 use App\Filament\Resources\Households\HouseholdResource;
+use App\Filament\SortText;
 use App\Models\Household;
 use App\Models\ProgramYear;
 use Filament\Actions\EditAction;
@@ -32,18 +33,22 @@ class HouseholdsTable
             ->emptyStateDescription(fn () => ProgramYear::current() ? null : 'Set up a program year first. Households are registered for the current year.')
             ->columns([
                 TextColumn::make('full_number')
-                    ->label('Number'),
+                    ->label('Number')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFullNumber($direction)),
                 TextColumn::make('guardian_name')
                     ->label('Guardian')
                     // A long name would push the status off the screen.
                     ->wrap()
-                    ->sortable(['guardian_last_name', 'guardian_first_name']),
+                    ->sortable(query: SortText::by('guardian_last_name', 'guardian_first_name')),
                 TextColumn::make('status')
-                    ->badge(),
+                    ->badge()
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByStatus($direction)),
                 TextColumn::make('phone')
+                    ->sortable()
                     ->visibleFrom('md'),
                 TextColumn::make('children.name')
                     ->label('Children')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFirstChild($direction))
                     ->listWithLineBreaks()
                     // One long name would push the columns after it off the screen.
                     ->wrap()
@@ -57,6 +62,7 @@ class HouseholdsTable
                     ->visibleFrom('md'),
                 TextColumn::make('bag_tag')
                     ->label('Bag tag')
+                    ->sortable(['print_runs_count'])
                     ->state(fn (Household $record) => match ($record->print_runs_count) {
                         0 => 'Not yet',
                         1 => 'Once',

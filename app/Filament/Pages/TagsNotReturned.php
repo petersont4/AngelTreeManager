@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\SortText;
 use App\Filament\Widgets\ForgottenAngelsStillOut;
 use App\Models\Child;
 use App\Models\ForgottenAngelTag;
@@ -110,13 +111,17 @@ class TagsNotReturned extends Page implements HasTable
             ->emptyStateDescription('Printed tags are listed here until they come back.')
             ->columns([
                 TextColumn::make('child.full_number')
-                    ->label('Number'),
+                    ->label('Number')
+                    // Sorting stays within each location, because the groups go first.
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFullNumber($direction)),
                 TextColumn::make('description')
                     ->label('Wish')
+                    ->sortable(query: SortText::by('description'))
                     ->limit(80)
                     ->wrap(),
                 TextColumn::make('printed_at')
                     ->label('Printed')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(Wish::newestPrinting('created_at'), $direction))
                     ->state(fn (Wish $record) => $this->printing($record)->created_at)
                     ->dateTime('M j, Y'),
             ])

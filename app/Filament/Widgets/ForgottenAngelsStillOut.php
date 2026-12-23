@@ -2,8 +2,8 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\SortText;
 use App\Models\ForgottenAngel;
-use App\Models\Location;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use Filament\Tables\Columns\TextColumn;
@@ -45,10 +45,7 @@ class ForgottenAngelsStillOut extends TableWidget
                     // The location is not a column of this table, so say how to find and sort by it.
                     ->scopeQueryByKeyUsing(fn (Builder $query, string $key) => $query->whereRelation('printRun', 'location_id', (int) $key))
                     ->orderQueryUsing(fn (Builder $query) => $query
-                        ->orderBy(Location::query()
-                            ->select('locations.name')
-                            ->join('print_runs', 'print_runs.location_id', '=', 'locations.id')
-                            ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'))
+                        ->orderByLocation()
                         ->orderBy(PrintRun::query()
                             ->select('location_id')
                             ->whereColumn('print_runs.id', 'forgotten_angels.print_run_id'))),
@@ -57,15 +54,19 @@ class ForgottenAngelsStillOut extends TableWidget
             ->paginated([25, 50, 100, 'all'])
             ->columns([
                 TextColumn::make('wish')
+                    ->sortable(query: SortText::by('wish'))
                     ->wrap(),
                 TextColumn::make('person')
                     ->label('For')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByPerson($direction))
                     ->state(fn (ForgottenAngel $record) => $record->person()),
                 TextColumn::make('out')
                     ->label('Still out')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('out_count', $direction))
                     ->state(fn (ForgottenAngel $record) => "{$record->out_count} of {$record->tags_count}"),
-                TextColumn::make('printRun.created_at')
+                TextColumn::make('created_at')
                     ->label('Printed')
+                    ->sortable()
                     ->dateTime('M j, Y')
                     ->wrap()
                     ->visibleFrom('md'),
