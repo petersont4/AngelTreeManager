@@ -4,11 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Filament\Alert;
-use App\Filament\BackToOrderAction;
-use App\Filament\SortText;
 use App\Models\Household;
 use App\Models\PaperForm;
-use App\Models\User;
 use App\Support\Barcode;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -23,7 +20,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -93,15 +89,9 @@ class CheckIn extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Household::query()->waiting()->reorder()->with(['programYear', 'checkedInBy']))
-            ->defaultSort(fn (Builder $query) => $query->inCallingOrder())
+            ->query(fn () => Household::query()->waiting()->with(['programYear', 'checkedInBy']))
             ->heading('Waiting list')
-            ->description(fn () => $this->getTableSortColumn() === null
-                ? 'In the order to call them: by appointment time, then by household number. Late households wait until the appointments are caught up.'
-                : 'Not in the order to call them, because the list is sorted. "Call next" still calls the right household.')
-            // Phones have a "Sort by" menu instead of headings.
-            ->defaultSortOptionLabel('Calling order')
-            ->headerActions([BackToOrderAction::make('Back to calling order')])
+            ->description('In the order to call them: by appointment time, then by household number. Late households wait until the appointments are caught up.')
             // Other people check households in too, and the order changes as time passes.
             ->poll('15s')
             ->paginated([25, 50, 100])
@@ -110,32 +100,23 @@ class CheckIn extends Page implements HasTable
             ->emptyStateDescription('Households show up here once they are checked in.')
             ->columns([
                 TextColumn::make('full_number')
-                    ->label('Household')
-                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderByFullNumber($direction)),
+                    ->label('Household'),
                 TextColumn::make('guardian_name')
                     ->label('Name')
-                    ->sortable(query: SortText::by('guardian_last_name', 'guardian_first_name'))
                     ->wrap(),
                 TextColumn::make('pickup_at')
                     ->label('Appointment')
-                    ->sortable()
                     ->formatStateUsing(fn (Household $record) => $record->pickup_at->format($record->pickup_at->isToday() ? 'g:i A' : 'M j, g:i A')),
                 TextColumn::make('checked_in_at')
                     ->label('Arrived')
-                    ->sortable()
                     ->dateTime('g:i A'),
                 TextColumn::make('arrived_late')
-                    ->label('Late')
-                    ->sortable()
+                    ->label('')
                     ->badge()
                     ->color('warning')
                     ->state(fn (Household $record) => $record->arrived_late ? 'Late' : null),
                 TextColumn::make('checkedInBy.name')
                     ->label('Checked in by')
-                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
-                        User::query()->selectRaw('lower(name)')->whereColumn('users.id', 'households.checked_in_by'),
-                        $direction,
-                    ))
                     ->visibleFrom('lg'),
             ])
             ->recordActions([
