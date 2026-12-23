@@ -272,7 +272,8 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Names and addresses that are hard to fit or easy to mix up.
+     * Names and addresses that are hard to fit, and names that are easy to mix up. Every family
+     * keeps an address of its own.
      *
      * @return array<string, string>
      */
@@ -282,13 +283,11 @@ class DemoSeeder extends Seeder
             7 => [
                 'guardian_first_name' => 'Maximiliana-Alexandrina',
                 'guardian_last_name' => 'Featherstonehaugh-Montgomery de la Cruz',
-                'address' => '12345 Northwest Old Meadowbrook Plantation Boulevard',
+                'address' => (12000 + $index).' Northwest Old Meadowbrook Plantation Boulevard',
                 'address_2' => 'Building 14, Apartment 1203B',
             ],
             // Different families with the same name.
             13 => ['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Garcia'],
-            // Two households at one address.
-            18, 19 => ['address' => (100 + intdiv($index, 25)).' Shared Street'],
             21 => ['guardian_first_name' => 'Zoë', 'guardian_last_name' => 'O\'Núñez-Smith'],
             default => [],
         };
@@ -413,7 +412,8 @@ class DemoSeeder extends Seeder
 
     private function fillBags(): void
     {
-        $notReady = $this->pickupGroups()['calledUp']->take(2);
+        // The family that is up next, so that there is an alert about its bag.
+        $notReady = $this->pickupGroups()['calledUp']->take(-1);
 
         $this->finishedFamilies()->take(self::READY_BAGS)->diff($notReady)->values()->each(fn (Family $family, int $index) => Carbon::withTestNow(
             $this->daysAgo(3 - intdiv($index * 3, self::READY_BAGS), 9 + $index % 8, $index % 60),
@@ -439,15 +439,15 @@ class DemoSeeder extends Seeder
         foreach ($groups['calledUp']->values() as $index => $family) {
             $this->today($this->now->copy()->subMinutes(15), fn () => $family->checkIn($this->staff));
 
-            $this->today($this->now->copy()->subMinutes(5 - $index), function () use ($family, $index) {
+            $this->today($this->now->copy()->subMinutes(5 - $index * 3), function () use ($family, $index) {
                 $family->callUp($this->staff);
 
                 if (! $family->isBagReady()) {
                     Alert::calledUpWithoutBag($family);
                 }
 
-                // The first ones got to the gift card spot.
-                if ($index < 2) {
+                // The first one is at the gift card spot by now. The other one is up next.
+                if ($index === 0) {
                     $family->checkPickupId($this->staff);
                 }
             });
@@ -479,9 +479,9 @@ class DemoSeeder extends Seeder
 
         return [
             'pickedUp' => $pickedUp,
-            'calledUp' => $today->slice($done, 5),
+            'calledUp' => $today->slice($done, 2),
             // On time, too late, and far too early.
-            'waiting' => $today->slice($done + 5, 14)->merge($missed->take(-3))->merge($today->slice($done + 30, 3)),
+            'waiting' => $today->slice($done + 2, 14)->merge($missed->take(-3))->merge($today->slice($done + 30, 3)),
         ];
     }
 

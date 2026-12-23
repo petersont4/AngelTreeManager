@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Child;
 use App\Models\Family;
 use App\Models\GiftCard;
@@ -25,6 +26,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -86,6 +88,7 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertTrue($year->is_current);
         $this->assertSame(500, $year->families()->count());
         $this->assertSame(2000, Child::query()->count());
+        $this->assertCount(500, $year->families()->pluck('address')->map(fn (string $address) => Str::lower($address))->unique());
         $this->assertSame(495, $finished->clone()->whereNotNull('pickup_at')->count());
         $this->assertSame(0, $finished->clone()->outsidePickupHours($year)->count());
         $this->assertSame([500, 2000], [$year->last_family_number, $year->last_child_number]);
@@ -106,11 +109,25 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertGreaterThan(0, $wishes()->substituted()->count());
         $this->assertGreaterThan(0, $wishes()->has('printRuns', '>=', 2)->count());
 
-        $this->assertSame(5, Family::query()->calledUp()->count());
+        // One family at the gift card spot, and one up next.
+        $this->assertSame([true, false], Family::query()->calledUp()->get()->map->isPickupIdChecked()->all());
         $this->assertSame(20, Family::query()->waiting()->count());
         $this->assertGreaterThan(0, Family::query()->waiting()->where('arrived_late', true)->count());
         $this->assertGreaterThan(100, GiftCard::query()->count());
-        $this->assertSame(GiftCard::query()->count(), $year->families()->whereNotNull('picked_up_at')->count());
+
+        $pickedUp = $year->families()->whereNotNull('picked_up_at')->with('giftCard')->get();
+        $this->assertSame(GiftCard::query()->count(), $pickedUp->count());
+
+        foreach ($pickedUp as $family) {
+            $this->assertGreaterThan(0, $family->giftCard->amount);
+            $this->assertTrue(GiftCard::isLastFour($family->giftCard->last_four));
+            $this->assertTrue(GiftCard::isSignature($family->giftCard->signature));
+        }
+
+        $this->actingAs(User::query()->where('username', 'staff')->sole())
+            ->get(FamilyResource::getUrl('view', ['record' => $pickedUp->first()]))
+            ->assertSeeInOrder(['Last 4 digits', $pickedUp->first()->giftCard->last_four, 'Signature', $pickedUp->first()->giftCard->signature]);
+
         $this->assertSame(0, $year->families()->whereNotNull('picked_up_at')->whereNull('bag_ready_at')->count());
 
         $levels = User::query()->with('roles')->get()->mapWithKeys(fn (User $user) => [$user->username => $user->roles->sole()->name]);
@@ -137,7 +154,7 @@ class FactoriesAndSeedersTest extends TestCase
         $this->seed(DemoSeeder::class);
 
         $this->assertSame(495, Family::query()->whereNotNull('completed_at')->whereNotNull('pickup_at')->count());
-        $this->assertSame(5, Family::query()->calledUp()->count());
+        $this->assertSame(2, Family::query()->calledUp()->count());
         $this->assertGreaterThan(15, Family::query()->waiting()->count());
     }
 
