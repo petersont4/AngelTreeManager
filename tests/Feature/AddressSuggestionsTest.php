@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Locations\Pages\CreateLocation;
+use App\Filament\Resources\ProgramYears\Pages\CreateProgramYear;
+use App\Models\Location;
 use App\Models\ProgramYear;
 use App\Models\StreetAddress;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Http;
@@ -177,16 +180,32 @@ class AddressSuggestionsTest extends TestCase
             ]);
     }
 
-    public function test_picking_one_fills_in_a_location_in_one_box(): void
+    public function test_picking_one_fills_in_a_location_and_leaves_address_2_alone(): void
     {
         Livewire::test(CreateLocation::class)
-            ->fillForm(['name' => 'Corner Store', 'address' => '12 oak'])
+            ->fillForm(['name' => 'Corner Store', 'address' => '12 oak', 'address_2' => 'Suite 4', 'city' => 'Elsewhere', 'zip' => '60000'])
             ->call('callSchemaComponentMethod', 'form.address', 'pickSuggestion', ['suggestion' => [
                 'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001',
             ]])
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('locations', ['name' => 'Corner Store', 'address' => '12 Oak Street, Springfield, KY 41001']);
+        $this->assertDatabaseHas('locations', [
+            'name' => 'Corner Store', 'address' => '12 Oak Street', 'address_2' => 'Suite 4', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001',
+        ]);
+    }
+
+    public function test_picking_one_works_in_the_popup_of_the_yearly_setup(): void
+    {
+        Livewire::test(CreateProgramYear::class)
+            ->mountAction(TestAction::make('createOption')->schemaComponent('locations'))
+            ->fillForm(['name' => 'Corner Store', 'address' => '12 oak'])
+            ->call('callSchemaComponentMethod', 'mountedActionSchema0.address', 'pickSuggestion', ['suggestion' => [
+                'address' => '12 Oak Street', 'city' => 'Springfield', 'state' => 'KY', 'zip' => '41001',
+            ]])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('12 Oak Street, Springfield, KY 41001', Location::query()->sole()->full_address);
     }
 }

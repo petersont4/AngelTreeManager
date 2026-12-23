@@ -19,7 +19,10 @@ class LocationFactory extends Factory
     {
         return [
             'name' => fake()->unique()->company(),
-            'address' => fake()->address(),
+            'address' => fake()->streetAddress(),
+            'city' => fake()->city(),
+            'state' => fake()->stateAbbr(),
+            'zip' => fake()->postcode(),
         ];
     }
 }
