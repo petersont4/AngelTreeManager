@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *
  * number, pickup_at, completed_at and the check-in columns are not fillable on
  * purpose: the number is given out when the record is created, complete() sets the
- * next two, and checkIn() sets the rest. callUp() and markPickedUp() set the ones after that.
+ * next two, and checkIn() sets the rest. callUp(), checkPickupId() and markPickedUp() set the ones after that.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
@@ -56,6 +56,7 @@ class Family extends Model
             'checked_in_at' => 'datetime',
             'arrived_late' => 'boolean',
             'called_up_at' => 'datetime',
+            'pickup_id_checked_at' => 'datetime',
             'picked_up_at' => 'datetime',
         ];
     }
@@ -285,6 +286,12 @@ class Family extends Model
     }
 
     /** @return BelongsTo<User, $this> */
+    public function pickupIdCheckedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pickup_id_checked_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
     public function pickedUpBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'picked_up_by');
@@ -369,6 +376,8 @@ class Family extends Model
                 // Called up on an earlier day, but it never came for its bag.
                 'called_up_at' => null,
                 'called_up_by' => null,
+                'pickup_id_checked_at' => null,
+                'pickup_id_checked_by' => null,
                 'checked_in_at' => now(),
                 'checked_in_by' => $user->id,
                 'arrived_late' => $this->appointmentEndsAt()->lte(now()),
@@ -417,19 +426,41 @@ class Family extends Model
     {
         return $this->changeOnPickupDay(
             when: fn () => $this->isCalledUp(),
-            to: ['called_up_at' => null, 'called_up_by' => null],
+            to: ['called_up_at' => null, 'called_up_by' => null, 'pickup_id_checked_at' => null, 'pickup_id_checked_by' => null],
+        );
+    }
+
+    /**
+     * Someone compared the name to the ID of the person who came up.
+     *
+     * @return bool False when the family is not called up, or its ID was already checked.
+     */
+    public function checkPickupId(User $user): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp() && ! $this->isPickupIdChecked(),
+            to: ['pickup_id_checked_at' => now(), 'pickup_id_checked_by' => $user->id],
+        );
+    }
+
+    /** For an ID that was marked as checked by mistake. */
+    public function undoPickupIdCheck(): bool
+    {
+        return $this->changeOnPickupDay(
+            when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
+            to: ['pickup_id_checked_at' => null, 'pickup_id_checked_by' => null],
         );
     }
 
     /**
      * The family has its bag. The bag number then leaves the warehouse display.
      *
-     * @return bool False when it is not called up, such as when someone else already clicked it.
+     * @return bool False when it is not called up, such as when someone else already clicked it, or its ID was not checked.
      */
     public function markPickedUp(User $user): bool
     {
         return $this->changeOnPickupDay(
-            when: fn () => $this->isCalledUp(),
+            when: fn () => $this->isCalledUp() && $this->isPickupIdChecked(),
             to: ['picked_up_at' => now(), 'picked_up_by' => $user->id],
         );
     }
@@ -463,6 +494,11 @@ class Family extends Model
     public function isCalledUp(): bool
     {
         return ($this->called_up_at?->isToday() ?? false) && ! $this->isPickedUp();
+    }
+
+    public function isPickupIdChecked(): bool
+    {
+        return $this->pickup_id_checked_at !== null;
     }
 
     public function isPickedUp(): bool

@@ -4,28 +4,24 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Models\Family;
-use App\Models\PaperForm;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Table;
-use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Computed;
 
-/** Pickup day: who to call next, and the scan that calls a family up. */
-class UpNext extends Page implements HasTable
+/**
+ * Pickup day: the families that were called up from the CheckIn page. Staff at the
+ * up next spot check their ID here. When nobody is at that spot, the ID is checked
+ * on the family's own page instead, before it gets its bag.
+ */
+class UpNext extends Page
 {
-    use InteractsWithTable;
-
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedIdentification;
 
     protected static ?string $navigationLabel = 'Up next';
 
@@ -33,138 +29,57 @@ class UpNext extends Page implements HasTable
 
     protected static ?int $navigationSort = 3;
 
-    public string $typedCode = '';
+    protected ?string $subheading = 'Families show up here by themselves when they are called.';
 
     public static function canAccess(): bool
     {
         return auth()->user()->can(Permission::RunPickup->value);
     }
 
-    public function getSubheading(): string|Htmlable|null
-    {
-        return 'Call the first family on the list, then scan its appointment card.';
-    }
-
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make()->schema([
-                View::make('pickup.scan-up-next'),
-            ]),
-            // The way back to a family's page after it was closed.
-            Section::make('Called up, waiting for their bag')
-                ->visible(fn () => Family::query()->calledUp()->exists())
+            Section::make('Check their ID')
+                ->description('Compare the name to the ID.')
+                // The families are called on another device.
+                ->extraAttributes(['wire:poll.3s' => ''])
                 ->schema([
-                    View::make('pickup.called-up')
-                        ->viewData(['families' => Family::query()->calledUp()->with('programYear')->get()]),
+                    View::make('pickup.check-ids'),
                 ]),
-            EmbeddedTable::make(),
+            Section::make('Waiting for their bag')
+                ->description('Open a family to mark its bag as picked up. If the ID wasn\'t checked yet, that is done there first.')
+                ->visible(fn () => $this->calledUp->isNotEmpty())
+                ->schema([
+                    View::make('pickup.called-up'),
+                ]),
         ]);
     }
 
-    public function table(Table $table): Table
+    /** @return Collection<int, Family> */
+    #[Computed]
+    public function calledUp(): Collection
     {
-        return $table
-            ->heading('Waiting')
-            ->query(fn () => Family::query()->waiting()->with('programYear'))
-            // Others are checking families in and calling them up at the same time.
-            ->poll('5s')
-            ->paginated(false)
-            ->stackedOnMobile()
-            ->emptyStateHeading('Nobody is waiting')
-            ->emptyStateDescription('Families appear here when they are checked in.')
-            ->emptyStateIcon(Heroicon::OutlinedUserGroup)
-            ->columns([
-                TextColumn::make('full_number')
-                    ->label('Family')
-                    ->weight('bold'),
-                TextColumn::make('guardian_name')
-                    ->label('Name')
-                    ->wrap(),
-                TextColumn::make('pickup_at')
-                    ->label('Appointment')
-                    ->formatStateUsing(fn (Family $record) => $record->pickup_at->format($record->pickup_at->isToday() ? 'g:i A' : 'M j, g:i A')),
-                TextColumn::make('checked_in_at')
-                    ->label('Arrived')
-                    ->time('g:i A')
-                    ->visibleFrom('md'),
-                TextColumn::make('arrived_late')
-                    ->label('')
-                    ->badge()
-                    ->color('warning')
-                    ->state(fn (Family $record) => $record->arrived_late ? 'Late' : null),
-                TextColumn::make('bag_ready_at')
-                    ->label('')
-                    ->badge()
-                    ->color('danger')
-                    ->state(fn (Family $record) => $record->isBagReady() ? null : 'Bag not ready'),
-            ])
-            ->recordActions([
-                Action::make('callUp')
-                    ->label('Call up')
-                    ->color('gray')
-                    ->button()
-                    ->authorize('callUp')
-                    ->requiresConfirmation()
-                    ->modalIcon(Heroicon::OutlinedMegaphone)
-                    ->modalHeading(fn (Family $record) => "Call up {$record->full_number}, {$record->guardian_name}?")
-                    ->modalDescription('For a family that lost its appointment card. Its bag number goes to the warehouse, the same as when the card is scanned.')
-                    ->modalSubmitActionLabel('Call up')
-                    ->action(fn (Family $record) => $this->callUp($record)),
-            ]);
+        return Family::query()->calledUp()->with('programYear')->get();
     }
 
-    /** Call up the family that has this appointment card, scanned or typed. */
-    public function callUpByCode(string $code): void
+    public function markIdChecked(int $id): void
     {
-        $this->typedCode = '';
-
-        $form = PaperForm::findByCode($code);
-        $family = $form?->family;
-
-        match (true) {
-            $form === null => $this->explain('That is not an appointment card', 'Scan the card the family got at registration. The code under its barcode starts with APMT.'),
-            $family === null => $this->explain('That card has no family', 'It was printed, but never linked to a family. Find the family on the list and choose "Call up".'),
-            ! $family->programYear->is_current => $this->explain('That card is from another year', "It belongs to {$family->full_number}, {$family->guardian_name}."),
-            default => $this->callUp($family),
-        };
-    }
-
-    private function callUp(Family $family): void
-    {
+        $family = Family::query()->findOrFail($id);
         $this->authorize('callUp', $family);
 
-        $name = "{$family->full_number}, {$family->guardian_name}";
-
-        if ($family->callUp(auth()->user())) {
+        if ($family->checkPickupId(auth()->user())) {
             Notification::make()
                 ->success()
-                ->title("{$family->full_number} is called up")
-                ->body('Its number is on its way to the warehouse.')
+                ->title("ID checked for {$family->full_number}")
                 ->send();
-        } elseif ($family->isPickedUp()) {
+        } elseif (! $family->isPickupIdChecked()) {
             Notification::make()
                 ->warning()
-                ->title('That family already has its bag')
-                ->body("{$name} picked it up {$family->picked_up_at->format('M j \a\t g:i A')}.")
+                ->title("{$family->full_number} is not called up any more")
+                ->body('Someone put it back on the waiting list.')
                 ->send();
-        } elseif ($family->isCalledUp()) {
-            Notification::make()
-                ->warning()
-                ->title('That family was already called up')
-                ->body("{$name} was called at {$family->called_up_at->format('g:i A')}.")
-                ->send();
-        } else {
-            $this->explain('That family is not checked in', "Check in {$name} first. Nothing was sent to the warehouse.");
-
-            return;
         }
 
-        $this->redirect(PickUpBag::getUrl(['family' => $family]));
-    }
-
-    private function explain(string $title, string $body): void
-    {
-        Notification::make()->danger()->persistent()->title($title)->body($body)->send();
+        unset($this->calledUp);
     }
 }
