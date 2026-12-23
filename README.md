@@ -64,15 +64,16 @@ some parts of the country are more complete than others.
 
 On pickup day, this screen shows the numbers of the bags to get. Create a user
 with a permission level that only has "See the warehouse display", so the screen
-can't open anything else. On the TV's computer, go to `/warehouse-display`, log in
-with "Remember me" checked, and click "Full screen". Over HTTPS the page also
+can't open anything else. On the TV's computer, log in with "Remember me"
+checked, which opens the display, and click "Full screen". To log it out, go to
+`/dashboard`. Over HTTPS the page also
 keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
 
 ### Set up the waiting room display
 
 This screen shows families the numbers that have been called, and nothing else. Set
 it up the same way, with a second user whose permission level only has "See the
-waiting room display", and go to `/waiting-room-display`.
+waiting room display".
 
 ## Try it with made-up data
 

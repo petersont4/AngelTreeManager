@@ -164,7 +164,8 @@ class WarehouseDisplayTest extends TestCase
     {
         $this->openAs('Warehouse display');
 
-        $this->get('/')->assertOk()->assertSee('/warehouse-display');
+        $this->get('/')->assertRedirect('/warehouse-display');
+        $this->get('/dashboard')->assertOk()->assertSee('/warehouse-display');
         $this->get('/families')->assertForbidden();
         $this->get('/tags')->assertForbidden();
     }

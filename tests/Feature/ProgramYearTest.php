@@ -189,13 +189,13 @@ class ProgramYearTest extends TestCase
 
     public function test_the_dashboard_shows_the_current_year(): void
     {
-        $this->get('/')->assertOk()->assertSee('Not set up yet');
+        $this->get('/dashboard')->assertOk()->assertSee('Not set up yet');
 
         $year = ProgramYear::factory()->create(['year' => 2027, 'return_deadline' => today()->addDays(3)]);
         $year->pickupDays()->create(['date' => today()->addDays(9), 'opens_at' => '09:00', 'closes_at' => '12:00']);
         $year->makeCurrent();
 
-        $this->get('/')->assertSee('2027 registration opens')->assertSee('In 3 days')->assertSee('In 9 days');
+        $this->get('/dashboard')->assertSee('2027 registration opens')->assertSee('In 3 days')->assertSee('In 9 days');
     }
 
     public function test_the_setup_starts_from_last_years_gift_card_amounts(): void
