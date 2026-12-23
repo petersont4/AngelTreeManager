@@ -72,6 +72,26 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `database/migrations` | The database tables |
 | `tests/Feature` | The tests |
 
+## Version numbers
+
+The version is at the bottom of every page once you are logged in. Mention it
+when you report a problem. It has three numbers, such as 0.8.2:
+
+- A new feature raises the middle number and sets the last one to 0.
+- A fix raises the last number.
+- The first number stays 0 until the first live season, which becomes 1.0.0.
+  After that, it goes up when an update needs more from you than the normal
+  update steps.
+
+The number is kept in `config/app.php`. Every pull request that changes the
+software raises it, as the last step before merging: bring the branch up to date
+with `main`, then set the next number. Raising it earlier makes open pull
+requests conflict with each other.
+
+When a new number reaches `main`, GitHub creates a
+[release](https://github.com/petersont4/AngelTreeManager/releases) with a list of
+the pull requests in it.
+
 ## License
 
 [MIT](LICENSE)

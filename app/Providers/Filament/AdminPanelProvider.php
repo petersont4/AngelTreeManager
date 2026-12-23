@@ -50,6 +50,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => ColorScheme::current()->shades(),
             ]))
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
+            ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
             ->userMenuItems([
                 Action::make('colors')
                     ->label('Colors')
