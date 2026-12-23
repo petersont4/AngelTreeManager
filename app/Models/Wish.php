@@ -178,23 +178,54 @@ class Wish extends Model
     }
 
     /**
-     * Tags never printed that can go to this location without putting two tags
-     * of one child there. Every child's first wish comes before any second one.
+     * Tags that donors can still find at this location: sent there, and not back in any way.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeStillOutAt(Builder $query, Location $location): void
+    {
+        $query
+            ->atLocation($location)
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->whereNot(fn (Builder $query) => $query->needsReprint());
+    }
+
+    /**
+     * Tags waiting to be printed: not printed yet, or marked as needing a reprint.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopePending(Builder $query): void
+    {
+        $query
+            // A gift can come back with a tag whose printing was cancelled.
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->where(fn (Builder $query) => $query
+                ->whereDoesntHave('printRuns')
+                ->orWhere(fn (Builder $query) => $query->needsReprint()));
+    }
+
+    /**
+     * Pending tags that can go to this location without putting two tags of one
+     * child there. Reprints come first, then every child's first wish before any second one.
      *
      * @return Collection<int, self>
      */
-    public static function newTagsFor(ProgramYear $year, Location $location): Collection
+    public static function pendingTagsFor(ProgramYear $year, Location $location): Collection
     {
         return self::query()
-            ->with('child')
+            ->with(['child', 'steps', 'printRuns'])
             ->readyForTags()
             ->forYear($year)
-            ->whereDoesntHave('printRuns')
-            // A gift can come back with a tag whose printing was cancelled.
-            ->whereNot(fn (Builder $query) => $query->received())
-            ->whereNotIn('child_id', self::query()->atLocation($location)->select('child_id'))
+            ->pending()
+            // Only the child's other tag matters: a reprint can go back to where the tag was.
+            ->whereNotExists(self::query()
+                ->from('wishes', 'other_wishes')
+                ->whereColumn('other_wishes.child_id', 'wishes.child_id')
+                ->whereColumn('other_wishes.id', '!=', 'wishes.id')
+                ->whereIn('other_wishes.id', self::query()->stillOutAt($location)->select('wishes.id')))
             ->get()
-            ->sortBy(fn (self $wish) => [$wish->position, $wish->child->number])
+            ->sortBy(fn (self $wish) => [$wish->needsReprintStep() === null, $wish->position, $wish->child->number])
             ->unique('child_id')
             ->values();
     }
@@ -208,7 +239,7 @@ class Wish extends Model
     public static function childrenWithBothTagsAt(Location $location, Collection $wishes): Collection
     {
         $alreadyThere = self::query()
-            ->atLocation($location)
+            ->stillOutAt($location)
             ->whereIn('child_id', $wishes->pluck('child_id'))
             ->whereKeyNot($wishes->modelKeys())
             ->pluck('child_id');

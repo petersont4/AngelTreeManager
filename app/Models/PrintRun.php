@@ -133,17 +133,17 @@ class PrintRun extends Model
     }
 
     /**
-     * Print up to this many tags that were never printed before.
+     * Print up to this many pending tags: not printed yet, or marked as needing a reprint.
      *
-     * @return self|null Null when there are no new tags that can go to the location.
+     * @return self|null Null when there are no pending tags that can go to the location.
      */
-    public static function startWithNewTags(ProgramYear $year, Location $location, User $user, int $limit): ?self
+    public static function startWithPendingTags(ProgramYear $year, Location $location, User $user, int $limit): ?self
     {
         return DB::transaction(function () use ($year, $location, $user, $limit) {
             // Lock the year, so two people printing together cannot both take the same tags.
             ProgramYear::query()->lockForUpdate()->findOrFail($year->id);
 
-            $wishes = Wish::newTagsFor($year, $location)->take($limit);
+            $wishes = Wish::pendingTagsFor($year, $location)->take($limit);
 
             return $wishes->isEmpty() ? null : self::start($year, $location, $user, $wishes);
         });

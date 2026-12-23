@@ -52,7 +52,7 @@ class PrintSelectedTags
     private static function fields(Collection $wishes): array
     {
         return [
-            PrintNewTagsAction::locationField(),
+            PrintPendingTagsAction::locationField(),
             Checkbox::make('both_tags_are_fine')
                 ->label('Print them anyway')
                 ->helperText(fn (Get $get) => self::warning($wishes, $get('location_id')))
