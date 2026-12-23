@@ -7,13 +7,11 @@ use App\Enums\Permission;
 use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
-use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
 use App\Livewire\ScanToFind;
 use App\Models\PrintRun;
-use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -22,7 +20,6 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Facades\FilamentColor;
-use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -42,7 +39,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('')
             ->login(Login::class)
-            ->profile(EditProfile::class)
+            ->profile(EditProfile::class, isSimple: false)
             ->strictAuthorization() // A model without a policy is an error, not open to everyone.
             ->databaseTransactions()
             // Saving a form goes back to the list, unless the page says otherwise.
@@ -57,12 +54,6 @@ class AdminPanelProvider extends PanelProvider
             ->globalSearch(TopSearch::class)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
             ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
-            ->userMenuItems([
-                Action::make('colors')
-                    ->label('Colors')
-                    ->icon(Heroicon::OutlinedSwatch)
-                    ->url(fn () => Colors::getUrl()),
-            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -71,6 +62,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
+                // Colors used to be a page of its own.
+                Route::redirect('/colors', '/profile');
                 Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
                     ->can(Permission::ManageFamilies->value)
                     ->name('families.blank-forms.store');

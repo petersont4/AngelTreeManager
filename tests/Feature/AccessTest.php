@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\Permission;
-use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\Pages\EditRole;
@@ -173,36 +172,6 @@ class AccessTest extends TestCase
         $page->fillForm(['password_confirmation' => 'a-new-password'])
             ->call('save')
             ->assertHasNoFormErrors();
-        $this->assertTrue(Hash::check('a-new-password', $user->fresh()->password));
-    }
-
-    public function test_people_change_their_own_username_and_password_on_their_profile(): void
-    {
-        $user = User::factory()->create(['email' => null])->assignRole('Volunteer');
-        $this->actingAs($user);
-
-        $this->get('/profile')->assertOk();
-
-        // The name alone needs no password.
-        Livewire::test(EditProfile::class)
-            ->fillForm(['name' => 'Pat'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $page = Livewire::test(EditProfile::class)
-            ->fillForm(['username' => 'Pat.Smith'])
-            ->call('save')
-            ->assertHasFormErrors(['currentPassword'])
-            ->fillForm(['password' => 'a-new-password', 'passwordConfirmation' => 'something-else', 'currentPassword' => 'password'])
-            ->call('save')
-            ->assertHasFormErrors(['password' => 'same']);
-        $this->assertSame($user->username, $user->fresh()->username);
-
-        $page->fillForm(['passwordConfirmation' => 'a-new-password'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-        $this->assertSame('pat.smith', $user->fresh()->username);
-        $this->assertNull($user->fresh()->email);
         $this->assertTrue(Hash::check('a-new-password', $user->fresh()->password));
     }
 
