@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\Pages\EditRole;
+use App\Filament\Resources\Roles\Pages\ListRoles;
+use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Models\Role;
@@ -209,6 +211,24 @@ class AccessTest extends TestCase
         $this->assertFalse($admin->can('delete', Role::findByName(Role::ADMINISTRATOR)));
         $this->assertFalse($admin->can('delete', Role::findByName('Volunteer')));
         $this->assertTrue($admin->can('delete', Role::findByName('Staff')));
+    }
+
+    public function test_clicking_a_level_opens_the_edit_page(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+        $staff = Role::findByName('Staff');
+        $administrator = Role::findByName(Role::ADMINISTRATOR);
+
+        $list = Livewire::test(ListRoles::class)
+            ->assertTableActionDoesNotExist('view')
+            ->assertTableActionVisible('edit', $staff)
+            ->assertTableActionHidden('edit', $administrator)
+            ->assertSee('This level cannot be changed.');
+
+        $table = $list->instance()->getTable();
+        $this->assertSame(RoleResource::getUrl('edit', ['record' => $staff]), $table->getRecordUrl($staff));
+        $this->assertNull($table->getRecordUrl($administrator));
+        $this->assertNull($table->getRecordAction($administrator));
     }
 
     public function test_running_the_seeder_again_keeps_customized_levels(): void
