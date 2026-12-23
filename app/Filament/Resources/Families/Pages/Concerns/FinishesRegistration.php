@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages\Concerns;
 
+use App\Filament\Alert;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
 use Filament\Notifications\Notification;
@@ -39,18 +40,20 @@ trait FinishesRegistration
                 ->danger()
                 ->persistent()
                 ->title('There are no open pickup times left')
-                ->body('The interview is saved as unfinished. Add pickup hours in the yearly setup, then finish it.')
+                ->body("The interview of family {$family->full_number} is saved as unfinished. Add pickup hours in the yearly setup, then finish it.")
                 ->send();
+
+            Alert::noPickupTimesLeft($family, toldAlready: auth()->user());
         }
     }
 
-    /** After finishing, show the details that staff copy onto the family's appointment card. */
+    /** After finishing, show the family's page with the details that staff copy onto the family's appointment card. */
     protected function getRedirectUrl(): string
     {
         $family = $this->getRecord();
 
         return match (true) {
-            $this->hasJustFinished => FamilyResource::getUrl('pickup', ['record' => $family]),
+            $this->hasJustFinished => FamilyResource::getUrl('view', ['record' => $family, 'registered' => 1]),
             $family->isComplete() => FamilyResource::getUrl('view', ['record' => $family]),
             default => FamilyResource::getUrl('index'),
         };

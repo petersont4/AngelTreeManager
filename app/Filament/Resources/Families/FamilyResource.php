@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Families;
 use App\Filament\Resources\Families\Pages\CreateFamily;
 use App\Filament\Resources\Families\Pages\EditFamily;
 use App\Filament\Resources\Families\Pages\ListFamilies;
-use App\Filament\Resources\Families\Pages\ShowPickupDetails;
 use App\Filament\Resources\Families\Pages\ViewFamily;
 use App\Filament\Resources\Families\Schemas\FamilyForm;
 use App\Filament\Resources\Families\Tables\FamiliesTable;
@@ -61,7 +60,6 @@ class FamilyResource extends Resource
             'create' => CreateFamily::route('/create'),
             'view' => ViewFamily::route('/{record}'),
             'edit' => EditFamily::route('/{record}/edit'),
-            'pickup' => ShowPickupDetails::route('/{record}/pickup'),
         ];
     }
 }

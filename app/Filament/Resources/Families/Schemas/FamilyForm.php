@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Families\Schemas;
 
 use App\Enums\Gender;
+use App\Filament\Forms\AddressInput;
 use App\Filament\Resources\Families\FamilyResource;
+use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
 use App\Models\Family;
 use App\Models\Note;
@@ -42,7 +44,8 @@ class FamilyForm
                 Section::make('Registration')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->columnSpanFull()
-                    ->hiddenOn('create')
+                    // The family's page starts with the pickup details, which say the same.
+                    ->hidden(fn (?Family $record, string $operation) => $operation === 'create' || ($operation === 'view' && $record->isComplete()))
                     ->schema(self::registrationEntries()),
                 Section::make('Family')
                     ->columns(2)
@@ -131,8 +134,8 @@ class FamilyForm
                 ->label('Guardian\'s birthday')
                 ->validationAttribute('guardian\'s birthday')
                 ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('guardian_birthday'), $livewire)),
-            self::neededToFinish(TextInput::make('address'))
-                ->maxLength(255)
+            self::neededToFinish(AddressInput::make('address'))
+                ->fillUsing(fn (Set $set, array $address) => self::fillInAddress($set, $address))
                 ->live(onBlur: true)
                 ->belowContent(fn (Get $get, Page $livewire) => self::duplicateAddressWarning($get, $livewire))
                 ->columnSpanFull(),
@@ -237,7 +240,9 @@ class FamilyForm
                             })
                             // Say so as soon as they leave the field, not only when saving.
                             ->live(onBlur: true)
-                            ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath())),
+                            ->afterStateUpdated(fn (Page $livewire, TextInput $component) => $livewire->validateOnly($component->getStatePath()))
+                            // Only when viewing: while editing, the tag would not show what is typed but not saved yet.
+                            ->afterContent(fn (string $operation) => $operation === 'view' ? PrintSelectedTags::again() : null),
                     )
                     ->columnSpanFull(),
                 self::registrationNote('Note about this child'),
@@ -380,6 +385,19 @@ class FamilyForm
                     $set("{$list}.{$key}.last_name", $name);
                 }
             }
+        }
+    }
+
+    /**
+     * Fill in a suggested address. What the suggestion leaves out becomes empty, so that
+     * nothing stays behind from another address. Address 2 is not part of it.
+     *
+     * @param  array<string, string>  $address
+     */
+    private static function fillInAddress(Set $set, array $address): void
+    {
+        foreach ($address as $field => $value) {
+            $set($field, $value === '' ? null : $value);
         }
     }
 

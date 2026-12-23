@@ -6,12 +6,16 @@ use App\Enums\Permission;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\Pages\EditRole;
+use App\Filament\Resources\Roles\Pages\ListRoles;
+use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -45,7 +49,19 @@ class AccessTest extends TestCase
         $user = User::factory()->create(['email' => 'Tim@Example.com']);
 
         Livewire::test(Login::class)
-            ->fillForm(['email' => 'TIM@example.com', 'password' => 'password'])
+            ->fillForm(['login' => 'TIM@example.com', 'password' => 'password'])
+            ->call('authenticate')
+            ->assertHasNoFormErrors();
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_people_log_in_with_their_username(): void
+    {
+        $user = User::factory()->create(['username' => 'tim', 'email' => null]);
+
+        Livewire::test(Login::class)
+            ->fillForm(['login' => ' Tim ', 'password' => 'password'])
             ->call('authenticate')
             ->assertHasNoFormErrors();
 
@@ -57,9 +73,9 @@ class AccessTest extends TestCase
         $user = User::factory()->create(['is_active' => false]);
 
         Livewire::test(Login::class)
-            ->fillForm(['email' => $user->email, 'password' => 'password'])
+            ->fillForm(['login' => $user->username, 'password' => 'password'])
             ->call('authenticate')
-            ->assertHasFormErrors(['email']);
+            ->assertHasFormErrors(['login']);
 
         $this->assertGuest();
     }
@@ -100,25 +116,78 @@ class AccessTest extends TestCase
         Livewire::test(CreateUser::class)
             ->fillForm([
                 'name' => 'Pat',
-                'email' => 'Pat@example.com',
+                'username' => 'Pat',
                 'password' => 'a-long-password',
+                'password_confirmation' => 'a-long-password',
                 'role' => 'Volunteer',
             ])
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertTrue(User::firstWhere('email', 'pat@example.com')->hasRole('Volunteer'));
+        $pat = User::firstWhere('username', 'pat');
+        $this->assertNull($pat->email);
+        $this->assertTrue($pat->hasRole('Volunteer'));
     }
 
-    public function test_an_email_can_only_be_used_once_whatever_its_case(): void
+    public function test_a_username_and_an_email_can_only_be_used_once_whatever_their_case(): void
     {
-        User::factory()->create(['email' => 'pat@example.com']);
+        User::factory()->create(['username' => 'pat', 'email' => 'pat@example.com']);
         $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
 
         Livewire::test(CreateUser::class)
-            ->fillForm(['name' => 'Pat', 'email' => 'PAT@example.com', 'password' => 'a-long-password', 'role' => 'Volunteer'])
+            ->fillForm(['name' => 'Pat', 'username' => 'PAT', 'email' => 'PAT@example.com', 'password' => 'a-long-password', 'password_confirmation' => 'a-long-password', 'role' => 'Volunteer'])
             ->call('create')
-            ->assertHasFormErrors(['email' => 'unique']);
+            ->assertHasFormErrors(['username' => 'unique', 'email' => 'unique']);
+    }
+
+    public function test_a_username_cannot_look_like_an_email_address(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+
+        Livewire::test(CreateUser::class)
+            ->fillForm(['username' => 'pat@example.com'])
+            ->call('create')
+            ->assertHasFormErrors(['username' => 'regex']);
+    }
+
+    public function test_several_users_can_go_without_an_email(): void
+    {
+        $users = User::factory()->count(2)->create(['email' => '']);
+
+        $this->assertSame([null, null], $users->fresh()->pluck('email')->all());
+    }
+
+    public function test_a_new_password_has_to_be_typed_twice(): void
+    {
+        $user = $this->userWithRole('Volunteer');
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+
+        $page = Livewire::test(EditUser::class, ['record' => $user->id])
+            ->fillForm(['password' => 'a-new-password'])
+            ->call('save')
+            ->assertHasFormErrors(['password_confirmation'])
+            ->fillForm(['password_confirmation' => 'something-else'])
+            ->call('save')
+            ->assertHasFormErrors(['password_confirmation' => 'same']);
+        $this->assertSame($user->password, $user->fresh()->password);
+
+        $page->fillForm(['password_confirmation' => 'a-new-password'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertTrue(Hash::check('a-new-password', $user->fresh()->password));
+    }
+
+    public function test_existing_accounts_get_a_username_from_their_email(): void
+    {
+        $migration = require database_path('migrations/2026_12_24_200000_add_username_to_users_table.php');
+        $migration->down();
+        foreach (['Tim+test@example.com', 'tim@example.com', 'tim2@example.com', "pat.o'neil@example.com"] as $email) {
+            DB::table('users')->insert(['name' => 'Someone', 'email' => $email, 'password' => 'x']);
+        }
+
+        $migration->up();
+
+        $this->assertSame(['tim', 'tim2', 'tim22', 'pat.oneil'], DB::table('users')->orderBy('id')->pluck('username')->all());
     }
 
     public function test_saving_a_user_without_a_password_keeps_the_old_one(): void
@@ -211,6 +280,24 @@ class AccessTest extends TestCase
         $this->assertTrue($admin->can('delete', Role::findByName('Staff')));
     }
 
+    public function test_clicking_a_level_opens_the_edit_page(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+        $staff = Role::findByName('Staff');
+        $administrator = Role::findByName(Role::ADMINISTRATOR);
+
+        $list = Livewire::test(ListRoles::class)
+            ->assertTableActionDoesNotExist('view')
+            ->assertTableActionVisible('edit', $staff)
+            ->assertTableActionHidden('edit', $administrator)
+            ->assertSee('This level cannot be changed.');
+
+        $table = $list->instance()->getTable();
+        $this->assertSame(RoleResource::getUrl('edit', ['record' => $staff]), $table->getRecordUrl($staff));
+        $this->assertNull($table->getRecordUrl($administrator));
+        $this->assertNull($table->getRecordAction($administrator));
+    }
+
     public function test_running_the_seeder_again_keeps_customized_levels(): void
     {
         Role::findByName('Volunteer')->syncPermissions([]);
@@ -227,11 +314,13 @@ class AccessTest extends TestCase
     {
         $this->artisan('app:create-administrator')
             ->expectsQuestion('Name', 'Tim')
-            ->expectsQuestion('Email', 'Tim@example.com')
+            ->expectsQuestion('Username', 'Tim')
+            ->expectsQuestion('Email (optional)', '')
             ->expectsQuestion('Password', 'a-long-password')
+            ->expectsQuestion('Confirm password', 'a-long-password')
             ->assertSuccessful();
 
-        $this->assertTrue(User::firstWhere('email', 'tim@example.com')->isAdministrator());
+        $this->assertTrue(User::firstWhere('username', 'tim')->isAdministrator());
     }
 
     public function test_saving_a_permission_level_goes_back_to_the_list(): void

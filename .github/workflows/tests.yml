@@ -76,10 +76,19 @@ jobs:
         run: |
           curl --fail --silent -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: tree.example.org" -H "X-Forwarded-Port: 443" http://localhost:8080/login | grep -q "https://tree.example.org/css/filament"
 
+      - name: DuckDB, which loads the addresses, runs in the container
+        run: docker compose exec -T app duckdb -c "SELECT 1"
+
       - name: Restarting keeps working
         run: |
           docker compose restart app
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/up -o /dev/null
+
+      - name: The demo data loads, and only into an empty site
+        run: |
+          docker compose exec -T app php artisan migrate:fresh --force --seeder=DemoSeeder | tee demo.txt
+          grep -q "Demo data added" demo.txt
+          docker compose exec -T app php artisan db:seed --force --class=DemoSeeder | grep "already has data"
 
       - name: Show logs if something failed
         if: failure()
