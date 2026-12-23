@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Pages;
 
+use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\Actions\ScanCard;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
@@ -40,6 +41,7 @@ class ViewFamily extends ViewRecord
                 ->visible(fn (Family $record) => $record->isComplete())
                 ->url(fn (Family $record) => FamilyResource::getUrl('pickup', ['record' => $record])),
             ScanCard::make(),
+            PrintBagTags::again(),
             EditAction::make(),
         ];
     }
