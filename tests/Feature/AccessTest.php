@@ -4,12 +4,20 @@ namespace Tests\Feature;
 
 use App\Enums\Permission;
 use App\Filament\Auth\Login;
+use App\Filament\Resources\Locations\LocationResource;
+use App\Filament\Resources\Locations\Pages\ListLocations;
+use App\Filament\Resources\ProgramYears\Pages\ListProgramYears;
+use App\Filament\Resources\ProgramYears\ProgramYearResource;
 use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\Pages\EditRole;
 use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Filament\Resources\Users\UserResource;
+use App\Models\Location;
+use App\Models\ProgramYear;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -323,6 +331,30 @@ class AccessTest extends TestCase
         $this->assertSame(RoleResource::getUrl('edit', ['record' => $staff]), $table->getRecordUrl($staff));
         $this->assertNull($table->getRecordUrl($administrator));
         $this->assertNull($table->getRecordAction($administrator));
+    }
+
+    public function test_clicking_a_row_opens_the_edit_page_for_people_who_can_edit(): void
+    {
+        $administrator = $this->userWithRole(Role::ADMINISTRATOR);
+        $location = Location::factory()->create();
+        $year = ProgramYear::factory()->create();
+        $viewer = User::factory()->create()->givePermissionTo([Permission::ViewLocations->value, Permission::ViewProgramYears->value]);
+
+        foreach ([[ListUsers::class, UserResource::class, $viewer], [ListLocations::class, LocationResource::class, $location], [ListProgramYears::class, ProgramYearResource::class, $year]] as [$page, $resource, $record]) {
+            $this->actingAs($administrator);
+            $list = Livewire::test($page)->assertTableActionDoesNotExist('edit');
+            $this->assertSame($resource::getUrl('edit', ['record' => $record]), $list->instance()->getTable()->getRecordUrl($record));
+
+            if ($record === $viewer) {
+                continue;
+            }
+
+            // Other people still get the View button.
+            $this->actingAs($viewer);
+            $list = Livewire::test($page)->assertTableActionVisible('view', $record);
+            $this->assertNull($list->instance()->getTable()->getRecordUrl($record));
+            $this->assertSame('view', $list->instance()->getTable()->getRecordAction($record));
+        }
     }
 
     public function test_running_the_seeder_again_keeps_customized_levels(): void

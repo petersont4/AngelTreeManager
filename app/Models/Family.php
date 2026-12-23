@@ -534,7 +534,7 @@ class Family extends Model
             );
 
             if ($isSaved && $amount !== null) {
-                // There is one already when "Picked up" was undone.
+                // There is one already if the pickup was undone, which was possible before 0.30.1.
                 $this->giftCard()->updateOrCreate([], [
                     'amount' => $amount,
                     'last_four' => $lastFour,
@@ -546,15 +546,6 @@ class Family extends Model
 
             return $isSaved;
         });
-    }
-
-    /** Back to called up, for a bag that was marked as picked up by mistake. */
-    public function undoPickedUp(): bool
-    {
-        return $this->changeOnPickupDay(
-            when: fn () => $this->isPickedUp(),
-            to: ['picked_up_at' => null, 'picked_up_by' => null],
-        );
     }
 
     /**

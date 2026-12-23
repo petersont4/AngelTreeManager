@@ -2,15 +2,16 @@
 
 namespace App\Filament\Resources\Families\Pages;
 
-use App\Filament\Pages\PickUpBag;
 use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Models\Family;
 use App\Models\PaperForm;
 use App\Support\Barcode;
 use App\Support\FamilyChanges;
+use App\Support\Money;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -65,7 +66,7 @@ class ViewFamily extends ViewRecord
             ->record($this->getRecord())
             ->components([
                 ...$isComplete ? [$this->pickupSection(), $this->paperFormSection()] : [],
-                PickUpBag::savedSection(),
+                $this->savedSection(),
                 $this->getFormContentComponent(),
             ]);
     }
@@ -90,6 +91,31 @@ class ViewFamily extends ViewRecord
                 $this->largeEntry('pickup_at')
                     ->label('Pickup appointment')
                     ->dateTime('l, F j \a\t g:i A'),
+            ]);
+    }
+
+    /** What was saved when the family left. */
+    private function savedSection(): Section
+    {
+        return Section::make('Gift card and pickup')
+            ->visible(fn (Family $record) => $record->isPickedUp())
+            ->columns(['default' => 1, 'sm' => 3])
+            ->schema([
+                TextEntry::make('picked_up_at')
+                    ->label('Picked up')
+                    ->state(fn (Family $record) => "{$record->picked_up_at?->format('M j \a\t g:i A')} by {$record->pickedUpBy?->name}"),
+                TextEntry::make('giftCard.amount')
+                    ->label('Gift card')
+                    ->formatStateUsing(fn (float $state) => Money::format($state))
+                    ->placeholder('None'),
+                TextEntry::make('giftCard.last_four')
+                    ->label('Last 4 digits')
+                    ->placeholder('None'),
+                ImageEntry::make('giftCard.signature')
+                    ->label('Signature')
+                    ->visible(fn (Family $record) => $record->giftCard !== null)
+                    ->imageHeight('auto')
+                    ->extraImgAttributes(['alt' => 'Signature', 'style' => 'width: 20rem; max-width: 100%; border-radius: .5rem']),
             ]);
     }
 

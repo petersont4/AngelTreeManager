@@ -6,7 +6,6 @@ use App\Enums\Permission;
 use App\Models\Family;
 use App\Support\Money;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -83,13 +82,6 @@ class GiftCards extends Page implements HasTable
                     ->badge()
                     ->state(fn (Family $record) => $record->isPickupIdChecked() ? 'ID checked' : 'ID not checked')
                     ->color(fn (Family $record) => $record->isPickupIdChecked() ? 'success' : 'warning'),
-            ])
-            ->recordActions([
-                Action::make('open')
-                    ->label('Open')
-                    ->color('gray')
-                    ->button()
-                    ->url(fn (Family $record) => PickUpBag::getUrl(['family' => $record])),
             ]);
     }
 }

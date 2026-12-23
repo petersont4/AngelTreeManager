@@ -119,9 +119,6 @@ class WarehouseDisplayTest extends TestCase
 
         $this->assertTrue($family->markPickedUp($staff));
         $shows();
-
-        $this->assertTrue($family->undoPickedUp());
-        $shows(ready: '27001');
     }
 
     public function test_a_family_stands_out_for_the_first_half_minute_after_its_call(): void
