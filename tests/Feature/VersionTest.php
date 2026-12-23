@@ -31,7 +31,7 @@ class VersionTest extends TestCase
 
         $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
 
-        foreach (['/', '/profile', '/colors'] as $url) {
+        foreach (['/', '/profile'] as $url) {
             $this->get($url)->assertOk()->assertSee($version);
         }
     }

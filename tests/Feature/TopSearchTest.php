@@ -217,10 +217,10 @@ class TopSearchTest extends TestCase
         $this->assertSame(['Settings' => ['Program year: 2027']], $this->search('2027'));
         $this->assertSame(['Settings' => ['Permission level: Volunteer']], $this->search('volunteer'));
         $this->assertSame(['Settings' => ['Paper measurements']], $this->search('paper'));
-        $this->assertSame(['Settings' => ['Colors']], $this->search('colors'));
+        $this->assertSame(['Settings' => ['Colors', 'Default colors']], $this->search('colors'));
         $this->assertSame(['Settings' => ['Your account']], $this->search('password'));
 
-        foreach (['yearly setup', 'permission level', '2027', 'volunteer', 'administrator', 'paper', 'colors', 'password'] as $search) {
+        foreach (['yearly setup', 'permission level', '2027', 'volunteer', 'administrator', 'paper', 'colors', 'default colors', 'password'] as $search) {
             $this->get($this->firstResult('Settings', $search)->url)->assertOk();
         }
     }
