@@ -82,6 +82,35 @@ video once and keeps it, which needs HTTPS and enough free space on that compute
 otherwise it plays them from the server each time. The files are in the `uploads` Docker volume. Anyone who has the long, random address
 of a video can open it without logging in.
 
+## Try it with made-up data
+
+This fills a test site with a whole program in the middle of its pickup day: 500
+families with 2,000 children, 10 locations, printed and returned tags, and families
+that are waiting, called up and picked up.
+
+```sh
+docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
+```
+
+**It first deletes everything in the database, including all accounts, the
+addresses for the suggestions and the list of waiting room videos.** It asks you to
+confirm. Afterwards, run `app:load-addresses` again if you want address suggestions,
+and upload the videos again.
+
+The accounts are `admin`, `staff`, `volunteer`, `warehouse` and `waitingroom`, and
+each password is the same as the username. **Never do this on a site with real
+families, or on one that people can reach from the internet.**
+
+Pickup is on the day you run it, around that time. On another day, run it again to
+have families waiting.
+
+To go back to an empty site, run the two commands below:
+
+```sh
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan app:create-administrator
+```
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -95,6 +124,9 @@ php artisan migrate --seed
 php artisan app:create-administrator
 php artisan serve
 ```
+
+For made-up data to work with, run `php artisan migrate:fresh --seeder=DemoSeeder` instead
+of the `migrate` and `app:create-administrator` lines.
 
 Loading addresses also needs [DuckDB](https://duckdb.org/docs/installation/), which the
 Docker setup already has.
@@ -120,6 +152,8 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `public/js/saved-videos.js` | Keeps the waiting room videos on the TV |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
+| `database/factories` | Make made-up records, for the tests and the demo data |
+| `database/seeders` | The starting permission levels, and the demo data |
 | `tests/Feature` | The tests |
 
 ## Version numbers

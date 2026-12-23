@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\GiftCardFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['amount', 'last_four', 'signature', 'given_by'])]
 class GiftCard extends Model
 {
+    /** @use HasFactory<GiftCardFactory> */
+    use HasFactory;
+
     private const SIGNATURE_START = 'data:image/png;base64,';
 
     /** More than enough for a line drawing, and small enough to keep in the database. */
