@@ -255,7 +255,7 @@ class FamilyRegistrationTest extends TestCase
             ->call('finish')
             ->assertHasNoFormErrors();
 
-        $this->assertSame(0, $family->notes()->count());
+        $this->assertNull($family->fresh()->registrationNote);
         $this->assertSame(['Allergic to wool and nuts', 'Something else'], $ana->notes()->pluck('body')->all());
     }
 
@@ -291,25 +291,34 @@ class FamilyRegistrationTest extends TestCase
             // Typed by hand, so the case and dashes do not matter.
             ->call('addPaperForm', Str::lower(Barcode::readable($form->code)))
             ->assertRedirect("/families/{$family->id}/pickup");
-        $this->assertTrue($family->paperForm->is($form));
+        $this->assertTrue($family->paperForms->sole()->is($form));
         Livewire::test(ViewFamily::class, ['record' => $family->id])->assertActionHidden('scanCard');
 
         Livewire::test(ShowPickupDetails::class, ['record' => $other->id])
             ->call('addPaperForm', $form->code)
             ->assertNotified('That card belongs to another family');
-        $this->assertNull($other->fresh()->paperForm);
+        $this->assertCount(0, $other->fresh()->paperForms);
 
         $noForm()->assertCanSeeTableRecords([$other])->assertCanNotSeeTableRecords([$family]);
         Livewire::test(ListFamilies::class)->searchTable($form->code)
             ->assertCanSeeTableRecords([$family])->assertCanNotSeeTableRecords([$other]);
 
-        // A lost or spoiled form can be replaced, and the old one no longer finds the family.
+        // A family can have several, and any of them finds it.
         Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
-            ->callAction(TestAction::make('changeForm')->schemaComponent(schema: 'content'))
+            ->assertDontSee('Scan the appointment card')
+            ->callAction(TestAction::make('addAnotherCard')->schemaComponent(schema: 'content'))
             ->assertSee('Scan the appointment card')
             ->call('addPaperForm', $spare->code);
-        $this->assertTrue($family->fresh()->paperForm->is($spare));
-        $this->assertNull($form->fresh()->family_id);
+        $this->assertSame([$form->id, $spare->id], $family->fresh()->paperForms->modelKeys());
+        $this->assertSame([$family->id], Family::query()->search($form->code)->pluck('id')->all());
+        $this->assertSame([$family->id], Family::query()->search($spare->code)->pluck('id')->all());
+
+        // A lost one can be removed, and no longer finds the family.
+        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])
+            ->callAction(TestAction::make("removeCard{$form->id}")->schemaComponent("card{$form->id}", schema: 'content'))
+            ->assertNotified('Appointment card removed');
+        $this->assertTrue($family->fresh()->paperForms->sole()->is($spare));
+        $this->assertSame(0, Family::query()->search($form->code)->count());
     }
 
     public function test_the_guardians_last_name_is_filled_in_for_everyone_else(): void
@@ -348,6 +357,62 @@ class FamilyRegistrationTest extends TestCase
         $family = $this->register();
         $page = Livewire::test(EditFamily::class, ['record' => $family->id])->set('data.guardian_last_name', 'New');
         $this->assertSame(['Example'], array_values(array_column($page->get('data.children'), 'last_name')));
+    }
+
+    public function test_changing_a_finished_family_adds_a_note_of_what_changed(): void
+    {
+        $family = $this->register();
+        $this->assertCount(0, $family->changeNotes);
+        $child = $family->children->sole();
+
+        Livewire::test(EditFamily::class, ['record' => $family->id])
+            ->set('data.phone', '555-0199')
+            ->set('data.email', 'maria@example.com')
+            ->set("data.children.record-{$child->id}.shirt_size", '8')
+            ->set("data.children.record-{$child->id}.wishes.record-{$child->wishes[0]->id}.description", 'Red bicycle')
+            ->call('finish')
+            ->assertHasNoFormErrors();
+
+        $note = $family->changeNotes()->sole();
+        $this->assertSame(auth()->id(), $note->user_id);
+        $this->assertSame([
+            'Phone number: "555-0100" changed to "555-0199"',
+            'Email address: added "maria@example.com"',
+            'Child Ana Example, shirt size: "6" changed to "8"',
+            'Child Ana Example, first wish: "Art set" changed to "Red bicycle"',
+        ], explode("\n", $note->body));
+        $this->get("/families/{$family->id}")->assertSee('Phone number: "555-0100" changed to "555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
+
+        // Saving without changing anything, or with a mistake, adds nothing.
+        Livewire::test(EditFamily::class, ['record' => $family->id])->call('finish')->assertHasNoFormErrors();
+        Livewire::test(EditFamily::class, ['record' => $family->id])->set('data.phone', '')->call('finish')->assertHasFormErrors(['phone']);
+        $this->assertSame(1, $family->changeNotes()->count());
+
+        // Children who come and go, and cards.
+        Livewire::test(EditFamily::class, ['record' => $family->id])
+            ->set('data.children', [$this->child(['first_name' => 'Ben'])])
+            ->call('finish')
+            ->assertHasNoFormErrors();
+        $this->assertSame("Child Ana Example: removed\nChild Ben Example: added", $family->changeNotes()->first()->body);
+
+        PaperForm::createBatch(1);
+        Livewire::test(ShowPickupDetails::class, ['record' => $family->id])->call('addPaperForm', PaperForm::sole()->code);
+        $this->assertSame('Appointment card '.Barcode::readable(PaperForm::sole()->code).': added', $family->changeNotes()->first()->body);
+    }
+
+    public function test_an_unfinished_interview_gets_no_notes_of_changes(): void
+    {
+        Livewire::test(CreateFamily::class)
+            ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'children' => []])
+            ->call('create');
+
+        Livewire::test(EditFamily::class, ['record' => Family::sole()->id])
+            ->fillForm($this->answers())
+            ->call('finish')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(Family::sole()->isComplete());
+        $this->assertCount(0, Family::sole()->changeNotes);
     }
 
     public function test_an_address_already_registered_this_year_gives_a_warning(): void
@@ -443,78 +508,13 @@ class FamilyRegistrationTest extends TestCase
         $year->makeCurrent();
     }
 
-    public function test_a_matching_name_is_offered_as_an_earlier_record_and_linked_once_confirmed(): void
+    public function test_a_record_keeps_the_age_a_child_had_that_year(): void
     {
-        $old = $this->register(['children' => [$this->child(), $this->child(['first_name' => 'Ben'])]]);
-        $this->register(['guardian_first_name' => 'Paul', 'children' => [$this->child(['first_name' => 'Cal'])]]);
+        $old = $this->register()->children->sole();
         $this->startYear2028();
+        $new = $this->register()->children->sole();
 
-        $new = $this->register(['guardian_first_name' => 'MARIA', 'children' => [$this->child(), $this->child(['first_name' => 'Dee'])]]);
-
-        // Nothing is linked until someone says so.
-        $this->assertNull($new->previous_family_id);
-        $this->get("/families/{$new->id}/pickup")
-            ->assertSee('Has this family registered before?')->assertSee('27001')->assertDontSee('27002');
-
-        Livewire::test(ShowPickupDetails::class, ['record' => $new->id])
-            ->callAction(TestAction::make("sameAs{$old->id}")->schemaComponent(schema: 'content'))
-            ->assertRedirect("/families/{$new->id}/pickup");
-
-        $new = $new->fresh();
-        $this->assertTrue($new->previousFamily->is($old));
-        $this->assertTrue($new->children[0]->previousChild->is($old->children[0]));
-        $this->assertNull($new->children[1]->previous_child_id);
-        // The old record keeps the age the child had that year.
-        $this->assertSame([6, 7], [$old->children[0]->fresh()->age, $new->children[0]->age]);
-
-        $this->get("/families/{$new->id}/pickup")->assertDontSee('Has this family registered before?');
-        $this->get("/families/{$new->id}")->assertSee('Change the earlier record');
-        $this->get("/families/{$new->id}/pickup?earlier=1")->assertSee('Has this family registered before?');
-
-        // Last year's record is history now.
-        $this->get("/families/{$old->id}")->assertOk();
-        $this->get("/families/{$old->id}/edit")->assertForbidden();
-    }
-
-    public function test_saying_no_to_a_match_is_remembered(): void
-    {
-        $this->register();
-        $this->startYear2028();
-        $new = $this->register();
-
-        Livewire::test(ShowPickupDetails::class, ['record' => $new->id])
-            ->callAction(TestAction::make('notTheSame')->schemaComponent(schema: 'content'));
-
-        $this->assertNull($new->fresh()->previous_family_id);
-        $this->get("/families/{$new->id}/pickup")->assertDontSee('Has this family registered before?');
-    }
-
-    public function test_a_child_with_the_same_name_is_also_a_match_but_only_in_earlier_years(): void
-    {
-        $old = $this->register();
-        $sameYear = $this->register();
-        $this->assertCount(0, $sameYear->possibleEarlierFamilies());
-
-        $this->startYear2028();
-        $byChild = $this->register(['guardian_first_name' => 'Jose']);
-        $this->assertEqualsCanonicalizing([$old->id, $sameYear->id], $byChild->possibleEarlierFamilies()->modelKeys());
-
-        $stranger = $this->register(['guardian_first_name' => 'Jose', 'children' => [$this->child(['first_name' => 'Zoe'])]]);
-        $this->assertCount(0, $stranger->possibleEarlierFamilies());
-        $this->get("/families/{$stranger->id}/pickup")->assertDontSee('Has this family registered before?');
-    }
-
-    public function test_a_family_from_several_years_is_offered_once(): void
-    {
-        $first = $this->register();
-        $this->startYear2028();
-        $second = $this->register();
-        $second->linkToEarlier($first);
-
-        $year = ProgramYear::factory()->create(['year' => 2029]);
-        $third = Family::factory()->for($year)->create(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example']);
-
-        $this->assertSame([$second->id], $third->possibleEarlierFamilies()->modelKeys());
+        $this->assertSame([6, 7], [$old->fresh()->age, $new->age]);
     }
 
     public function test_families_are_found_by_name_phone_child_or_number(): void

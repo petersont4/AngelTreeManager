@@ -20,7 +20,7 @@ class FamiliesTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'children', 'paperForm'])->withCount('printRuns'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'children', 'paperForms'])->withCount('printRuns'))
             ->defaultSort('id', 'desc')
             ->searchable()
             ->searchPlaceholder('Name, phone or number')
@@ -78,7 +78,7 @@ class FamiliesTable
                 Filter::make('no_paper_form')
                     ->label('Finished without an appointment card')
                     ->toggle()
-                    ->query(fn (Builder $query) => $query->whereNotNull('completed_at')->whereDoesntHave('paperForm')),
+                    ->query(fn (Builder $query) => $query->whereNotNull('completed_at')->whereDoesntHave('paperForms')),
                 Filter::make('needs_new_pickup_time')
                     ->label('Pickup time no longer in the pickup hours')
                     ->toggle()
