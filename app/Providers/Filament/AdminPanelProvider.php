@@ -35,6 +35,9 @@ class AdminPanelProvider extends PanelProvider
             ->profile()
             ->strictAuthorization() // A model without a policy is an error, not open to everyone.
             ->databaseTransactions()
+            // Saving a form goes back to the list, unless the page says otherwise.
+            ->resourceCreatePageRedirect('index')
+            ->resourceEditPageRedirect('index')
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::Emerald,
