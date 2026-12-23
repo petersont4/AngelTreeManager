@@ -3,7 +3,7 @@
     <x-slot:styles>
         main { display: grid; grid-template-columns: 3fr 1fr; }
         main > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 2vh 3vh; }
-        main > div + div { padding: 2vh; background: #f3f4f6; border-left: .5vh solid #d1d5db; }
+        main > div + div { padding: 2vh 2vh 0; background: #f3f4f6; border-left: .5vh solid #d1d5db; }
         h2 { margin: 0; font-size: 5vh; line-height: 1.2; }
 
         /* As big as five digits can be in this column. Longer numbers are made smaller by the script. */
@@ -13,6 +13,9 @@
 
         /* What to bring, under the number and never wider than it. It stays big enough to read when the numbers shrink. */
         li small { display: block; width: 0; min-width: 100%; margin-top: .1em; font-size: max(.3em, 2.4vh); line-height: 1.1; }
+
+        /* One number per row, the next to be called up on top. Those that don't fit run off the bottom of the screen. */
+        #checked-in { flex-direction: column; flex-wrap: nowrap; font-size: min(9vh, 5vw); }
 
         #ready.empty { font-weight: normal; font-size: 4vh !important; color: #4b5563; }
     </x-slot>
@@ -28,7 +31,6 @@
     <div>
         <h2>Checked in</h2>
         <ul id="checked-in"></ul>
-        <p class="more" hidden></p>
     </div>
 
     <x-slot:script>
@@ -45,7 +47,8 @@
 
             // The sizes are percentages of the screen's height, from the biggest to the smallest that can still be read.
             showList(document.getElementById('up-next'), current.households.upNext, 18, 8);
-            showList(document.getElementById('checked-in'), current.households.checkedIn, 9, 3.5);
+
+            fillList(document.getElementById('checked-in'), current.households.checkedIn);
         }
     </x-slot>
 </x-display>

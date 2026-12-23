@@ -64,15 +64,11 @@
             show();
         }
 
-        function showList(list, households, biggest, smallest, whenEmpty = 'None') {
-            const more = list.nextElementSibling;
+        // Put the numbers in a list, without changing their size.
+        function fillList(list, households, whenEmpty = 'None') {
             const shown = households.length > 0 ? households : [{ number: whenEmpty }];
 
             list.classList.toggle('empty', households.length === 0);
-            if (more) {
-                more.hidden = true;
-            }
-
             list.replaceChildren(...shown.map((household) => {
                 const item = document.createElement('li');
                 item.textContent = household.number;
@@ -92,6 +88,16 @@
 
                 return item;
             }));
+        }
+
+        // Put the numbers in a list, as big as they can be with all of them on the screen.
+        function showList(list, households, biggest, smallest, whenEmpty = 'None') {
+            const more = list.nextElementSibling;
+            if (more) {
+                more.hidden = true;
+            }
+
+            fillList(list, households, whenEmpty);
 
             list.style.fontSize = `${biggest}vh`;
             list.querySelectorAll('span').forEach(fitName);
