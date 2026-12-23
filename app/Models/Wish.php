@@ -206,8 +206,25 @@ class Wish extends Model
     }
 
     /**
-     * Pending tags that can go to this location without putting two tags of one
-     * child there. Reprints come first, then every child's first wish before any second one.
+     * Of these tags, the ones that were already at this location the last time they were
+     * printed. A reprint goes somewhere else.
+     *
+     * @param  Collection<int, self>  $wishes
+     * @return Collection<int, self>
+     */
+    public static function lastSentTo(Location $location, Collection $wishes): Collection
+    {
+        return self::query()
+            ->with('child.family.programYear')
+            ->atLocation($location)
+            ->whereKey($wishes->modelKeys())
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Pending tags that can go to this location: not back to where they were, and
+     * without putting two tags of one child there. Reprints come first, then every child's first wish before any second one.
      *
      * @return Collection<int, self>
      */
@@ -218,7 +235,9 @@ class Wish extends Model
             ->readyForTags()
             ->forYear($year)
             ->pending()
-            // Only the child's other tag matters: a reprint can go back to where the tag was.
+            // Not back to where it was, see lastSentTo().
+            ->whereNotIn('wishes.id', self::query()->atLocation($location)->select('wishes.id'))
+            // Not where the child's other tag is.
             ->whereNotExists(self::query()
                 ->from('wishes', 'other_wishes')
                 ->whereColumn('other_wishes.child_id', 'wishes.child_id')
