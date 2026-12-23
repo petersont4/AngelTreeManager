@@ -165,7 +165,7 @@ class PrintRun extends Model
     /**
      * Record that copies of a new Forgotten Angel tag are being printed for a location.
      *
-     * @param  array{gender: ?string, age_from: int|string, age_to: int|string|null, wish: string}  $details
+     * @param  array{gender: ?string, age: string, wish: string}  $details
      */
     public static function startForgottenAngels(ProgramYear $year, Location $location, User $user, array $details, int $copies): self
     {

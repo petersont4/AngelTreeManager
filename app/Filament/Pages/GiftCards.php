@@ -3,11 +3,11 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Filament\BackToOrderAction;
 use App\Filament\SortText;
 use App\Models\Household;
 use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -59,7 +59,17 @@ class GiftCards extends Page implements HasTable
             ->defaultSort(fn (Builder $query) => $query->orderByPickupIdChecked()->orderBy('called_up_at'))
             // Phones have a "Sort by" menu instead of headings.
             ->defaultSortOptionLabel('Calling order')
-            ->headerActions([BackToOrderAction::make('Back to calling order')])
+            ->headerActions([
+                Action::make('backToCallingOrder')
+                    ->label('Back to calling order')
+                    ->icon(Heroicon::OutlinedArrowUturnLeft)
+                    ->color('gray')
+                    ->visible(fn () => $this->getTableSortColumn() !== null)
+                    ->action(function () {
+                        $this->tableSort = null;
+                        $this->updatedTableSort();
+                    }),
+            ])
             // Others are calling households up at the same time.
             ->poll('5s')
             ->paginated(false)

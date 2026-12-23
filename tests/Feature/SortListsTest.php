@@ -98,9 +98,7 @@ class SortListsTest extends TestCase
             'program years' => [ListProgramYears::class],
             'permission levels' => [ListRoles::class],
             'users' => [ListUsers::class],
-            'check-in' => [CheckIn::class],
             'gift cards' => [GiftCards::class],
-            'waiting room videos' => [ManageWaitingRoomVideos::class],
         ];
     }
 
@@ -108,7 +106,7 @@ class SortListsTest extends TestCase
     public function test_every_column_has_a_heading_that_sorts(string $page): void
     {
         // That list is left out while there is nothing on it.
-        PrintRun::startForgottenAngels($this->year, Location::factory()->create(), $this->admin, ['gender' => null, 'age_from' => 6, 'age_to' => null, 'wish' => 'Puzzle'], 1);
+        PrintRun::startForgottenAngels($this->year, Location::factory()->create(), $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 1);
 
         $list = Livewire::test($page);
 
@@ -200,7 +198,7 @@ class SortListsTest extends TestCase
         $list->sortTable('location')->assertCanSeeTableRecords([$lost, $changed, $damaged, $received], inOrder: true);
     }
 
-    public function test_tags_not_returned_sort_within_each_location(): void
+    public function test_tags_not_returned_sort_within_each_location_or_across_all(): void
     {
         [$bank, $mall] = [Location::factory()->create(['name' => 'Bank']), Location::factory()->create(['name' => 'Mall'])];
         [$puzzle, $art, $doll, $ball] = [$this->wish('Puzzle'), $this->wish('Art set'), $this->wish('Doll'), $this->wish('Ball')];
@@ -212,7 +210,20 @@ class SortListsTest extends TestCase
             ->sortTable('description')
             ->assertCanSeeTableRecords([$doll, $puzzle, $art, $ball], inOrder: true)
             ->sortTable('description', 'desc')
-            ->assertCanSeeTableRecords([$puzzle, $doll, $ball, $art], inOrder: true);
+            ->assertCanSeeTableRecords([$puzzle, $doll, $ball, $art], inOrder: true)
+            ->assertSee('2 tags not returned')
+            ->assertTableColumnHidden('sent_to')
+            // Without the groups, the whole list sorts and every row says where its tag is.
+            ->set('isGrouped', false)
+            ->assertCanSeeTableRecords([$puzzle, $doll, $ball, $art], inOrder: true)
+            ->assertDontSee('2 tags not returned')
+            ->assertTableColumnStateSet('sent_to', 'Mall', $art)
+            ->sortTable('description', 'asc')
+            ->assertCanSeeTableRecords([$art, $ball, $doll, $puzzle], inOrder: true)
+            ->sortTable('sent_to', 'desc')
+            ->assertCanSeeTableRecords([$art, $ball, $puzzle, $doll], inOrder: true)
+            ->set('isGrouped', true)
+            ->assertCanSeeTableRecords([$puzzle, $doll, $art, $ball], inOrder: true);
     }
 
     public function test_the_print_log_sorts_bag_tags_and_gift_tags_by_their_count(): void
@@ -222,7 +233,7 @@ class SortListsTest extends TestCase
 
         $three = $this->print($location, ...$wishes);
         $two = PrintRun::startBags($this->year, $this->admin, Household::query()->limit(2)->get());
-        $four = PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => null, 'age_from' => 6, 'age_to' => null, 'wish' => 'Puzzle'], 4);
+        $four = PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], 4);
         $one = $this->print($location, $wishes[0]);
 
         $this->assertSorts(Livewire::test(ListPrintRuns::class), 'printed', [$one, $two, $three, $four]);
@@ -231,14 +242,14 @@ class SortListsTest extends TestCase
     public function test_forgotten_angel_tags_sort_by_what_each_column_shows(): void
     {
         [$bank, $mall] = [Location::factory()->create(['name' => 'bank']), Location::factory()->create(['name' => 'Mall'])];
-        $print = fn (Location $location, ?string $gender, int $from, ?int $to, string $wish, int $received) => tap(
-            PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => $gender, 'age_from' => $from, 'age_to' => $to, 'wish' => $wish], 3)->forgottenAngel,
+        $print = fn (Location $location, ?string $gender, string $age, string $wish, int $received) => tap(
+            PrintRun::startForgottenAngels($this->year, $location, $this->admin, ['gender' => $gender, 'age' => $age, 'wish' => $wish], 3)->forgottenAngel,
             fn ($angel) => $angel->tags->take($received)->each->receive($this->admin),
         );
 
-        $girl = $print($mall, 'girl', 6, 8, 'art set', 1);
-        $boy = $print($mall, 'boy', 10, null, 'Ball', 0);
-        $any = $print($bank, null, 9, 12, 'Car', 2);
+        $girl = $print($mall, 'girl', '6 to 8', 'art set', 1);
+        $boy = $print($mall, 'boy', '10', 'Ball', 0);
+        $any = $print($bank, null, '9 to 12', 'Car', 2);
 
         $list = Livewire::test(ListForgottenAngels::class)->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true);
         $this->assertSorts($list, 'wish', [$girl, $boy, $any]);
@@ -249,7 +260,12 @@ class SortListsTest extends TestCase
         // Within each location.
         Livewire::test(ForgottenAngelsStillOut::class)
             ->sortTable('out')->assertCanSeeTableRecords([$any, $girl, $boy], inOrder: true)
-            ->sortTable('out', 'desc')->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true);
+            ->sortTable('out', 'desc')->assertCanSeeTableRecords([$any, $boy, $girl], inOrder: true)
+            ->assertTableColumnHidden('printRun.location.name');
+
+        // Without the groups, across all of them.
+        $list = Livewire::test(ForgottenAngelsStillOut::class, ['isGrouped' => false])->assertTableColumnVisible('printRun.location.name');
+        $this->assertSorts($list, 'out', [$any, $girl, $boy]);
     }
 
     public function test_program_years_sort_by_their_first_pickup_day(): void
@@ -264,22 +280,23 @@ class SortListsTest extends TestCase
         $this->assertSorts(Livewire::test(ListProgramYears::class), 'pickupDays.date', [$this->year, $nextYear]);
     }
 
-    public function test_sorting_the_waiting_list_does_not_change_who_is_called_next(): void
+    /** @param  list<Model>  $records */
+    private function assertNeverSorts(Testable $list, string $column, array $records): void
+    {
+        foreach ($list->instance()->getTable()->getColumns() as $name => $each) {
+            $this->assertFalse($each->isSortable(), "{$name} can be sorted.");
+        }
+
+        // Also when a browser asks for it anyway.
+        $list->call('sortTable', $column)->assertCanSeeTableRecords($records, inOrder: true);
+    }
+
+    public function test_the_waiting_list_always_stays_in_the_order_to_call_households(): void
     {
         $zimmer = $this->household(['guardian_last_name' => 'Zimmer'], ['pickup_at' => '2027-12-18 08:55', 'checked_in_at' => now()]);
         $adams = $this->household(['guardian_last_name' => 'Adams'], ['pickup_at' => '2027-12-18 09:00', 'checked_in_at' => now()]);
 
-        Livewire::test(CheckIn::class)
-            ->assertCanSeeTableRecords([$zimmer, $adams], inOrder: true)
-            ->assertTableActionHidden('backToOrder')
-            ->sortTable('guardian_name')
-            ->assertCanSeeTableRecords([$adams, $zimmer], inOrder: true)
-            ->assertSee('Not in the order to call them')
-            ->assertSet('next.id', $zimmer->id)
-            ->callTableAction('backToOrder')
-            ->assertSet('tableSort', null)
-            ->assertCanSeeTableRecords([$zimmer, $adams], inOrder: true)
-            ->assertDontSee('Not in the order to call them');
+        $this->assertNeverSorts(Livewire::test(CheckIn::class), 'guardian_name', [$zimmer, $adams]);
     }
 
     public function test_gift_cards_sort_by_their_amount(): void
@@ -295,20 +312,16 @@ class SortListsTest extends TestCase
         $list = Livewire::test(GiftCards::class)->assertCanSeeTableRecords([$small, $fifty, $hundred], inOrder: true);
 
         $this->assertSorts($list, 'gift_card_amount', [$small, $fifty, $hundred]);
-        $list->callTableAction('backToOrder')->assertCanSeeTableRecords([$small, $fifty, $hundred], inOrder: true);
+        $list->callTableAction('backToCallingOrder')->assertCanSeeTableRecords([$small, $fifty, $hundred], inOrder: true);
     }
 
-    public function test_sorting_videos_does_not_change_the_order_they_play_in(): void
+    public function test_videos_always_stay_in_the_order_they_play_in(): void
     {
-        [$second, $first] = [WaitingRoomVideo::factory()->create(['name' => 'Welcome']), WaitingRoomVideo::factory()->create(['name' => 'Carols'])];
+        [$welcome, $carols] = [WaitingRoomVideo::factory()->create(['name' => 'Welcome']), WaitingRoomVideo::factory()->create(['name' => 'Carols'])];
 
-        Livewire::test(ManageWaitingRoomVideos::class)
-            ->assertCanSeeTableRecords([$second, $first], inOrder: true)
-            ->sortTable('name')
-            ->assertCanSeeTableRecords([$first, $second], inOrder: true)
-            ->callTableAction('backToOrder')
-            ->assertCanSeeTableRecords([$second, $first], inOrder: true);
+        $list = Livewire::test(ManageWaitingRoomVideos::class);
+        $this->assertNeverSorts($list, 'name', [$welcome, $carols]);
 
-        $this->assertSame([$second->id, $first->id], WaitingRoomVideo::query()->inOrder()->pluck('id')->all());
+        $list->call('reorderTable', [$carols->id, $welcome->id])->assertCanSeeTableRecords([$carols, $welcome], inOrder: true);
     }
 }

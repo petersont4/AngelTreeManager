@@ -13,17 +13,12 @@ use App\Rules\ShortWish;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Component;
 
 /** Asks what the tags should say, how many are needed and where they go, and prints them. */
 class PrintForgottenAngels
 {
-    /** Teenagers are the oldest who get gifts. The yearly age limit is about registering, so it doesn't count here. */
-    private const OLDEST = 18;
-
     public static function make(): Action
     {
         return self::action('printForgottenAngels')
@@ -37,8 +32,7 @@ class PrintForgottenAngels
             ->label('Print more')
             ->fillForm(fn (ForgottenAngel $record) => [
                 'gender' => $record->gender,
-                'age_from' => $record->age_from,
-                'age_to' => $record->age_to,
+                'age' => $record->age,
                 'wish' => $record->wish,
                 'location_id' => ProgramYear::current()?->tagLocations()->find($record->printRun->location_id)?->id,
                 'copies' => PrintRun::TAGS_PER_SHEET,
@@ -58,17 +52,11 @@ class PrintForgottenAngels
                         Gender::Boy->value => Gender::Boy->getLabel(),
                     ])
                     ->placeholder('Not on the tag'),
-                Grid::make(['default' => 2])
-                    ->schema([
-                        self::age('age_from')
-                            ->label('Age')
-                            ->required(),
-                        self::age('age_to')
-                            ->label('Up to age')
-                            ->helperText('Only for a range, such as 6 to 8.')
-                            ->rule(fn (Get $get) => is_numeric($get('age_from')) ? "gte:{$get('age_from')}" : null)
-                            ->validationMessages(['gte' => 'This must be the higher age of the two.']),
-                    ]),
+                TextInput::make('age')
+                    ->placeholder('6 to 8')
+                    ->helperText('Printed on the tag as you type it.')
+                    ->required()
+                    ->maxLength(20),
                 TextInput::make('wish')
                     ->placeholder('Art set')
                     ->helperText('Up to '.Child::WORDS_PER_WISH.' words.')
@@ -93,20 +81,11 @@ class PrintForgottenAngels
                     $year,
                     $year->tagLocations()->findOrFail($data['location_id']),
                     auth()->user(),
-                    ['gender' => $data['gender'], 'age_from' => $data['age_from'], 'age_to' => $data['age_to'], 'wish' => $data['wish']],
+                    ['gender' => $data['gender'], 'age' => $data['age'], 'wish' => $data['wish']],
                     (int) $data['copies'],
                 );
 
                 OpenPrintRun::inNewTab($run, $livewire);
             });
-    }
-
-    private static function age(string $name): TextInput
-    {
-        return TextInput::make($name)
-            ->validationAttribute('age')
-            ->integer()
-            ->minValue(0)
-            ->maxValue(self::OLDEST);
     }
 }
