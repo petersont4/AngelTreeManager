@@ -70,6 +70,7 @@ class UpNext extends Page implements HasTable
             // Others are checking families in and calling them up at the same time.
             ->poll('5s')
             ->paginated(false)
+            ->stackedOnMobile()
             ->emptyStateHeading('Nobody is waiting')
             ->emptyStateDescription('Families appear here when they are checked in.')
             ->emptyStateIcon(Heroicon::OutlinedUserGroup)

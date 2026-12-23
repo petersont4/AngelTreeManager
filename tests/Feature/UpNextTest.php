@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\CheckIn;
 use App\Filament\Pages\PickUpBag;
 use App\Filament\Pages\UpNext;
 use App\Models\Family;
@@ -215,6 +216,25 @@ class UpNextTest extends TestCase
         $this->assertTrue($family->checkIn($this->staff));
         $this->assertCount(1, Family::query()->waiting()->get());
         $this->assertTrue($family->callUp($this->staff));
+    }
+
+    public function test_checking_in_explains_a_family_that_was_called_up_or_has_its_bag(): void
+    {
+        $family = $this->family();
+        $family->callUp($this->staff);
+        $card = $this->card($family);
+
+        Livewire::test(CheckIn::class)
+            ->call('scan', $card)
+            ->assertSet('result.title', 'Already called up');
+
+        $family->markPickedUp($this->staff);
+
+        $this->travelTo('2027-12-19 09:00');
+        Livewire::test(CheckIn::class)
+            ->call('scan', $card)
+            ->assertSet('result.title', 'This family already has its bag');
+        $this->assertCount(0, Family::query()->waiting()->get());
     }
 
     public function test_it_needs_the_pickup_day_permission(): void

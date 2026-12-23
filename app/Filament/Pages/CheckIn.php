@@ -111,8 +111,17 @@ class CheckIn extends Page implements HasTable
                     ->modalDescription('For a family that was checked in by mistake. It leaves the waiting list, and can be checked in again.')
                     ->modalSubmitActionLabel('Undo check-in')
                     ->action(function (Family $record) {
-                        $record->undoCheckIn();
                         $this->result = null;
+
+                        if (! $record->undoCheckIn()) {
+                            Notification::make()
+                                ->warning()
+                                ->title("{$record->full_number} was just called up")
+                                ->body('It is still checked in. Undo the call in "Up next" first.')
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->success()
@@ -220,6 +229,22 @@ class CheckIn extends Page implements HasTable
             'name' => $family->guardian_name,
             'appointment' => $family->pickup_at->format($family->pickup_at->isToday() ? 'g:i A' : 'l, F j \a\t g:i A'),
         ]];
+
+        if ($family->isPickedUp()) {
+            return $details + [
+                'color' => 'warning',
+                'title' => 'This family already has its bag',
+                'body' => "It was picked up {$family->picked_up_at->format('M j \a\t g:i A')}, so the family was not checked in again.",
+            ];
+        }
+
+        if ($family->isCalledUp()) {
+            return $details + [
+                'color' => 'info',
+                'title' => 'Already called up',
+                'body' => "This family was called at {$family->called_up_at->format('g:i A')} to get its bag.",
+            ];
+        }
 
         if ($family->isCheckedIn()) {
             return $details + [
