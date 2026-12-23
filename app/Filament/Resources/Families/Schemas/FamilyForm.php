@@ -9,6 +9,7 @@ use App\Models\Family;
 use App\Models\Note;
 use App\Models\ProgramYear;
 use App\Support\Barcode;
+use App\Support\Phone;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -155,10 +156,7 @@ class FamilyForm
                         ->maxLength(10)
                         ->live(onBlur: true),
                 ]),
-            self::neededToFinish(TextInput::make('phone'))
-                ->label('Phone number')
-                ->tel()
-                ->maxLength(255),
+            self::neededToFinish(self::phone()),
             TextInput::make('email')
                 ->label('Email address')
                 ->email()
@@ -275,10 +273,7 @@ class FamilyForm
                     ->placeholder('Grandparent, partner')
                     ->maxLength(255)
                     ->columnSpan(['default' => 'full', 'md' => 4]),
-                TextInput::make('phone')
-                    ->label('Phone number')
-                    ->tel()
-                    ->maxLength(255)
+                self::phone()
                     ->columnSpan(['default' => 'full', 'md' => 3]),
                 TextInput::make('email')
                     ->label('Email address')
@@ -297,6 +292,42 @@ class FamilyForm
             ->default(fn (Get $get) => $get('../../guardian_last_name'))
             // Select the whole name, so that typing replaces it.
             ->extraInputAttributes(['x-on:focus' => '$el.select()']);
+    }
+
+    /** Typed as (555)555-0100: the brackets and the dash fill themselves in. */
+    private static function phone(): TextInput
+    {
+        return TextInput::make('phone')
+            ->label('Phone number')
+            ->tel()
+            ->placeholder('(xxx)xxx-xxxx')
+            // Not Filament's mask(): that moves the cursor to the end when a digit in the middle is corrected.
+            ->extraAttributes(['x-on:input.capture' => <<<'JS'
+                const input = $event.target;
+                const digitsIn = (text) => text.replace(/\D/g, '');
+                let digits = digitsIn(input.value);
+                let beforeCursor = digitsIn(input.value.slice(0, input.selectionStart)).length;
+
+                // A country code, as in a pasted +1 555-555-0100. No area code starts with 1.
+                if (digits.startsWith('1')) {
+                    digits = digits.slice(1);
+                    beforeCursor--;
+                }
+
+                const [area, middle, end] = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 10)];
+                input.value = (area && '(' + area) + (middle && ')' + middle) + (end && '-' + end);
+
+                let cursor = 0;
+                while (beforeCursor > 0 && cursor < input.value.length) {
+                    if (/\d/.test(input.value[cursor++])) beforeCursor--;
+                }
+                input.setSelectionRange(cursor, cursor);
+                JS])
+            ->rule(fn () => function (string $attribute, mixed $value, Closure $fail) {
+                if (! preg_match('/^\(\d{3}\)\d{3}-\d{4}$/', Phone::format($value))) {
+                    $fail('Enter all 10 digits, with the area code.');
+                }
+            });
     }
 
     private static function birthday(string $name = 'birthday'): DatePicker

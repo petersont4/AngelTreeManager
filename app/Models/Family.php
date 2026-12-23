@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\NoteType;
 use App\Support\Barcode;
+use App\Support\Phone;
 use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,6 +48,12 @@ class Family extends Model
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
+    }
+
+    /** @return Attribute<string|null, string|null> */
+    protected function phone(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => Phone::format($value));
     }
 
     /** @return BelongsTo<ProgramYear, $this> */
@@ -169,6 +176,8 @@ class Family extends Model
         $query->where(function (Builder $query) use ($search) {
             $query->where(fn (Builder $query) => self::whereName($query, $search, 'guardian_first_name', 'guardian_last_name'))
                 ->orWhereLike('phone', "%{$search}%")
+                // A whole number, however it is typed.
+                ->when(strlen(Phone::digits($search)) >= 10, fn (Builder $query) => $query->orWhere('phone', Phone::format($search)))
                 ->orWhereHas('paperForms', fn (Builder $query) => $query->where('code', Barcode::plain($search)))
                 ->orWhereHas('children', fn (Builder $query) => self::whereName($query, $search, 'first_name', 'last_name'))
                 ->orWhere(fn (Builder $query) => $query->whereFullNumber($search));

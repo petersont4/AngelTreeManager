@@ -77,7 +77,7 @@ class FamilyRegistrationTest extends TestCase
             'city' => 'Springfield',
             'state' => 'il',
             'zip' => '62701',
-            'phone' => '555-0100',
+            'phone' => '(555)555-0100',
             'id_checked' => true,
             'children' => [$this->child()],
             ...$changes,
@@ -99,7 +99,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
                 'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
-                'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'birthday' => '1957-03-02', 'relationship' => 'Grandparent', 'phone' => '555-0101', 'email' => 'rosa@example.com']],
+                'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'birthday' => '1957-03-02', 'relationship' => 'Grandparent', 'phone' => '555 555 0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
             ->assertHasNoFormErrors()
@@ -113,7 +113,7 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame('1 Test Street, Springfield, IL 62701', $family->full_address);
         $this->assertSame(['27001-0001', '27001-0002'], $family->children->map->full_number->all());
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
-        $this->assertSame('555-0101', $family->householdMembers->sole()->phone);
+        $this->assertSame('(555)555-0101', $family->householdMembers->sole()->phone);
 
         $this->get('/families/1/pickup')->assertOk()->assertSee('27001')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM');
         $this->get('/families/1')->assertOk()->assertSee('27001-0002');
@@ -179,7 +179,7 @@ class FamilyRegistrationTest extends TestCase
             ->call('finish')
             ->assertHasFormErrors(['address'])
             ->fillForm([
-                'guardian_relationship' => 'Mother', 'address' => '1 Test Street', 'city' => 'Springfield', 'state' => 'IL', 'zip' => '62701', 'phone' => '555-0100', 'id_checked' => true,
+                'guardian_relationship' => 'Mother', 'address' => '1 Test Street', 'city' => 'Springfield', 'state' => 'IL', 'zip' => '62701', 'phone' => '(555)555-0100', 'id_checked' => true,
                 'children' => ["record-{$childId}" => $this->child(['wishes' => [
                     "record-{$wishIds[0]}" => ['description' => 'Art set'],
                     "record-{$wishIds[1]}" => ['description' => 'Soccer ball'],
@@ -366,7 +366,7 @@ class FamilyRegistrationTest extends TestCase
         $child = $family->children->sole();
 
         Livewire::test(EditFamily::class, ['record' => $family->id])
-            ->set('data.phone', '555-0199')
+            ->set('data.phone', '(555)555-0199')
             ->set('data.email', 'maria@example.com')
             ->set("data.children.record-{$child->id}.shirt_size", '8')
             ->set("data.children.record-{$child->id}.wishes.record-{$child->wishes[0]->id}.description", 'Red bicycle')
@@ -376,16 +376,18 @@ class FamilyRegistrationTest extends TestCase
         $note = $family->changeNotes()->sole();
         $this->assertSame(auth()->id(), $note->user_id);
         $this->assertSame([
-            'Phone number: "555-0100" changed to "555-0199"',
+            'Phone number: "(555)555-0100" changed to "(555)555-0199"',
             'Email address: added "maria@example.com"',
             'Child Ana Example, shirt size: "6" changed to "8"',
             'Child Ana Example, first wish: "Art set" changed to "Red bicycle"',
         ], explode("\n", $note->body));
-        $this->get("/families/{$family->id}")->assertSee('Phone number: "555-0100" changed to "555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
+        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
 
         // Saving without changing anything, or with a mistake, adds nothing.
         Livewire::test(EditFamily::class, ['record' => $family->id])->call('finish')->assertHasNoFormErrors();
         Livewire::test(EditFamily::class, ['record' => $family->id])->set('data.phone', '')->call('finish')->assertHasFormErrors(['phone']);
+
+        Livewire::test(EditFamily::class, ['record' => $family->id])->set('data.phone', '555-0100')->call('finish')->assertHasFormErrors(['phone']);
         $this->assertSame(1, $family->changeNotes()->count());
 
         // Children who come and go, and cards.
@@ -519,10 +521,10 @@ class FamilyRegistrationTest extends TestCase
 
     public function test_families_are_found_by_name_phone_child_or_number(): void
     {
-        $ana = $this->register(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'phone' => '555-0111']);
-        $ben = $this->register(['guardian_first_name' => 'Paul', 'guardian_last_name' => 'Sample', 'phone' => '555-0122', 'children' => [$this->child(['first_name' => 'Ben'])]]);
+        $ana = $this->register(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'phone' => '(555)555-0111']);
+        $ben = $this->register(['guardian_first_name' => 'Paul', 'guardian_last_name' => 'Sample', 'phone' => '(555)555-0122', 'children' => [$this->child(['first_name' => 'Ben'])]]);
 
-        foreach (['paul', 'paul sam', 'ben exa', '0122', 'ben', '27002', '27002-0002'] as $search) {
+        foreach (['paul', 'paul sam', 'ben exa', '0122', '555-555-0122', '5555550122', 'ben', '27002', '27002-0002'] as $search) {
             Livewire::test(ListFamilies::class)
                 ->searchTable($search)
                 ->assertCanSeeTableRecords([$ben])

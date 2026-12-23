@@ -26,7 +26,7 @@ class FamilyFactory extends Factory
             'city' => fake()->city(),
             'state' => fake()->stateAbbr(),
             'zip' => fake()->postcode(),
-            'phone' => fake()->numerify('555-01##'),
+            'phone' => fake()->numerify('(555)555-01##'),
         ];
     }
 }
