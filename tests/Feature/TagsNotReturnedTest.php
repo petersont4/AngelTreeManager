@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Permission;
 use App\Enums\TagStepType;
 use App\Filament\Pages\TagsNotReturned;
+use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Models\Family;
 use App\Models\Location;
 use App\Models\PrintRun;
@@ -164,6 +166,76 @@ class TagsNotReturnedTest extends TestCase
         ProgramYear::query()->update(['is_current' => false]);
 
         Livewire::test(TagsNotReturned::class)->assertCountTableRecords(0);
+    }
+
+    public function test_a_tag_can_be_marked_for_reprint(): void
+    {
+        [$art, $ball] = [$this->wish('Art set'), $this->wish('Soccer ball')];
+        $run = $this->print($this->mall, $art, $ball);
+
+        Livewire::test(TagsNotReturned::class)
+            ->assertSee('2 tags not returned')
+            ->callTableAction('requestReprint', $art)
+            ->assertNotified('1 tag marked for reprint')
+            ->assertCanNotSeeTableRecords([$art])
+            ->assertCanSeeTableRecords([$ball])
+            ->assertSee('1 tag not returned');
+
+        // It says who asked and when, and not that the tag came back.
+        $step = $art->steps()->sole();
+        $this->assertSame(TagStepType::ReprintRequested, $step->step);
+        $this->assertTrue($step->user->is(auth()->user()));
+        $this->assertTrue($step->printRun->is($run));
+        Livewire::test(ListTags::class)
+            ->assertTableColumnStateSet('returned', 'Not back, needs reprinted', $art)
+            ->filterTable('returned', 'needsReprint')
+            ->assertCanSeeTableRecords([$art])
+            ->assertCanNotSeeTableRecords([$ball]);
+
+        // It is pending, for another location than before.
+        $this->year->locations()->attach([$this->mall->id, $this->bank->id]);
+        $this->assertCount(0, Wish::pendingTagsFor($this->year, $this->mall));
+        $this->assertTrue(Wish::pendingTagsFor($this->year, $this->bank)->sole()->is($art));
+
+        $this->print($this->bank, $art);
+        Livewire::test(TagsNotReturned::class)->assertCanSeeTableRecords([$art, $ball]);
+    }
+
+    public function test_several_tags_can_be_marked_for_reprint(): void
+    {
+        [$art, $ball, $doll] = [$this->wish('Art set'), $this->wish('Soccer ball'), $this->wish('Doll')];
+        $this->print($this->mall, $art, $ball, $doll);
+
+        Livewire::test(TagsNotReturned::class)
+            ->callTableBulkAction('requestReprints', [$art, $ball])
+            ->assertNotified('2 tags marked for reprint')
+            ->assertCanSeeTableRecords([$doll])
+            ->assertCanNotSeeTableRecords([$art, $ball]);
+
+        $this->assertSame(2, Wish::query()->needsReprint()->count());
+    }
+
+    public function test_a_tag_that_is_no_longer_out_is_not_marked(): void
+    {
+        $wish = $this->wish('Art set');
+        $wish->addStep(TagStepType::Received, $this->print($this->mall, $wish), auth()->user());
+
+        $this->assertFalse($wish->requestReprint(auth()->user()));
+        $this->assertSame(TagStepType::Received, $wish->steps()->sole()->step);
+    }
+
+    public function test_seeing_tags_is_not_enough_to_mark_them(): void
+    {
+        $wish = $this->wish('Art set');
+        $this->print($this->mall, $wish);
+
+        foreach ([[Permission::ViewTags, false], [Permission::PrintTags, true]] as [$permission, $allowed]) {
+            $this->actingAs(User::factory()->create()->givePermissionTo($permission));
+            $page = Livewire::test(TagsNotReturned::class)->assertCanSeeTableRecords([$wish]);
+            $allowed
+                ? $page->assertTableActionVisible('requestReprint', $wish)
+                : $page->assertTableActionHidden('requestReprint', $wish);
+        }
     }
 
     public function test_it_is_open_to_people_who_can_see_tags(): void

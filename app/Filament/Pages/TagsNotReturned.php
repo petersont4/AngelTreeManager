@@ -8,6 +8,9 @@ use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\Wish;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -19,6 +22,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
@@ -33,6 +37,8 @@ use Livewire\Attributes\Computed;
 class TagsNotReturned extends Page implements HasTable
 {
     use InteractsWithTable;
+
+    private const REPRINT_EXPLANATION = 'Use this when a tag is lost or damaged. It leaves this list and waits to be printed again. The reprint gets a new barcode and goes to another location.';
 
     protected static ?string $title = 'Tags not returned';
 
@@ -102,6 +108,32 @@ class TagsNotReturned extends Page implements HasTable
                     ->state(fn (Wish $record) => $this->printing($record)->created_at)
                     ->dateTime('M j, Y'),
             ])
+            ->recordActions([
+                Action::make('requestReprint')
+                    ->label('Mark for reprint')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->color('warning')
+                    ->authorize('requestReprint')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Wish $record) => "Mark {$record->child->full_number}, {$record->description}, for reprint?")
+                    ->modalDescription(self::REPRINT_EXPLANATION)
+                    ->modalSubmitActionLabel('Mark for reprint')
+                    ->action(fn (Wish $record) => $this->requestReprints(new EloquentCollection([$record]))),
+            ])
+            ->toolbarActions([
+                BulkAction::make('requestReprints')
+                    ->label('Mark for reprint')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->color('warning')
+                    ->authorizeIndividualRecords('requestReprint')
+                    ->requiresConfirmation()
+                    ->modalHeading('Mark the selected tags for reprint?')
+                    ->modalDescription(self::REPRINT_EXPLANATION)
+                    ->modalSubmitActionLabel('Mark for reprint')
+                    ->action(fn (EloquentCollection $records) => $this->requestReprints($records))
+                    ->deselectRecordsAfterCompletion(),
+            ])
+            ->checkIfRecordIsSelectableUsing(fn (Wish $record) => auth()->user()->can('requestReprint', $record))
             ->filters([
                 SelectFilter::make('location')
                     ->label('Location')
@@ -109,6 +141,19 @@ class TagsNotReturned extends Page implements HasTable
                     ->query(fn (Builder $query, array $data) => $query
                         ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
             ]);
+    }
+
+    /** @param  EloquentCollection<int, Wish>  $wishes */
+    private function requestReprints(EloquentCollection $wishes): void
+    {
+        $count = $wishes->filter(fn (Wish $wish) => $wish->requestReprint(auth()->user()))->count();
+
+        // Count again, now that these tags left the list.
+        unset($this->totals);
+
+        $count > 0
+            ? Notification::make()->success()->title(self::countTags($count).' marked for reprint')->body('"Print Pending Tags" on the Tags page now includes '.($count === 1 ? 'it' : 'them').'.')->send()
+            : Notification::make()->warning()->title('Nothing was marked')->body('Someone else already took care of it.')->send();
     }
 
     #[Computed]
