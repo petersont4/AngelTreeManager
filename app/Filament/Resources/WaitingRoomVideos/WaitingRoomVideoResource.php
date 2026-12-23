@@ -72,6 +72,8 @@ class WaitingRoomVideoResource extends Resource
             ->recordActions([
                 Action::make('play')
                     ->icon(Heroicon::OutlinedPlay)
+                    // Gray like Rename, so only Delete stands out.
+                    ->color('gray')
                     ->modalHeading(fn (WaitingRoomVideo $record) => $record->name)
                     ->modalContent(fn (WaitingRoomVideo $record) => view('waiting-room-video', ['video' => $record]))
                     ->modalSubmitAction(false)

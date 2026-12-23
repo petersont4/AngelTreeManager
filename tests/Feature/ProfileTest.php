@@ -37,6 +37,17 @@ class ProfileTest extends TestCase
             ->assertSeeInOrder(['Your details', 'Current password', 'New password', 'Your colors']);
     }
 
+    public function test_tab_skips_the_eye_buttons_of_password_boxes(): void
+    {
+        preg_match_all('/<button[^>]*x-ref="(?:show|hide)PasswordAction"[^>]*>/', $this->get('/profile')->getContent(), $eyes);
+
+        // Two for each of the three boxes: one shows the password, the other hides it again.
+        $this->assertCount(6, $eyes[0]);
+        foreach ($eyes[0] as $eye) {
+            $this->assertStringContainsString('tabindex="-1"', $eye);
+        }
+    }
+
     public function test_a_name_is_saved_without_a_password(): void
     {
         Livewire::test(EditProfile::class)

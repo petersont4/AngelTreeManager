@@ -77,11 +77,8 @@ class FamilyForm
         return [
             TextEntry::make('full_number')
                 ->label('Family number'),
-            TextEntry::make('completed_at')
-                ->label('Status')
-                ->badge()
-                ->state(fn (Family $record) => $record->isComplete() ? 'Finished' : 'Not finished')
-                ->color(fn (Family $record) => $record->isComplete() ? 'success' : 'warning'),
+            TextEntry::make('status')
+                ->badge(),
             TextEntry::make('pickup_at')
                 ->label('Pickup appointment')
                 ->dateTime('D, M j, Y \a\t g:i A')

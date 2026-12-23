@@ -39,4 +39,14 @@ class SiteSetupTest extends TestCase
     {
         $this->assertSame(['Program years', 'Locations'], $this->siteSetupMenuFor('Volunteer'));
     }
+
+    public function test_the_section_comes_last_and_starts_closed(): void
+    {
+        $this->siteSetupMenuFor(Role::ADMINISTRATOR);
+
+        $section = collect(Filament::getNavigation())->last();
+
+        $this->assertSame('Site setup', $section->getLabel());
+        $this->assertTrue($section->isCollapsed());
+    }
 }

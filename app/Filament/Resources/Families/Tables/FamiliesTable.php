@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Families\Tables;
 
+use App\Enums\FamilyStatus;
 use App\Filament\Resources\Families\Actions\PrintBagTags;
 use App\Filament\Resources\Families\Actions\ScanCard;
 use App\Models\Family;
@@ -32,7 +33,11 @@ class FamiliesTable
                     ->label('Number'),
                 TextColumn::make('guardian_name')
                     ->label('Guardian')
+                    // A long name would push the status off the screen.
+                    ->wrap()
                     ->sortable(['guardian_last_name', 'guardian_first_name']),
+                TextColumn::make('status')
+                    ->badge(),
                 TextColumn::make('phone')
                     ->visibleFrom('md'),
                 TextColumn::make('children.name')
@@ -45,11 +50,6 @@ class FamiliesTable
                     ->placeholder('None yet')
                     ->sortable()
                     ->visibleFrom('md'),
-                TextColumn::make('completed_at')
-                    ->label('Status')
-                    ->badge()
-                    ->state(fn (Family $record) => $record->isComplete() ? 'Finished' : 'Not finished')
-                    ->color(fn (Family $record) => $record->isComplete() ? 'success' : 'warning'),
                 TextColumn::make('bag_tag')
                     ->label('Bag tag')
                     ->state(fn (Family $record) => match ($record->print_runs_count) {
@@ -64,11 +64,12 @@ class FamiliesTable
                     ->label('Year')
                     ->options(fn () => ProgramYear::query()->latest('year')->pluck('year', 'id'))
                     ->default(fn () => ProgramYear::current()?->id),
-                TernaryFilter::make('completed_at')
-                    ->label('Status')
-                    ->nullable()
-                    ->trueLabel('Finished')
-                    ->falseLabel('Not finished'),
+                SelectFilter::make('status')
+                    ->options(FamilyStatus::class)
+                    ->query(fn (Builder $query, array $data) => $query->when(
+                        FamilyStatus::tryFrom($data['value'] ?? ''),
+                        fn (Builder $query, FamilyStatus $status) => $query->whereStatus($status),
+                    )),
                 TernaryFilter::make('bag_tag')
                     ->label('Bag tag printed')
                     ->queries(
