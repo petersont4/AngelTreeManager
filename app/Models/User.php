@@ -16,12 +16,15 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'is_active'])]
+#[Fillable(['name', 'username', 'email', 'password', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable;
+
+    /** Letters, numbers, dots, dashes and underscores. Without an @ it can't be mistaken for an email address. */
+    public const USERNAME_PATTERN = '/^[A-Za-z0-9._-]+$/';
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -41,10 +44,16 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
-    /** PostgreSQL compares text case-sensitively, so emails are stored in lowercase. */
-    protected function email(): Attribute
+    /** PostgreSQL compares text case-sensitively, so usernames and emails are stored in lowercase. */
+    protected function username(): Attribute
     {
         return Attribute::set(fn (string $value) => Str::lower($value));
+    }
+
+    /** Nobody needs an email address. A blank one is stored as null, because each address can only be used once. */
+    protected function email(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => filled($value) ? Str::lower($value) : null);
     }
 
     /** Filament asks this on every request, so deactivating someone locks them out at once. */
