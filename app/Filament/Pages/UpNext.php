@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\Permission;
 use App\Models\Family;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -34,6 +35,19 @@ class UpNext extends Page
     public static function canAccess(): bool
     {
         return auth()->user()->can(Permission::RunPickup->value);
+    }
+
+    /** Where the family goes next, and where its bag is marked as picked up. */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('giftCards')
+                ->label('Gift cards')
+                ->icon(Heroicon::OutlinedCreditCard)
+                ->color('gray')
+                ->visible(fn () => GiftCards::canAccess())
+                ->url(fn () => GiftCards::getUrl()),
+        ];
     }
 
     public function content(Schema $schema): Schema

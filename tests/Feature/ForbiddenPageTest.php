@@ -23,7 +23,7 @@ class ForbiddenPageTest extends TestCase
         return [
             'a list' => ['/users'],
             'a form' => ['/locations/create'],
-            'a page of its own' => ['/receive-donations'],
+            'a page of its own' => ['/check-in'],
             'a page without the site\'s layout' => ['/tags/test-sheet'],
         ];
     }
@@ -65,7 +65,7 @@ class ForbiddenPageTest extends TestCase
 
         $this->get('/locations')
             ->assertForbidden()
-            ->assertSee('Go to the dashboard')
+            ->assertSee('Go to the homepage')
             ->assertSee(url('/logout'))
             ->assertDontSee('href="'.url('/locations').'"', escape: false);
         $this->get('/')->assertOk();

@@ -94,6 +94,11 @@ class AccessTest extends TestCase
     {
         $this->actingAs($this->userWithRole('Volunteer'));
         $this->get('/program-years')->assertOk();
+        $this->get('/receive-donations')->assertOk();
+        $this->get('/bag-ready')->assertOk();
+        foreach (['/families', '/tags', '/tags-not-returned', '/print-log', '/check-in', '/up-next', '/gift-cards'] as $url) {
+            $this->get($url)->assertForbidden();
+        }
         $this->get('/program-years/create')->assertForbidden();
         $this->get('/locations/create')->assertForbidden();
         $this->get('/users')->assertForbidden();
@@ -107,6 +112,28 @@ class AccessTest extends TestCase
         foreach (['/program-years/create', '/locations', '/users', '/users/create', '/permission-levels/create'] as $url) {
             $this->get($url)->assertOk();
         }
+    }
+
+    public function test_running_sites_get_the_new_volunteer_level_unless_they_changed_it(): void
+    {
+        $migration = require database_path('migrations/2026_12_26_100000_let_volunteers_receive_donations_and_mark_bags_ready.php');
+        $volunteer = Role::findByName('Volunteer');
+        $permissions = fn () => $volunteer->fresh()->permissions->pluck('name')->sort()->values()->all();
+
+        $volunteer->syncPermissions([Permission::ViewProgramYears, Permission::ViewLocations]);
+        $migration->up();
+        $this->assertSame(['bags.mark-ready', 'donations.receive', 'locations.view', 'program-years.view'], $permissions());
+
+        foreach ([[], [Permission::ViewLocations], [Permission::ViewProgramYears, Permission::ViewLocations, Permission::ViewTags]] as $changed) {
+            $volunteer->syncPermissions($changed);
+            $before = $permissions();
+            $migration->up();
+            $this->assertSame($before, $permissions());
+        }
+
+        $volunteer->delete();
+        $migration->up();
+        $this->assertFalse(Role::query()->where('name', 'Volunteer')->exists());
     }
 
     public function test_an_administrator_creates_a_user_with_a_level(): void
@@ -225,6 +252,7 @@ class AccessTest extends TestCase
     {
         Role::create(['name' => 'Coordinator'])->syncPermissions([
             Permission::ManageUsers, Permission::ViewProgramYears, Permission::ViewLocations,
+            Permission::ReceiveDonations, Permission::MarkBagsReady,
         ]);
         $admin = $this->userWithRole(Role::ADMINISTRATOR);
         $staff = $this->userWithRole('Staff');

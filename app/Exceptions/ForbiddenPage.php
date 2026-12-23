@@ -37,7 +37,7 @@ class ForbiddenPage
 
         // The menu and the search bar are Livewire components. Livewire repeats the permission check of the
         // page they are on each time they are used, and here that check always fails. So they are marked
-        // as being on the dashboard, which everyone who is logged in can open.
+        // as being on the homepage, which everyone who is logged in can open.
         $stop = after('dehydrate', function ($component, ComponentContext $context): void {
             $context->addMemo('path', '/');
             $context->addMemo('method', 'GET');

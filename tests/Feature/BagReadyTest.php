@@ -282,7 +282,7 @@ class BagReadyTest extends TestCase
     {
         $this->get(BagReady::getUrl())->assertOk();
 
-        $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
+        $this->actingAs(User::factory()->create()->givePermissionTo('locations.view'));
         $this->get(BagReady::getUrl())->assertForbidden();
     }
 }

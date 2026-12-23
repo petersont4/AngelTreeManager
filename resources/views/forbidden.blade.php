@@ -16,9 +16,9 @@
                 Your permission level doesn't include it, or it can no longer be changed.
                 If you need it, ask an administrator.
             </x-slot>
-            {{-- Everyone who can log in can open the dashboard. --}}
+            {{-- Everyone who can log in can open the homepage. It sends the account of a TV to its screen. --}}
             <x-slot name="footer">
-                <x-filament::button tag="a" :href="filament()->getUrl()">Go to the dashboard</x-filament::button>
+                <x-filament::button tag="a" :href="filament()->getUrl()">Go to the homepage</x-filament::button>
             </x-slot>
         </x-filament::empty-state>
     </div>

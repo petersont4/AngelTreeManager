@@ -64,16 +64,16 @@ some parts of the country are more complete than others.
 
 On pickup day, this screen shows the numbers of the bags to get. Create a user
 with a permission level that only has "See the warehouse display", so the screen
-can't open anything else. On the TV's computer, go to `/warehouse-display`, log in
-with "Remember me" checked, and click "Full screen". Over HTTPS the page also
-keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
+can't open anything else. On the TV's computer, log in with "Remember me"
+checked, which opens the display, and click "Full screen". To log it out, go to
+`/dashboard`. Over HTTPS the page also keeps the screen from going to sleep; otherwise,
+turn sleep off on that computer.
 
 ### Set up the waiting room display
 
 This screen plays your videos, with the families that have been called in a strip
 beside them. Set it up the same way, with a second user whose permission level only
-has "See the waiting room display", and go to `/waiting-room-display`. Clicking "Full
-screen" also turns the sound on.
+has "See the waiting room display". Clicking "Full screen" also turns the sound on.
 
 Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
 up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
