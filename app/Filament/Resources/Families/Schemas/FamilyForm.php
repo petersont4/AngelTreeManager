@@ -18,11 +18,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
 
 /** The questions in the family interview. */
 class FamilyForm
@@ -108,8 +110,28 @@ class FamilyForm
             self::neededToFinish(TextInput::make('address'))
                 ->maxLength(255)
                 ->live(onBlur: true)
-                ->belowContent(fn (?string $state, Page $livewire) => self::duplicateAddressWarning($state, $livewire))
+                ->belowContent(fn (Get $get, Page $livewire) => self::duplicateAddressWarning($get, $livewire))
                 ->columnSpanFull(),
+            TextInput::make('address_2')
+                ->label('Address 2')
+                ->placeholder('Apartment, unit or floor')
+                ->maxLength(255)
+                ->live(onBlur: true)
+                ->columnSpanFull(),
+            Grid::make(['default' => 1, 'sm' => 3])
+                ->columnSpanFull()
+                ->schema([
+                    self::neededToFinish(TextInput::make('city'))
+                        ->maxLength(255),
+                    self::neededToFinish(TextInput::make('state'))
+                        ->placeholder('Two letters')
+                        ->alpha()
+                        ->length(2)
+                        ->dehydrateStateUsing(fn (?string $state) => $state === null ? null : Str::upper($state)),
+                    self::neededToFinish(TextInput::make('zip'))
+                        ->maxLength(10)
+                        ->live(onBlur: true),
+                ]),
             self::neededToFinish(TextInput::make('phone'))
                 ->label('Phone number')
                 ->tel()
@@ -300,9 +322,9 @@ class FamilyForm
      *
      * @return array<Component|Action>
      */
-    private static function duplicateAddressWarning(?string $address, Page $livewire): array
+    private static function duplicateAddressWarning(Get $get, Page $livewire): array
     {
-        $families = self::programYear($livewire)->familiesAt($address, except: $livewire->getRecord());
+        $families = self::programYear($livewire)->familiesAt($get('address'), $get('address_2'), $get('zip'), except: $livewire->getRecord());
 
         if ($families->isEmpty()) {
             return [];

@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  * purpose: the number is given out when the record is created, complete() sets
  * the next two, and linkToEarlier() the last.
  */
-#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'phone', 'email', 'id_checked', 'notes'])]
+#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked', 'notes'])]
 class Family extends Model
 {
     /** @use HasFactory<FamilyFactory> */
@@ -103,6 +103,14 @@ class Family extends Model
     protected function guardianName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->guardian_first_name} {$this->guardian_last_name}"));
+    }
+
+    /** The whole address on one line. */
+    protected function fullAddress(): Attribute
+    {
+        return Attribute::get(fn () => collect([
+            $this->address, $this->address_2, $this->city, trim("{$this->state} {$this->zip}"),
+        ])->filter()->join(', '));
     }
 
     /** The number people see, such as 27001: the year, then the family. */

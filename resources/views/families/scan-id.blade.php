@@ -98,7 +98,14 @@
         fillIn(details) {
             if (details.firstName) $wire.set('data.guardian_first_name', details.firstName, false)
             if (details.lastName) $wire.set('data.guardian_last_name', details.lastName, false)
-            if (details.address) $wire.set('data.address', details.address)
+            if (details.address) {
+                // All together, so nothing is left over from an address typed earlier.
+                $wire.set('data.address', details.address, false)
+                $wire.set('data.address_2', details.address2, false)
+                $wire.set('data.city', details.city, false)
+                $wire.set('data.state', details.state, false)
+                $wire.set('data.zip', details.zip) // Without false, so the address is checked for duplicates.
+            }
             this.message = 'Name and address filled in. Check them against the card, since people move.'
         },
 

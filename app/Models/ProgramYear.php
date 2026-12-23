@@ -137,11 +137,11 @@ class ProgramYear extends Model
     }
 
     /**
-     * Families already registered this year at an address.
+     * Families already registered this year at an address. A missing zip code matches any.
      *
      * @return Collection<int, Family>
      */
-    public function familiesAt(?string $address, ?Family $except = null): Collection
+    public function familiesAt(?string $address, ?string $address2 = null, ?string $zip = null, ?Family $except = null): Collection
     {
         if (blank($address)) {
             return collect();
@@ -152,7 +152,8 @@ class ProgramYear extends Model
             ->when($except, fn (Builder $query) => $query->whereKeyNot($except->getKey()))
             ->orderBy('number')
             ->get()
-            ->filter(fn (Family $family) => Address::isSame($family->address, $address))
+            ->filter(fn (Family $family) => Address::isSame("{$family->address} {$family->address_2}", "{$address} {$address2}")
+                && (blank($zip) || blank($family->zip) || substr($family->zip, 0, 5) === substr($zip, 0, 5)))
             ->each->setRelation('programYear', $this)
             ->values()
             ->toBase();
