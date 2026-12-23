@@ -70,9 +70,15 @@ keeps the screen from going to sleep; otherwise, turn sleep off on that computer
 
 ### Set up the waiting room display
 
-This screen shows families the numbers that have been called, and nothing else. Set
-it up the same way, with a second user whose permission level only has "See the
-waiting room display", and go to `/waiting-room-display`.
+This screen plays your videos, with the families that have been called in a strip
+beside them. Set it up the same way, with a second user whose permission level only
+has "See the waiting room display", and go to `/waiting-room-display`. Clicking "Full
+screen" also turns the sound on.
+
+Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
+up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
+The files are in the `uploads` Docker volume. Anyone who has the long, random address
+of a video can open it without logging in.
 
 ## Try it with made-up data
 
@@ -84,9 +90,10 @@ that are waiting, called up and picked up.
 docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
 ```
 
-**It first deletes everything in the database, including all accounts and the
-addresses for the suggestions.** It asks you to confirm. Afterwards, run
-`app:load-addresses` again if you want address suggestions.
+**It first deletes everything in the database, including all accounts, the
+addresses for the suggestions and the list of waiting room videos.** It asks you to
+confirm. Afterwards, run `app:load-addresses` again if you want address suggestions,
+and upload the videos again.
 
 The accounts are `admin`, `staff`, `volunteer`, `warehouse` and `waitingroom`, and
 each password is the same as the username. **Never do this on a site with real
@@ -129,7 +136,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `Location`, `StreetAddress`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |

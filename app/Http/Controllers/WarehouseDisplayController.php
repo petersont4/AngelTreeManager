@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Family;
 
-/** The screen in the warehouse that shows whose bags are needed on pickup day. */
+/** The screen in the warehouse that shows whose bags are needed on pickup day. It shows no names. */
 class WarehouseDisplayController extends DisplayController
 {
     /** How long a family that was just called up stands out. */
