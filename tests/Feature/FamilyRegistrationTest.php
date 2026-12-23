@@ -95,16 +95,16 @@ class FamilyRegistrationTest extends TestCase
 
     public function test_a_finished_interview_is_numbered_and_given_a_pickup_time(): void
     {
-        Livewire::test(CreateFamily::class)
+        $page = Livewire::test(CreateFamily::class)
             ->fillForm($this->answers([
                 'children' => [$this->child(), $this->child(['first_name' => 'Ben', 'gender' => 'boy'])],
                 'householdMembers' => [['first_name' => 'Rosa', 'last_name' => 'Sample', 'birthday' => '1957-03-02', 'relationship' => 'Grandparent', 'phone' => '555 555 0101', 'email' => 'rosa@example.com']],
             ]))
             ->call('finish')
-            ->assertHasNoFormErrors()
-            ->assertRedirect('/families/1?registered=1');
+            ->assertHasNoFormErrors();
 
         $family = Family::sole();
+        $page->assertRedirect("/families/{$family->id}?registered=1");
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
         $this->assertSame('Mother', $family->guardian_relationship);
@@ -114,13 +114,13 @@ class FamilyRegistrationTest extends TestCase
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
         $this->assertSame('(555)555-0101', $family->householdMembers->sole()->phone);
 
-        $this->get('/families/1?registered=1')->assertOk()
+        $this->get("/families/{$family->id}?registered=1")->assertOk()
             ->assertSee('Family 27001 is registered')->assertSee('Maria Example')->assertSee('Saturday, December 18 at 9:00 AM')
             ->assertSee('Register another family')->assertSee('27001-0002');
-        $this->get('/families/1')->assertOk()
+        $this->get("/families/{$family->id}")->assertOk()
             ->assertSee('View Family 27001')->assertSee('Saturday, December 18 at 9:00 AM')
             ->assertDontSee('Register another family');
-        $this->get('/families/1/pickup')->assertRedirect('/families/1');
+        $this->get("/families/{$family->id}/pickup")->assertRedirect("/families/{$family->id}");
     }
 
     public function test_child_numbers_continue_from_one_family_to_the_next(): void
@@ -396,7 +396,7 @@ class FamilyRegistrationTest extends TestCase
             'Child Ana Example, shirt size: "6" changed to "8"',
             'Child Ana Example, first wish: "Art set" changed to "Red bicycle"',
         ], explode("\n", $note->body));
-        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name, escape: false);
+        $this->get("/families/{$family->id}")->assertSee('Phone number: "(555)555-0100" changed to "(555)555-0199"')->assertSee('by '.auth()->user()->name);
 
         // Saving without changing anything, or with a mistake, adds nothing.
         Livewire::test(EditFamily::class, ['record' => $family->id])->call('finish')->assertHasNoFormErrors();

@@ -10,6 +10,7 @@ use Database\Factories\FamilyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,8 +24,9 @@ use Illuminate\Support\Facades\DB;
  * One household's registration for one program year. Everyone in it shares the
  * address. A family that comes back another year gets a new record.
  *
- * number, pickup_at and completed_at are not fillable on purpose: the number is
- * given out when the record is created, and complete() sets the other two.
+ * number, pickup_at, completed_at and the check-in columns are not fillable on
+ * purpose: the number is given out when the record is created, complete() sets the
+ * next two, and checkIn() sets the rest.
  */
 #[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
@@ -49,6 +51,9 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'bag_ready_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+            'arrived_late' => 'boolean',
         ];
     }
 
@@ -62,6 +67,12 @@ class Family extends Model
     public function programYear(): BelongsTo
     {
         return $this->belongsTo(ProgramYear::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function checkedInBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_in_by');
     }
 
     /** @return HasMany<Child, $this> */
@@ -122,6 +133,122 @@ class Family extends Model
     public function allPrintRuns(): BelongsToMany
     {
         return $this->belongsToMany(PrintRun::class)->withPivot('tag_code')->latest('print_runs.id');
+    }
+
+    /**
+     * Who marked the family's bag ready.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function bagReadyBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'bag_ready_by');
+    }
+
+    public function isBagReady(): bool
+    {
+        return $this->bag_ready_at !== null;
+    }
+
+    /**
+     * The wishes that still keep the bag from being ready: the gift is not back, and nothing was put in its place.
+     *
+     * @return Collection<int, Wish>
+     */
+    public function missingWishes(): Collection
+    {
+        return Wish::query()
+            ->with('child.family.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->notSubstituted()
+            ->get()
+            ->sortBy(fn (Wish $wish) => [$wish->child->number, $wish->position])
+            ->values();
+    }
+
+    /**
+     * The wishes that something else was put in the bag for.
+     *
+     * @return Collection<int, Wish>
+     */
+    public function substitutedWishes(): Collection
+    {
+        return Wish::query()
+            ->with('child.family.programYear')
+            ->whereHas('child', fn (Builder $query) => $query->where('family_id', $this->id))
+            ->substituted()
+            ->get()
+            ->sortBy(fn (Wish $wish) => [$wish->child->number, $wish->position])
+            ->values();
+    }
+
+    /**
+     * Mark the bag ready, if every gift is in it.
+     *
+     * @param  array<int>  $substituted  The missing wishes that staff confirmed something else was put in for.
+     * @return bool False when a wish is missing that nobody confirmed. Nothing is saved then.
+     */
+    public function markBagReady(User $user, array $substituted = []): bool
+    {
+        return DB::transaction(function () use ($user, $substituted) {
+            // Lock the row, so two people with the same bag cannot both mark it.
+            $family = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if ($family->isBagReady()) {
+                $this->refresh();
+
+                return true;
+            }
+
+            $missing = $family->missingWishes();
+
+            if ($missing->except($substituted)->isNotEmpty()) {
+                return false;
+            }
+
+            $missing->each(fn (Wish $wish) => $wish->forceFill([
+                'substituted_at' => now(),
+                'substituted_by' => $user->id,
+            ])->save());
+
+            return $this->forceFill(['bag_ready_at' => now(), 'bag_ready_by' => $user->id])->save();
+        });
+    }
+
+    /** Take the mark back when it was a mistake. Its substitutes have to be confirmed again. */
+    public function markBagNotReady(): void
+    {
+        DB::transaction(function () {
+            Wish::query()
+                ->whereIn('child_id', $this->children()->reorder()->select('id'))
+                ->update(['substituted_at' => null, 'substituted_by' => null]);
+
+            $this->forceFill(['bag_ready_at' => null, 'bag_ready_by' => null])->save();
+        });
+    }
+
+    /** Whether this printed copy of the bag tag is from a printing that was cancelled. */
+    public function isBagCodeCancelled(string $code): bool
+    {
+        return $this->allPrintRuns()
+            ->where('family_print_run.tag_code', Barcode::plain($code))
+            ->whereNotNull('cancelled_at')
+            ->exists();
+    }
+
+    /** Find the family by any code its bag tag ever had, also one that was replaced. */
+    public static function findByBagCode(string $code): ?self
+    {
+        return self::query()
+            ->whereHas('allPrintRuns', fn (Builder $query) => $query->where('family_print_run.tag_code', Barcode::plain($code)))
+            ->first();
+    }
+
+    /** The code on the newest bag tag. Null when none was printed, or every printing was cancelled. */
+    public function currentBagCode(): ?string
+    {
+        return $this->printRuns()->first()?->pivot->tag_code;
     }
 
     /**
@@ -192,6 +319,65 @@ class Family extends Model
     {
         return $this->pickup_at !== null
             && ! $this->programYear->appointmentTimes()->contains(fn (Carbon $time) => $time->equalTo($this->pickup_at));
+    }
+
+    /**
+     * Put the family on today's waiting list.
+     *
+     * @return bool False when it is already on it. It then keeps its arrival time.
+     */
+    public function checkIn(User $user): bool
+    {
+        return DB::transaction(function () use ($user) {
+            // Lock the row, so two people scanning the same family cannot both check it in.
+            $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
+
+            if ($this->isCheckedIn()) {
+                return false;
+            }
+
+            return $this->forceFill([
+                'checked_in_at' => now(),
+                'checked_in_by' => $user->id,
+                'arrived_late' => $this->appointmentEndsAt()->lte(now()),
+            ])->save();
+        });
+    }
+
+    /** Take the family off the waiting list again, for one that was checked in by mistake. */
+    public function undoCheckIn(): void
+    {
+        $this->forceFill(['checked_in_at' => null, 'checked_in_by' => null, 'arrived_late' => false])->save();
+    }
+
+    /** Checked in today. One from an earlier day no longer counts, as nobody waits overnight. */
+    public function isCheckedIn(): bool
+    {
+        return $this->checked_in_at?->isToday() ?? false;
+    }
+
+    /** When the family's time slot is over. Arriving from then on is late. */
+    public function appointmentEndsAt(): ?Carbon
+    {
+        return $this->pickup_at?->copy()->addMinutes($this->programYear->appointment_minutes);
+    }
+
+    /**
+     * This year's families that are checked in today, the one to call next first.
+     *
+     * Families go by appointment time, then by family number. Late ones wait until every
+     * on-time family whose appointment has started was called, and then go before families
+     * that are early for a later appointment.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWaiting(Builder $query): void
+    {
+        $query->whereRelation('programYear', 'is_current', true)
+            ->whereBetween('checked_in_at', [today(), today()->endOfDay()])
+            ->orderByRaw('case when arrived_late then 2 when pickup_at <= ? then 1 else 3 end', [now()->format(ProgramYear::APPOINTMENT_FORMAT)])
+            ->orderBy('pickup_at')
+            ->orderBy('number');
     }
 
     /**
