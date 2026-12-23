@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Tags\Tables;
 
+use App\Enums\TagStepType;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
 use App\Models\Child;
 use App\Models\Location;
@@ -66,6 +67,7 @@ class TagsTable
                     ->badge()
                     ->state(fn (Wish $record) => match (true) {
                         $record->receivedStep() !== null => 'Complete',
+                        $record->needsReprintStep()?->step === TagStepType::ReprintRequested => 'Not back, needs reprinted',
                         $record->needsReprintStep() !== null => 'Needs reprinted',
                         default => null,
                     })
