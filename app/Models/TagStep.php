@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\TagStepType;
+use Database\Factories\TagStepFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,6 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['print_run_id', 'step', 'user_id'])]
 class TagStep extends Model
 {
+    /** @use HasFactory<TagStepFactory> */
+    use HasFactory;
+
     /**
      * @return array<string, string>
      */

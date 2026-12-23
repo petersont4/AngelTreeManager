@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\Barcode;
+use Database\Factories\PaperFormFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
@@ -15,6 +17,9 @@ use Illuminate\Support\Str;
  */
 class PaperForm extends Model
 {
+    /** @use HasFactory<PaperFormFactory> */
+    use HasFactory;
+
     /**
      * Create the forms for one printing, each with its own code.
      *

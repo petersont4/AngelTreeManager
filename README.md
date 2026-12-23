@@ -40,6 +40,26 @@ The database lives in the `db-data` Docker volume. To back it up:
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
 
+## Try it with made-up data
+
+This fills a test site with about 60 made-up families, with printed tags, gifts that
+came back, and a finished program from last year:
+
+```sh
+docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
+```
+
+**It first deletes everything in the database, including all accounts.** Never run it
+on a site with real families. It asks you to confirm, and then shows the accounts
+and the password to log in with. Run it again to start over.
+
+To go back to an empty site, run the two commands below and create your account again:
+
+```sh
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan app:create-administrator
+```
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -53,6 +73,9 @@ php artisan migrate --seed
 php artisan app:create-administrator
 php artisan serve
 ```
+
+For made-up data to work with, run `php artisan migrate:fresh --seeder=DemoSeeder` instead
+of the `migrate` and `app:create-administrator` lines.
 
 Run the tests with `php artisan test`, and tidy the code style with
 `vendor/bin/pint`.
@@ -72,6 +95,8 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
+| `database/factories` | Make made-up records, for the tests and the demo data |
+| `database/seeders` | The starting permission levels, and the demo data |
 | `tests/Feature` | The tests |
 
 ## Version numbers
