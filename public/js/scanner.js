@@ -240,13 +240,13 @@ function blur(pixels, length, lines, step, lineStep) {
 }
 
 /**
- * Pick the name and address out of an ID's barcode. The rest, such as the
+ * Pick the name, birthday and address out of an ID's barcode. The rest, such as the
  * license number, is thrown away.
  *
  * Every state follows the AAMVA card standard: after a header, each line is a
  * three-letter code followed by its value, such as "DAISPRINGFIELD" for the city.
  *
- * @returns {{firstName: string, lastName: string, address: string, address2: string, city: string, state: string, zip: string} | null}
+ * @returns {{firstName: string, lastName: string, birthday: string, address: string, address2: string, city: string, state: string, zip: string} | null}
  */
 export function parseId(text) {
     if (!text.includes('ANSI ') && !text.includes('AAMVA')) {
@@ -271,6 +271,7 @@ export function parseId(text) {
     const details = {
         firstName: capitalize(firstName),
         lastName: capitalize(lastName),
+        birthday: parseDate(value('DBB')),
         address: capitalize(value('DAG')),
         address2: capitalize(value('DAH')),
         city: capitalize(value('DAI')),
@@ -279,6 +280,15 @@ export function parseId(text) {
     }
 
     return Object.values(details).some(Boolean) ? details : null
+}
+
+/** Cards from the US have 06061986, and Canadian ones 19860606. Both become 1986-06-06, as date fields need it. */
+function parseDate(digits) {
+    const parts = /^(19|20)\d{6}$/.test(digits)
+        ? digits.match(/^(?<year>\d{4})(?<month>\d\d)(?<day>\d\d)$/)
+        : digits.match(/^(?<month>\d\d)(?<day>\d\d)(?<year>\d{4})$/)
+
+    return parts ? `${parts.groups.year}-${parts.groups.month}-${parts.groups.day}` : ''
 }
 
 /** Cards are printed in capitals: MARY-ANN O'NEIL becomes Mary-Ann O'Neil. */

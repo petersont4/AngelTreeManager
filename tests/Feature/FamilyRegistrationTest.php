@@ -72,6 +72,7 @@ class FamilyRegistrationTest extends TestCase
             'guardian_first_name' => 'Maria',
             'guardian_last_name' => 'Example',
             'guardian_relationship' => 'Mother',
+            'guardian_birthday' => '1990-02-03',
             'address' => '1 Test Street',
             'city' => 'Springfield',
             'state' => 'il',
@@ -108,6 +109,7 @@ class FamilyRegistrationTest extends TestCase
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
         $this->assertSame('Mother', $family->guardian_relationship);
+        $this->assertSame('1990-02-03', $family->guardian_birthday->toDateString());
         $this->assertSame('1 Test Street, Springfield, IL 62701', $family->full_address);
         $this->assertSame(['27001-0001', '27001-0002'], $family->children->map->full_number->all());
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
@@ -408,6 +410,14 @@ class FamilyRegistrationTest extends TestCase
         }
 
         $this->assertSame(0, $this->register(['children' => [$this->child(['birthday' => '2027-11-05'])]])->children->sole()->age);
+    }
+
+    public function test_the_guardians_birthday_is_optional(): void
+    {
+        $family = $this->register(['guardian_birthday' => null]);
+
+        $this->assertTrue($family->isComplete());
+        $this->assertNull($family->guardian_birthday);
     }
 
     public function test_an_older_child_gives_a_warning_but_can_be_registered(): void
