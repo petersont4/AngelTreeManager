@@ -88,6 +88,12 @@ can't open anything else. On the TV's computer, go to `/warehouse-display`, log 
 with "Remember me" checked, and click "Full screen". Over HTTPS the page also
 keeps the screen from going to sleep; otherwise, turn sleep off on that computer.
 
+### Set up the waiting room display
+
+This screen shows families the numbers that have been called, and nothing else. Set
+it up the same way, with a second user whose permission level only has "See the
+waiting room display", and go to `/waiting-room-display`.
+
 ## Work on the code
 
 You need PHP 8.3 or newer and Composer. This uses a SQLite file, so there is no
@@ -124,7 +130,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `app/Filament/Forms` | Our own form fields, such as the address box with suggestions |
 | `app/Console/Commands` | Commands to run on the server, such as loading addresses |
 | `app/Livewire` | The scan button next to the search bar |
-| `resources/views` | Pages for printing, the warehouse display, and the scan button |
+| `resources/views` | Pages for printing, the pickup day displays, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |
 | `app/Support` | Small helpers, such as making barcodes and comparing addresses |
 | `database/migrations` | The database tables |
