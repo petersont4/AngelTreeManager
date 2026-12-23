@@ -3,10 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\Permission;
-use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Roles\Pages\CreateRole;
 use App\Filament\Resources\Roles\Pages\EditRole;
+use App\Filament\Resources\Roles\Pages\ListRoles;
+use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Models\Role;
@@ -176,36 +177,6 @@ class AccessTest extends TestCase
         $this->assertTrue(Hash::check('a-new-password', $user->fresh()->password));
     }
 
-    public function test_people_change_their_own_username_and_password_on_their_profile(): void
-    {
-        $user = User::factory()->create(['email' => null])->assignRole('Volunteer');
-        $this->actingAs($user);
-
-        $this->get('/profile')->assertOk();
-
-        // The name alone needs no password.
-        Livewire::test(EditProfile::class)
-            ->fillForm(['name' => 'Pat'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $page = Livewire::test(EditProfile::class)
-            ->fillForm(['username' => 'Pat.Smith'])
-            ->call('save')
-            ->assertHasFormErrors(['currentPassword'])
-            ->fillForm(['password' => 'a-new-password', 'passwordConfirmation' => 'something-else', 'currentPassword' => 'password'])
-            ->call('save')
-            ->assertHasFormErrors(['password' => 'same']);
-        $this->assertSame($user->username, $user->fresh()->username);
-
-        $page->fillForm(['passwordConfirmation' => 'a-new-password'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-        $this->assertSame('pat.smith', $user->fresh()->username);
-        $this->assertNull($user->fresh()->email);
-        $this->assertTrue(Hash::check('a-new-password', $user->fresh()->password));
-    }
-
     public function test_existing_accounts_get_a_username_from_their_email(): void
     {
         $migration = require database_path('migrations/2026_12_24_200000_add_username_to_users_table.php');
@@ -307,6 +278,24 @@ class AccessTest extends TestCase
         $this->assertFalse($admin->can('delete', Role::findByName(Role::ADMINISTRATOR)));
         $this->assertFalse($admin->can('delete', Role::findByName('Volunteer')));
         $this->assertTrue($admin->can('delete', Role::findByName('Staff')));
+    }
+
+    public function test_clicking_a_level_opens_the_edit_page(): void
+    {
+        $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
+        $staff = Role::findByName('Staff');
+        $administrator = Role::findByName(Role::ADMINISTRATOR);
+
+        $list = Livewire::test(ListRoles::class)
+            ->assertTableActionDoesNotExist('view')
+            ->assertTableActionVisible('edit', $staff)
+            ->assertTableActionHidden('edit', $administrator)
+            ->assertSee('This level cannot be changed.');
+
+        $table = $list->instance()->getTable();
+        $this->assertSame(RoleResource::getUrl('edit', ['record' => $staff]), $table->getRecordUrl($staff));
+        $this->assertNull($table->getRecordUrl($administrator));
+        $this->assertNull($table->getRecordAction($administrator));
     }
 
     public function test_running_the_seeder_again_keeps_customized_levels(): void

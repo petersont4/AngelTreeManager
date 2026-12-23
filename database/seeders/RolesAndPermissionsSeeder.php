@@ -35,6 +35,8 @@ class RolesAndPermissionsSeeder extends Seeder
                 Permission::ReceiveDonations,
                 Permission::MarkBagsReady,
                 Permission::RunPickup,
+                Permission::ViewWarehouseDisplay,
+                Permission::ViewWaitingRoomDisplay,
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
                 Permission::ManageLocations,
@@ -43,6 +45,14 @@ class RolesAndPermissionsSeeder extends Seeder
             Role::findOrCreate('Volunteer')->syncPermissions([
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
+            ]);
+
+            // For the accounts that shared screens are logged in with.
+            Role::findOrCreate('Warehouse display')->syncPermissions([
+                Permission::ViewWarehouseDisplay,
+            ]);
+            Role::findOrCreate('Waiting room display')->syncPermissions([
+                Permission::ViewWaitingRoomDisplay,
             ]);
         }
 

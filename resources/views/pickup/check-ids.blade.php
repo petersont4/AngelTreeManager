@@ -6,7 +6,11 @@
                 <p class="up-next-name">{{ $family->guardian_name }}</p>
                 <p>Family {{ $family->full_number }}, called at {{ $family->called_up_at->format('g:i A') }}</p>
             </div>
-            <x-filament::button size="xl" icon="heroicon-o-check-circle" wire:click="markIdChecked({{ $family->id }})">ID checked</x-filament::button>
+            <div>
+                {{-- To put a family that didn't come up back on the waiting list. --}}
+                <x-filament::button tag="a" size="xl" color="gray" :href="\App\Filament\Pages\PickUpBag::getUrl(['family' => $family])">Open</x-filament::button>
+                <x-filament::button size="xl" icon="heroicon-o-check-circle" wire:click="markIdChecked({{ $family->id }})">ID checked</x-filament::button>
+            </div>
         </div>
     @empty
         <p>Nobody is waiting for an ID check.</p>

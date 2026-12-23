@@ -5,9 +5,11 @@ namespace App\Models;
 use App\Enums\Gender;
 use App\Enums\TagStepType;
 use App\Support\Barcode;
+use Database\Factories\WishFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,6 +25,9 @@ use Illuminate\Support\Facades\DB;
 #[Fillable(['position', 'description'])]
 class Wish extends Model
 {
+    /** @use HasFactory<WishFactory> */
+    use HasFactory;
+
     /**
      * @return array<string, string>
      */

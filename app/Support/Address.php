@@ -13,6 +13,7 @@ class Address
         'parkway' => 'pkwy', 'terrace' => 'ter', 'trail' => 'trl', 'square' => 'sq',
         'north' => 'n', 'south' => 's', 'east' => 'e', 'west' => 'w',
         'northeast' => 'ne', 'northwest' => 'nw', 'southeast' => 'se', 'southwest' => 'sw',
+        'saint' => 'st', 'fort' => 'ft', 'mount' => 'mt',
         'apartment' => 'apt', 'unit' => 'apt', '#' => 'apt',
     ];
 
@@ -30,8 +31,12 @@ class Address
         return $length >= 2 && array_slice($one, 0, $length) === array_slice($other, 0, $length);
     }
 
-    /** @return list<string> */
-    private static function words(?string $address): array
+    /**
+     * The words of an address in lower case, without punctuation, and shortened the usual way.
+     *
+     * @return list<string>
+     */
+    public static function words(?string $address): array
     {
         preg_match_all('/#|[\p{L}\p{N}]+/u', str_replace(["'", '’', '.'], '', Str::lower($address ?? '')), $matches);
 
