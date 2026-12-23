@@ -124,7 +124,7 @@ class ShowPickupDetails extends Page
     private function describe(Family $family): string
     {
         return collect([
-            $family->address,
+            $family->full_address,
             $family->phone,
             $family->children
                 ->map(fn (Child $child) => $child->name.($child->age === null ? '' : " ({$child->age})"))

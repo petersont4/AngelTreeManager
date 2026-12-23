@@ -68,6 +68,9 @@ class FamilyRegistrationTest extends TestCase
             'guardian_last_name' => 'Example',
             'guardian_relationship' => 'Mother',
             'address' => '1 Test Street',
+            'city' => 'Springfield',
+            'state' => 'il',
+            'zip' => '62701',
             'phone' => '555-0100',
             'id_checked' => true,
             'children' => [$this->child()],
@@ -100,6 +103,7 @@ class FamilyRegistrationTest extends TestCase
         $this->assertTrue($family->isComplete());
         $this->assertSame('27001', $family->full_number);
         $this->assertSame('Mother', $family->guardian_relationship);
+        $this->assertSame('1 Test Street, Springfield, IL 62701', $family->full_address);
         $this->assertSame(['27001-0001', '27001-0002'], $family->children->map->full_number->all());
         $this->assertSame([1 => 'Art set', 2 => 'Soccer ball'], $family->children[1]->wishes->pluck('description', 'position')->all());
         $this->assertSame('555-0101', $family->householdMembers->sole()->phone);
@@ -151,7 +155,7 @@ class FamilyRegistrationTest extends TestCase
         Livewire::test(CreateFamily::class)
             ->fillForm(['guardian_first_name' => 'Maria', 'guardian_last_name' => 'Example', 'children' => [['first_name' => 'Ana']]])
             ->call('finish')
-            ->assertHasFormErrors(['guardian_relationship', 'address', 'phone', 'id_checked', 'children.0.last_name', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
+            ->assertHasFormErrors(['guardian_relationship', 'address', 'city', 'state', 'zip', 'phone', 'id_checked', 'children.0.last_name', 'children.0.age', 'children.0.gender', 'children.0.shirt_size', 'children.0.wishes.0.description', 'children.0.wishes.1.description'])
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect('/families');
@@ -168,7 +172,7 @@ class FamilyRegistrationTest extends TestCase
             ->call('finish')
             ->assertHasFormErrors(['address'])
             ->fillForm([
-                'guardian_relationship' => 'Mother', 'address' => '1 Test Street', 'phone' => '555-0100', 'id_checked' => true,
+                'guardian_relationship' => 'Mother', 'address' => '1 Test Street', 'city' => 'Springfield', 'state' => 'IL', 'zip' => '62701', 'phone' => '555-0100', 'id_checked' => true,
                 'children' => ["record-{$childId}" => $this->child(['wishes' => [
                     "record-{$wishIds[0]}" => ['description' => 'Art set'],
                     "record-{$wishIds[1]}" => ['description' => 'Soccer ball'],
@@ -238,8 +242,8 @@ class FamilyRegistrationTest extends TestCase
 
     public function test_an_address_already_registered_this_year_gives_a_warning(): void
     {
-        $old = Family::factory()->for(ProgramYear::factory()->create(['year' => 2026]))->create(['address' => '12 Oak Street']);
-        $first = $this->register(['address' => '12 Oak Street, Springfield']);
+        $old = Family::factory()->for(ProgramYear::factory()->create(['year' => 2026]))->create(['address' => '12 Oak Street', 'zip' => '62701']);
+        $first = $this->register(['address' => '12 Oak Street']);
 
         Livewire::test(CreateFamily::class)
             ->fillForm($this->answers(['address' => '14 Oak Street']))
@@ -248,6 +252,11 @@ class FamilyRegistrationTest extends TestCase
             ->assertSee('already registered')
             ->assertSee($first->full_number)
             ->assertDontSee($old->full_number)
+            // The same street in another town is a different address.
+            ->fillForm(['zip' => '10001'])
+            ->assertDontSee('already registered')
+            ->fillForm(['zip' => '62701-1234'])
+            ->assertSee('already registered')
             // Only a warning: it can still be finished.
             ->call('finish')
             ->assertHasNoFormErrors();

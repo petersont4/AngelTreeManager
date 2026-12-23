@@ -3,6 +3,8 @@
  *
  * Everything happens in the browser: the picture is never uploaded, and only the
  * name and address are taken from the barcode. The rest is thrown away.
+ *
+ * @typedef {{firstName: string, lastName: string, address: string, address2: string, city: string, state: string, zip: string}} IdDetails
  */
 
 const folder = new URL('./zxing-wasm/', import.meta.url)
@@ -38,7 +40,7 @@ const ANGLES = [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]
 /**
  * Read a photo.
  *
- * @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when no ID barcode was found
+ * @returns {Promise<IdDetails | null>} null when no ID barcode was found
  */
 export async function readId(photo) {
     const { readBarcodes } = await loadReader()
@@ -69,7 +71,7 @@ export async function readId(photo) {
  *
  * @param {HTMLVideoElement} video already playing
  * @param {AbortSignal} signal
- * @returns {Promise<{firstName: string, lastName: string, address: string} | null>} null when aborted
+ * @returns {Promise<IdDetails | null>} null when aborted
  */
 export async function watchForId(video, signal) {
     const { readBarcodes } = await loadReader()
@@ -144,17 +146,14 @@ export function parseId(text) {
     const firstName = value('DAC') || value('DCT').split(/[ ,]/)[0] || (wholeName[1] ?? '').trim()
     const lastName = value('DCS') || value('DAB') || wholeName[0].trim()
 
-    const postalCode = value('DAK').replace(/^(\d{5})\d{4}$/, '$1')
-    const street = [value('DAG'), value('DAH')].filter(Boolean).join(' ')
-
     const details = {
         firstName: capitalize(firstName),
         lastName: capitalize(lastName),
-        address: [
-            capitalize(street),
-            capitalize(value('DAI')),
-            [value('DAJ'), postalCode].filter(Boolean).join(' '),
-        ].filter(Boolean).join(', '),
+        address: capitalize(value('DAG')),
+        address2: capitalize(value('DAH')),
+        city: capitalize(value('DAI')),
+        state: value('DAJ'),
+        zip: value('DAK').replace(/^(\d{5})(\d{4})?$/, '$1'),
     }
 
     return Object.values(details).some(Boolean) ? details : null
