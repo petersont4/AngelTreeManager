@@ -113,6 +113,10 @@ class FamilyForm
                 ->validationAttribute('relationship')
                 ->placeholder('Mother, grandparent')
                 ->maxLength(255),
+            self::birthday('guardian_birthday')
+                ->label('Guardian\'s birthday')
+                ->validationAttribute('guardian\'s birthday')
+                ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('guardian_birthday'), $livewire)),
             self::neededToFinish(TextInput::make('address'))
                 ->maxLength(255)
                 ->live(onBlur: true)
@@ -282,9 +286,9 @@ class FamilyForm
             ->extraInputAttributes(['x-on:focus' => '$el.select()']);
     }
 
-    private static function birthday(): DatePicker
+    private static function birthday(string $name = 'birthday'): DatePicker
     {
-        return DatePicker::make('birthday')
+        return DatePicker::make($name)
             ->minDate('1900-01-01')
             ->maxDate(today())
             ->validationMessages([

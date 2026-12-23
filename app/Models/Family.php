@@ -26,7 +26,7 @@ use Illuminate\Support\Str;
  * purpose: the number is given out when the record is created, complete() sets
  * the next two, and linkToEarlier() the last.
  */
-#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
+#[Fillable(['program_year_id', 'guardian_first_name', 'guardian_last_name', 'guardian_relationship', 'guardian_birthday', 'address', 'address_2', 'city', 'state', 'zip', 'phone', 'email', 'id_checked'])]
 class Family extends Model
 {
     /** @use HasFactory<FamilyFactory> */
@@ -45,6 +45,7 @@ class Family extends Model
     protected function casts(): array
     {
         return [
+            'guardian_birthday' => 'date',
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
