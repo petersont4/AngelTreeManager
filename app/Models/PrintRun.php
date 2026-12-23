@@ -137,7 +137,7 @@ class PrintRun extends Model
     }
 
     /**
-     * Print up to this many pending tags: not printed yet, or marked as needing a reprint.
+     * Print up to this many pending tags: not printed yet, or needing a reprint.
      *
      * @return self|null Null when there are no pending tags that can go to the location.
      */

@@ -78,8 +78,7 @@ class Wish extends Model
     /**
      * What is different from the newest printed tag, such as "Shirt: Youth S, now Youth M".
      *
-     * Empty when nothing is, when staff said the difference doesn't matter, and
-     * for tags printed before the details were saved.
+     * Empty when nothing is, and when staff said the difference doesn't matter.
      *
      * @return array<string>
      */
@@ -103,20 +102,28 @@ class Wish extends Model
     }
 
     /**
-     * Why the tag is on the "Tags needing reprint" list.
-     *
-     * @return array<string>
+     * True when the paper no longer matches the child's record and the tag has to be printed again
+     * for that. One record's version of scopeOutdated().
      */
-    public function reprintReasons(): array
+    public function isOutdated(): bool
+    {
+        return $this->receivedStep() === null
+            && ! $this->isSubstituted()
+            && $this->child->family->programYear->is_current
+            && $this->changesSincePrinted() !== [];
+    }
+
+    /** Who marked the tag for a reprint and what changed after printing. Null when it doesn't need a reprint. */
+    public function reprintNote(): ?string
     {
         $step = $this->needsReprintStep();
-        $marked = match ($step?->step) {
-            null => [],
-            TagStepType::ReprintRequested => ["Not back, marked for reprint by {$step->user->name} on {$step->created_at->format('M j')}"],
-            default => ["Marked \"needs reprinted\" by {$step->user->name} on {$step->created_at->format('M j')}"],
-        };
 
-        return [...$marked, ...$this->changesSincePrinted()];
+        $lines = [
+            ...($step === null ? [] : ["{$step->user->name}, {$step->created_at->format('M j')}"]),
+            ...($this->isOutdated() ? $this->changesSincePrinted() : []),
+        ];
+
+        return $lines === [] ? null : implode('; ', $lines);
     }
 
     /**
@@ -141,8 +148,8 @@ class Wish extends Model
     }
 
     /**
-     * Leave the printed tag as it is, although the child's details changed. A
-     * later change puts the tag back on the list.
+     * Leave the printed tag as it is, although the child's details changed. After
+     * a later change it needs a reprint again.
      */
     public function acceptPrintedTag(User $user): void
     {
@@ -315,44 +322,39 @@ class Wish extends Model
     }
 
     /**
-     * Tags on the "Tags needing reprint" list: marked for a reprint, whether they came back or not, or changed after printing.
+     * Tags that were printed and have to be printed again: marked for it, or changed after printing.
      *
      * @param  Builder<self>  $query
      */
-    public function scopeOnReprintList(Builder $query, ProgramYear $year): void
+    public function scopeToReprint(Builder $query): void
     {
-        // A gift that already came back doesn't need its tag any more, nor does one that was substituted.
-        $query
-            ->readyForTags()
-            ->forYear($year)
-            ->notSubstituted()
-            ->whereNot(fn (Builder $query) => $query->received())
-            ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $query) => $query->needsReprint())
-                ->orWhere(fn (Builder $query) => $query->outdated($year)));
+        $query->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query->needsReprint())
+            ->orWhere(fn (Builder $query) => $query->outdated()));
     }
 
     /**
-     * Tags that say something else than the child's record, see changesSincePrinted().
+     * This year's tags that say something else than the child's record, see changesSincePrinted().
      *
      * @param  Builder<self>  $query
      */
-    public function scopeOutdated(Builder $query, ProgramYear $year): void
+    public function scopeOutdated(Builder $query): void
     {
         // The database finds the few records saved since they were printed, and the details decide.
         $changed = self::query()
-            ->with(['child.family.programYear', 'printRuns'])
+            ->with(['child.family.programYear', 'printRuns', 'steps'])
             ->readyForTags()
-            ->forYear($year)
+            ->whereRelation('child.family.programYear', 'is_current', true)
+            ->notSubstituted()
+            ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('printRuns', fn (Builder $query) => $query
-                ->whereNotNull('print_run_wish.printed_details')
                 ->where(fn (Builder $query) => $query
                     ->whereColumn('wishes.updated_at', '>=', 'print_runs.created_at')
                     ->orWhereExists(Child::query()
                         ->whereColumn('children.id', 'wishes.child_id')
                         ->whereColumn('children.updated_at', '>=', 'print_runs.created_at'))))
             ->get()
-            ->filter(fn (self $wish) => $wish->changesSincePrinted() !== []);
+            ->filter(fn (self $wish) => $wish->isOutdated());
 
         $query->whereKey($changed->modelKeys());
     }
@@ -415,7 +417,8 @@ class Wish extends Model
     }
 
     /**
-     * Tags waiting to be printed: not printed yet, or marked as needing a reprint, and nothing else was put in the bag.
+     * Tags waiting to be printed: not printed yet, marked as needing a reprint, or changed after
+     * printing, and nothing else was put in the bag.
      *
      * @param  Builder<self>  $query
      */
@@ -427,7 +430,7 @@ class Wish extends Model
             ->whereNot(fn (Builder $query) => $query->received())
             ->where(fn (Builder $query) => $query
                 ->whereDoesntHave('printRuns')
-                ->orWhere(fn (Builder $query) => $query->needsReprint()));
+                ->orWhere(fn (Builder $query) => $query->toReprint()));
     }
 
     /**
@@ -469,7 +472,7 @@ class Wish extends Model
                 ->whereColumn('other_wishes.id', '!=', 'wishes.id')
                 ->whereIn('other_wishes.id', self::query()->stillOutAt($location)->select('wishes.id')))
             ->get()
-            ->sortBy(fn (self $wish) => [$wish->needsReprintStep() === null, $wish->position, $wish->child->number])
+            ->sortBy(fn (self $wish) => [$wish->printRuns->isEmpty(), $wish->position, $wish->child->number])
             ->unique('child_id')
             ->values();
     }
