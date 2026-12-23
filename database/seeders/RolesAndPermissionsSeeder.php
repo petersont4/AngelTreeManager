@@ -43,6 +43,8 @@ class RolesAndPermissionsSeeder extends Seeder
             ]);
 
             Role::findOrCreate('Volunteer')->syncPermissions([
+                Permission::ReceiveDonations,
+                Permission::MarkBagsReady,
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
             ]);

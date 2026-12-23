@@ -413,7 +413,8 @@ class DemoSeeder extends Seeder
 
     private function fillBags(): void
     {
-        $notReady = $this->pickupGroups()['calledUp']->take(2);
+        // The family that is up next, so that there is an alert about its bag.
+        $notReady = $this->pickupGroups()['calledUp']->take(-1);
 
         $this->finishedFamilies()->take(self::READY_BAGS)->diff($notReady)->values()->each(fn (Family $family, int $index) => Carbon::withTestNow(
             $this->daysAgo(3 - intdiv($index * 3, self::READY_BAGS), 9 + $index % 8, $index % 60),
@@ -439,15 +440,15 @@ class DemoSeeder extends Seeder
         foreach ($groups['calledUp']->values() as $index => $family) {
             $this->today($this->now->copy()->subMinutes(15), fn () => $family->checkIn($this->staff));
 
-            $this->today($this->now->copy()->subMinutes(5 - $index), function () use ($family, $index) {
+            $this->today($this->now->copy()->subMinutes(5 - $index * 3), function () use ($family, $index) {
                 $family->callUp($this->staff);
 
                 if (! $family->isBagReady()) {
                     Alert::calledUpWithoutBag($family);
                 }
 
-                // The first ones got to the gift card spot.
-                if ($index < 2) {
+                // The first one is at the gift card spot by now. The other one is up next.
+                if ($index === 0) {
                     $family->checkPickupId($this->staff);
                 }
             });
@@ -479,9 +480,9 @@ class DemoSeeder extends Seeder
 
         return [
             'pickedUp' => $pickedUp,
-            'calledUp' => $today->slice($done, 5),
+            'calledUp' => $today->slice($done, 2),
             // On time, too late, and far too early.
-            'waiting' => $today->slice($done + 5, 14)->merge($missed->take(-3))->merge($today->slice($done + 30, 3)),
+            'waiting' => $today->slice($done + 2, 14)->merge($missed->take(-3))->merge($today->slice($done + 30, 3)),
         ];
     }
 
