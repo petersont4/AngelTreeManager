@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Address;
 use Database\Factories\ProgramYearFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -130,6 +132,28 @@ class ProgramYear extends Model
             })
             ->unique(fn (Carbon $time) => $time->format(self::APPOINTMENT_FORMAT))
             ->sort()
+            ->values()
+            ->toBase();
+    }
+
+    /**
+     * Families already registered this year at an address.
+     *
+     * @return Collection<int, Family>
+     */
+    public function familiesAt(?string $address, ?Family $except = null): Collection
+    {
+        if (blank($address)) {
+            return collect();
+        }
+
+        return $this->families()
+            ->whereNotNull('address')
+            ->when($except, fn (Builder $query) => $query->whereKeyNot($except->getKey()))
+            ->orderBy('number')
+            ->get()
+            ->filter(fn (Family $family) => Address::isSame($family->address, $address))
+            ->each->setRelation('programYear', $this)
             ->values()
             ->toBase();
     }
