@@ -34,6 +34,8 @@ class TagsNeedingReprintTest extends TestCase
 
     private Location $bank;
 
+    private Location $library;
+
     private Child $child;
 
     private Wish $art;
@@ -51,7 +53,8 @@ class TagsNeedingReprintTest extends TestCase
         $this->year->makeCurrent();
         $this->mall = Location::factory()->create(['name' => 'Mall']);
         $this->bank = Location::factory()->create(['name' => 'Bank']);
-        $this->year->locations()->attach([$this->mall->id, $this->bank->id]);
+        $this->library = Location::factory()->create(['name' => 'Library']);
+        $this->year->locations()->attach([$this->mall->id, $this->bank->id, $this->library->id]);
 
         // Turns 7 while the tags are out.
         $family = Family::factory()->for($this->year)->create();
@@ -144,9 +147,15 @@ class TagsNeedingReprintTest extends TestCase
             ->callAction(TestAction::make('print')->table($this->art), ['location_id' => $this->bank->id])
             ->assertHasFormErrors(['both_tags_are_fine']);
 
+        // Nor back to where it was, unless staff say so.
         $this->page()
             ->selectTableRecords([$this->art->id])
             ->callAction(TestAction::make('printSelected')->table()->bulk(), ['location_id' => $this->mall->id])
+            ->assertHasFormErrors(['same_location_is_fine']);
+
+        $this->page()
+            ->selectTableRecords([$this->art->id])
+            ->callAction(TestAction::make('printSelected')->table()->bulk(), ['location_id' => $this->library->id])
             ->assertHasNoFormErrors()
             ->assertNotified('Ready to print');
 
@@ -195,7 +204,7 @@ class TagsNeedingReprintTest extends TestCase
         );
 
         $this->page()
-            ->callAction(TestAction::make('print')->table($this->art), ['location_id' => $this->mall->id])
+            ->callAction(TestAction::make('print')->table($this->art), ['location_id' => $this->library->id])
             ->assertHasNoFormErrors();
         $this->page()->assertCountTableRecords(0);
     }
