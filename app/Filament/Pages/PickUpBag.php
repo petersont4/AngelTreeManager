@@ -161,7 +161,7 @@ class PickUpBag extends Page
                 ->color('gray')
                 ->visible(fn () => $this->family->isCalledUp())
                 ->requiresConfirmation()
-                ->modalDescription('For a family that was called by mistake or didn\'t come up. It gets its old place back, and its number leaves the warehouse display.')
+                ->modalDescription('For a family that was called by mistake or didn\'t come up. It gets its old place back, and its number goes back to "Checked in" on the warehouse display.')
                 ->action(function () {
                     $this->authorize('callUp', $this->family);
 
