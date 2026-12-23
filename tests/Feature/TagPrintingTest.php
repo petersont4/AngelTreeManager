@@ -208,7 +208,11 @@ class TagPrintingTest extends TestCase
         Livewire::test(ViewFamily::class, ['record' => $family->id])
             ->assertActionDoesNotExist($this->reprintButton($notPrinted))
             ->mountAction($this->reprintButton($printed))
-            ->assertSchemaStateSet(['location_id' => $this->mall->id])
+            // It should not go back to the location it was at, so nothing is chosen beforehand.
+            ->assertSchemaStateSet(['location_id' => null])
+            ->callMountedAction()
+            ->assertHasFormErrors(['location_id' => 'required'])
+            ->fillForm(['location_id' => $this->bank->id])
             ->callMountedAction()
             ->assertHasNoFormErrors()
             ->assertNotified('Ready to print')
@@ -216,31 +220,18 @@ class TagPrintingTest extends TestCase
 
         $run = PrintRun::latest('id')->first();
         $this->assertSame(2, PrintRun::count());
-        $this->assertTrue($run->location->is($this->mall));
+        $this->assertTrue($run->location->is($this->bank));
         $this->assertSame([$printed->id], $run->wishes->modelKeys());
         $this->assertCount(2, $printed->printRuns->pluck('pivot.tag_code')->unique());
 
-        // Another location can be chosen, with the usual question when the child's other tag is there.
-        PrintRun::start($this->year, $this->bank, auth()->user(), Wish::findMany([$notPrinted->id]));
+        // The usual question when the child's other tag is at the chosen location.
+        $market = Location::factory()->create(['name' => 'Market']);
+        $this->year->locations()->attach($market);
+        PrintRun::start($this->year, $market, auth()->user(), Wish::findMany([$notPrinted->id]));
         Livewire::test(ViewFamily::class, ['record' => $family->id])
-            ->callAction($this->reprintButton($printed), ['location_id' => $this->bank->id])
+            ->callAction($this->reprintButton($printed), ['location_id' => $market->id])
             ->assertHasFormErrors(['both_tags_are_fine']);
         $this->assertSame(3, PrintRun::count());
-    }
-
-    public function test_a_reprint_asks_for_a_location_when_the_earlier_one_is_closed(): void
-    {
-        $family = $this->family();
-        $wish = $family->children->sole()->wishes->first();
-        $this->printNew($this->mall, 1);
-        $this->mall->update(['is_active' => false]);
-
-        Livewire::test(ViewFamily::class, ['record' => $family->id])
-            ->mountAction($this->reprintButton($wish))
-            ->assertSchemaStateSet(['location_id' => null])
-            ->callMountedAction()
-            ->assertHasFormErrors(['location_id' => 'required']);
-        $this->assertSame(1, PrintRun::count());
     }
 
     public function test_the_reprint_button_is_only_for_people_who_print_tags_and_only_this_year(): void
