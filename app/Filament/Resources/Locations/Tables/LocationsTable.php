@@ -19,8 +19,9 @@ class LocationsTable
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('address')
-                    ->searchable()
+                TextColumn::make('full_address')
+                    ->label('Address')
+                    ->searchable(['address', 'address_2', 'city', 'state', 'zip'])
                     ->visibleFrom('md'),
                 TextColumn::make('contact_name')
                     ->label('Contact person')

@@ -2,21 +2,19 @@
 
 namespace App\Filament\Forms;
 
-use Closure;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Components\Attributes\ExposedLivewireMethod;
 use Illuminate\Support\Str;
 
 /**
  * A text box that suggests addresses while somebody types. Picking one is never needed.
  *
- * Normally the whole address goes into this box. A form with separate boxes for the city,
- * state and zip code says what to do with a picked address in fillUsing().
+ * A picked address also fills in the boxes next to it for the city, state and zip code, which
+ * come from AddressFields.
  */
 class AddressInput extends TextInput
 {
-    protected ?Closure $fillUsing = null;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,14 +32,6 @@ class AddressInput extends TextInput
         ]);
     }
 
-    /** @param  Closure  $callback  Gets $address, with the keys address, city, state and zip. */
-    public function fillUsing(Closure $callback): static
-    {
-        $this->fillUsing = $callback;
-
-        return $this;
-    }
-
     public function toEmbeddedHtml(): string
     {
         $input = parent::toEmbeddedHtml();
@@ -55,6 +45,8 @@ class AddressInput extends TextInput
 
     /**
      * Called by the browser when a suggestion is picked. It only fills in the form, like typing does.
+     * What the suggestion leaves out becomes empty, so that nothing stays behind from another
+     * address. Address 2 is not part of it.
      *
      * @param  array<string, mixed>  $suggestion
      */
@@ -65,14 +57,12 @@ class AddressInput extends TextInput
             return;
         }
 
-        $address = collect(['address', 'city', 'state', 'zip'])
-            ->mapWithKeys(fn (string $part) => [$part => is_string($suggestion[$part] ?? null) ? Str::limit($suggestion[$part], 255, '') : ''])
-            ->all();
+        $this->evaluate(function (Set $set) use ($suggestion) {
+            foreach (['address', 'city', 'state', 'zip'] as $part) {
+                $value = $suggestion[$part] ?? null;
 
-        if ($this->fillUsing) {
-            $this->evaluate($this->fillUsing, ['address' => $address]);
-        } else {
-            $this->state(collect([$address['address'], $address['city'], trim("{$address['state']} {$address['zip']}")])->filter()->join(', '));
-        }
+                $set($part, is_string($value) && $value !== '' ? Str::limit($value, 255, '') : null);
+            }
+        });
     }
 }

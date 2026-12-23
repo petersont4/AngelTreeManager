@@ -133,7 +133,7 @@ class DemoSeeder extends Seeder
             ['name' => 'Sunset Garden Center'],
             // Gifts can be returned here, but it puts no tags out.
             ['name' => 'Program Office', 'displays_tags' => false],
-        )->create();
+        )->sequence(fn () => $this->town())->create();
 
         $year = ProgramYear::factory()->hasAttached($locations)->create([
             'year' => $this->now->year,

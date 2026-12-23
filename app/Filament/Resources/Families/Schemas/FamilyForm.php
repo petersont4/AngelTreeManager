@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Families\Schemas;
 
 use App\Enums\Gender;
+use App\Filament\Forms\AddressFields;
 use App\Filament\Forms\AddressInput;
 use App\Filament\Resources\Families\FamilyResource;
 use App\Filament\Resources\Tags\Actions\PrintSelectedTags;
@@ -132,28 +133,19 @@ class FamilyForm
                 ->validationAttribute('guardian\'s birthday')
                 ->belowContent(fn (Get $get, Page $livewire) => self::describeAge($get('guardian_birthday'), $livewire)),
             self::neededToFinish(AddressInput::make('address'))
-                ->fillUsing(fn (Set $set, array $address) => self::fillInAddress($set, $address))
                 ->live(onBlur: true)
                 ->belowContent(fn (Get $get, Page $livewire) => self::duplicateAddressWarning($get, $livewire))
                 ->columnSpanFull(),
-            TextInput::make('address_2')
-                ->label('Address 2')
+            AddressFields::address2()
                 ->placeholder('Apartment, unit or floor')
-                ->maxLength(255)
                 ->live(onBlur: true)
                 ->columnSpanFull(),
             Grid::make(['default' => 1, 'sm' => 3])
                 ->columnSpanFull()
                 ->schema([
-                    self::neededToFinish(TextInput::make('city'))
-                        ->maxLength(255),
-                    self::neededToFinish(TextInput::make('state'))
-                        ->placeholder('Two letters')
-                        ->alpha()
-                        ->length(2)
-                        ->dehydrateStateUsing(fn (?string $state) => $state === null ? null : Str::upper($state)),
-                    self::neededToFinish(TextInput::make('zip'))
-                        ->maxLength(10)
+                    self::neededToFinish(AddressFields::city()),
+                    self::neededToFinish(AddressFields::state()),
+                    self::neededToFinish(AddressFields::zip())
                         ->live(onBlur: true),
                 ]),
             self::neededToFinish(self::phone()),
@@ -382,19 +374,6 @@ class FamilyForm
                     $set("{$list}.{$key}.last_name", $name);
                 }
             }
-        }
-    }
-
-    /**
-     * Fill in a suggested address. What the suggestion leaves out becomes empty, so that
-     * nothing stays behind from another address. Address 2 is not part of it.
-     *
-     * @param  array<string, string>  $address
-     */
-    private static function fillInAddress(Set $set, array $address): void
-    {
-        foreach ($address as $field => $value) {
-            $set($field, $value === '' ? null : $value);
         }
     }
 
