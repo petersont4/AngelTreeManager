@@ -48,6 +48,8 @@ class Family extends Model
             'id_checked' => 'boolean',
             'pickup_at' => 'datetime',
             'completed_at' => 'datetime',
+            'called_up_at' => 'datetime',
+            'picked_up_at' => 'datetime',
         ];
     }
 
@@ -131,6 +133,31 @@ class Family extends Model
     public function scopeWithoutBagTag(Builder $query): void
     {
         $query->whereNotNull('completed_at')->whereDoesntHave('printRuns');
+    }
+
+    /**
+     * Families called up on pickup day that don't have their bag yet, the first one called first.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCalledUp(Builder $query): void
+    {
+        $query->whereNotNull('called_up_at')
+            ->whereNull('picked_up_at')
+            ->orderBy('called_up_at')
+            ->orderBy('id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function calledUpBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'called_up_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function pickedUpBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'picked_up_by');
     }
 
     protected function guardianName(): Attribute
