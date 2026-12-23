@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\HouseholdStatus;
 use App\Enums\NoteType;
+use App\Enums\PickupItem;
 use App\Models\Concerns\HasAddress;
 use App\Support\Barcode;
 use App\Support\PersonName;
@@ -218,11 +219,12 @@ class Household extends Model
                 'substituted_by' => $user->id,
             ])->save());
 
-            return $this->forceFill(['bag_ready_at' => now(), 'bag_ready_by' => $user->id])->save();
+            // Read the row again first, for the counts that the database fills in on a new household.
+            return $this->refresh()->forceFill(['bag_ready_at' => now(), 'bag_ready_by' => $user->id])->save();
         });
     }
 
-    /** Take the mark back when it was a mistake. Its substitutes have to be confirmed again. */
+    /** Take the mark back when it was a mistake. Its substitutes and its bags have to be entered again. */
     public function markBagNotReady(): void
     {
         DB::transaction(function () {
@@ -230,8 +232,48 @@ class Household extends Model
                 ->whereIn('child_id', $this->children()->reorder()->select('id'))
                 ->update(['substituted_at' => null, 'substituted_by' => null]);
 
-            $this->forceFill(['bag_ready_at' => null, 'bag_ready_by' => null])->save();
+            $this->forceFill(['bag_ready_at' => null, 'bag_ready_by' => null]);
+
+            foreach (PickupItem::cases() as $item) {
+                $this->forceFill([$item->column() => $item->fewest()]);
+            }
+
+            $this->save();
         });
+    }
+
+    /**
+     * Count one more or one less of something the household gets.
+     *
+     * @return bool False when the bag is not marked ready, or there can't be that many.
+     */
+    public function changePickupItem(PickupItem $item, int $by): bool
+    {
+        return DB::transaction(function () use ($item, $by) {
+            // Lock the row, so quick taps on two devices are all counted.
+            $this->setRawAttributes(self::query()->lockForUpdate()->findOrFail($this->id)->getAttributes(), sync: true);
+
+            $count = $this->{$item->column()} + $by;
+
+            if (! $this->isBagReady() || $count < $item->fewest() || $count > PickupItem::MOST) {
+                return false;
+            }
+
+            return $this->forceFill([$item->column() => $count])->save();
+        });
+    }
+
+    /** What to bring out for the household, such as "2 bags + bike". Null until its bag is marked ready. */
+    public function pickupItems(): ?string
+    {
+        if (! $this->isBagReady()) {
+            return null;
+        }
+
+        return collect(PickupItem::cases())
+            ->filter(fn (PickupItem $item) => $this->{$item->column()} > 0)
+            ->map(fn (PickupItem $item) => $item->describe($this->{$item->column()}))
+            ->implode(' + ');
     }
 
     /** Whether this printed copy of the bag tag is from a printing that was cancelled. */

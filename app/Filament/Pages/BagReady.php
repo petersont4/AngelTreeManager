@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
+use App\Enums\PickupItem;
 use App\Models\ForgottenAngelTag;
 use App\Models\Household;
 use App\Models\PaperForm;
@@ -64,7 +65,7 @@ class BagReady extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Scan the tag on a household\'s bag to check that every gift is there.';
+        return 'Scan the tag on a household\'s bag to check that every gift is there, and enter how many bags there are.';
     }
 
     public function content(Schema $schema): Schema
@@ -81,6 +82,7 @@ class BagReady extends Page
                 ->visible(fn () => $this->household()?->isBagReady() ?? false)
                 ->schema([
                     $this->householdNumber(),
+                    View::make('bags.contents')->viewData(fn () => ['household' => $this->household()]),
                     TextEntry::make('marked')
                         ->label('Marked ready')
                         ->state(fn () => "{$this->household()->bag_ready_at->format('M j, g:i A')} by {$this->household()->bagReadyBy->name}"),
@@ -169,6 +171,14 @@ class BagReady extends Page
         }
     }
 
+    /** Count one bag, bike, scooter or large box more or less for the bag that was scanned. */
+    public function changeItem(string $item, int $by): void
+    {
+        abort_unless($this->household() !== null && in_array($by, [1, -1], true), 404);
+
+        $this->household()->changePickupItem(PickupItem::tryFrom($item) ?? abort(404), $by);
+    }
+
     /** Why this code can't mark a bag ready, or null when it can. */
     private static function problemWith(string $code, ?Household $household): ?string
     {
@@ -201,7 +211,7 @@ class BagReady extends Page
             ->color('gray')
             ->requiresConfirmation()
             ->modalHeading('Take the mark back?')
-            ->modalDescription('For a bag that was marked by mistake. Scan it again when it is ready. Any substitutes have to be confirmed again.')
+            ->modalDescription('For a bag that was marked by mistake. Scan it again when it is ready. Its bags, extra items and substitutes have to be entered again.')
             ->modalSubmitActionLabel('Take it back')
             ->action(function () {
                 $this->household()->markBagNotReady();

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PickupItem;
 use App\Enums\TagStepType;
 use App\Filament\Pages\BagReady;
 use App\Models\Household;
@@ -276,6 +277,58 @@ class BagReadyTest extends TestCase
             ->call('scan', $this->printBagTag($lastYear))->assertSee('from 2026');
 
         $this->assertSame(0, Household::whereNotNull('bag_ready_at')->count());
+    }
+
+    public function test_bags_and_extra_items_are_counted_after_the_scan(): void
+    {
+        $household = $this->household();
+        $this->wishes($household)->each(fn (Wish $wish) => $this->receive($wish));
+        $code = $this->printBagTag($household);
+
+        $page = Livewire::test(BagReady::class)
+            ->call('scan', $code)
+            ->assertSeeHtml('<strong>1 bag</strong>')
+            ->call('changeItem', 'bag', 1)
+            ->call('changeItem', 'bike', 1)
+            ->assertSeeHtml('<strong>2 bags + bike</strong>')
+            ->call('changeItem', 'bike', 1)
+            ->call('changeItem', 'scooter', 1)
+            ->call('changeItem', 'large_box', 1)
+            ->assertSeeHtml('<strong>2 bags + 2 bikes + scooter + large box</strong>');
+
+        // Scanning it again shows what was entered, and it can still be changed.
+        $page->call('scan', $code)
+            ->call('changeItem', 'scooter', -1)
+            ->assertSeeHtml('<strong>2 bags + 2 bikes + large box</strong>');
+
+        $page->callAction('notReady');
+        $this->assertNull($household->refresh()->pickupItems());
+
+        $page->call('scan', $code)->assertSeeHtml('<strong>1 bag</strong>');
+    }
+
+    public function test_counts_stay_within_their_limits_and_need_a_ready_bag(): void
+    {
+        $household = $this->household();
+        $this->assertFalse($household->changePickupItem(PickupItem::Bike, 1));
+
+        $household->markBagReady(auth()->user(), $this->wishes($household)->modelKeys());
+
+        $this->assertFalse($household->changePickupItem(PickupItem::Bag, -1));
+        $this->assertFalse($household->changePickupItem(PickupItem::Bike, -1));
+        $this->assertFalse($household->changePickupItem(PickupItem::Bike, PickupItem::MOST + 1));
+        $this->assertSame('1 bag', $household->refresh()->pickupItems());
+    }
+
+    public function test_an_unknown_item_is_refused(): void
+    {
+        $household = $this->household();
+        $household->markBagReady(auth()->user(), $this->wishes($household)->modelKeys());
+
+        Livewire::test(BagReady::class)
+            ->call('scan', $this->printBagTag($household))
+            ->call('changeItem', 'number', 1)
+            ->assertNotFound();
     }
 
     public function test_it_needs_its_own_permission(): void

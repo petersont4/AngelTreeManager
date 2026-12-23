@@ -95,6 +95,10 @@ class PickUpBag extends Page
                         ->color('danger')
                         ->visible(fn (Household $record) => ! $record->isBagReady())
                         ->state('This household\'s bag isn\'t marked ready yet'),
+                    TextEntry::make('pickup_items')
+                        ->label('To hand over')
+                        ->visible(fn (Household $record) => $record->isBagReady())
+                        ->state(fn (Household $record) => $record->pickupItems()),
                     TextEntry::make('pickup_at')
                         ->label('Appointment')
                         ->dateTime('l, F j \a\t g:i A'),

@@ -15,7 +15,7 @@ class WarehouseDisplayController extends DisplayController
     /**
      * The households on each part of the screen, the one to serve first at the top.
      *
-     * @return array{ready: string|null, upNext: list<array{number: string, isNew: bool}>, checkedIn: list<string>}
+     * @return array{ready: array{number: string, items: string|null}|null, upNext: list<array{number: string, items: string|null, isNew: bool}>, checkedIn: list<array{number: string, items: string|null}>}
      */
     protected function households(): array
     {
@@ -27,17 +27,23 @@ class WarehouseDisplayController extends DisplayController
         $ready = $idChecked->shift();
 
         return [
-            'ready' => $ready?->full_number,
+            'ready' => $ready ? self::describe($ready) : null,
             'upNext' => $idChecked->concat($called)
                 ->map(fn (Household $household) => [
-                    'number' => $household->full_number,
+                    ...self::describe($household),
                     'isNew' => $household->called_up_at->gt(now()->subSeconds(self::NEW_FOR_SECONDS)),
                 ])
                 ->values()
                 ->all(),
             'checkedIn' => Household::query()->waiting()->with('programYear')->get()
-                ->map(fn (Household $household) => $household->full_number)
+                ->map(self::describe(...))
                 ->all(),
         ];
+    }
+
+    /** @return array{number: string, items: string|null} */
+    private static function describe(Household $household): array
+    {
+        return ['number' => $household->full_number, 'items' => $household->pickupItems()];
     }
 }
