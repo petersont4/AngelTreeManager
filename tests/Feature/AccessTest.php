@@ -316,8 +316,7 @@ class AccessTest extends TestCase
 
         $list = Livewire::test(ListRoles::class)
             ->assertTableActionDoesNotExist('view')
-            ->assertTableActionVisible('edit', $staff)
-            ->assertTableActionHidden('edit', $administrator)
+            ->assertTableActionDoesNotExist('edit')
             ->assertSee('This level cannot be changed.');
 
         $table = $list->instance()->getTable();
