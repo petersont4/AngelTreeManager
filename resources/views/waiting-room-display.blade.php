@@ -19,6 +19,8 @@
         .has-video #called.empty { font-size: 4vh !important; }
         .has-video li { width: 100%; }
 
+        #loading { order: 1; margin: 0; padding: 1vh 3vh; font-size: 2.5vh; color: #4b5563; }
+
         /* The name is as wide as the number below it, on two lines if it can be. The script makes long ones smaller. */
         #called li { text-align: center; }
         #called span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 0; min-width: 100%; margin-bottom: .1em; overflow: hidden; font-size: .5em; line-height: 1.15; }
@@ -29,6 +31,7 @@
     </x-slot>
 
     <video playsinline></video>
+    <p id="loading" hidden></p>
     <ul id="called" aria-live="polite"></ul>
 
     <x-slot:script>
@@ -37,7 +40,9 @@
         const called = document.getElementById('called');
         const video = document.querySelector('video');
         const failed = new Set();
+        const loading = document.getElementById('loading');
         let playing = null;
+        let saved = null;
 
         function show() {
             chooseVideo();
@@ -53,15 +58,25 @@
             called.querySelectorAll('.new').forEach((item) => item.style.animationDelay = `-${Date.now() % 2000}ms`);
         }
 
+        // The videos are saved on this TV first, so they are not downloaded again each time they play.
+        import(@js(asset('js/saved-videos.js').'?v='.filemtime(public_path('js/saved-videos.js')))).then(({ SavedVideos }) => {
+            saved = new SavedVideos(draw);
+            draw();
+        });
+
+        const playable = () => current.videos.filter((url) => saved?.sources.has(url) && ! failed.has(url));
+
         // Keep playing what is on, unless it was deleted.
         function chooseVideo() {
-            const videos = current.videos.filter((url) => ! failed.has(url));
-
-            if (! videos.includes(playing)) {
-                play(videos[0] ?? null);
+            if (! playable().includes(playing)) {
+                play(playable()[0] ?? null);
             }
 
+            saved?.update(current.videos);
+
             document.body.classList.toggle('has-video', playing !== null);
+            loading.hidden = playing !== null || ! saved?.progress;
+            loading.textContent = `Loading the video: ${Math.round((saved?.progress ?? 0) * 100)}%`;
         }
 
         function play(url) {
@@ -71,7 +86,7 @@
             } else if (url === playing) {
                 video.currentTime = 0;
             } else {
-                video.src = url;
+                video.src = saved.sources.get(url);
             }
 
             playing = url;
@@ -88,7 +103,7 @@
         }
 
         video.addEventListener('ended', () => {
-            const videos = current.videos.filter((url) => ! failed.has(url));
+            const videos = playable();
 
             play(videos[(videos.indexOf(playing) + 1) % videos.length] ?? null);
         });
@@ -101,11 +116,17 @@
 
             const url = playing;
             failed.add(url);
+            saved.checkAgain(url);
             setTimeout(() => failed.delete(url), secondsBeforeRetry * 1000);
             draw();
         });
 
         // The click on "Full screen" also turns the sound on.
-        document.addEventListener('click', () => video.muted = false);
+        document.addEventListener('click', () => {
+            video.muted = false;
+
+            // Ask the browser not to delete the saved videos when the drive fills up.
+            navigator.storage?.persist?.();
+        });
     </x-slot>
 </x-display>
