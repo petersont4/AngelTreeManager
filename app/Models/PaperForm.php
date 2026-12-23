@@ -25,7 +25,7 @@ class PaperForm extends Model
         $batch = (string) Str::ulid();
 
         DB::transaction(fn () => Collection::times($count, fn () => (new self)->forceFill([
-            'code' => Barcode::newCode('FORM'),
+            'code' => Barcode::newCode('APMT'),
             'batch' => $batch,
             'user_id' => auth()->id(),
         ])->save()));

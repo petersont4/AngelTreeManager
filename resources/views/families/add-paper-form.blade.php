@@ -13,7 +13,7 @@
         <label style="flex: 1 1 14rem; max-width: 22rem">
             <span class="fi-fo-field-label-content">Or type the code under the barcode</span>
             <x-filament::input.wrapper style="margin-top: .5rem">
-                <x-filament::input type="text" wire:model="typedCode" placeholder="FORM-XXXX-XXXX" autocomplete="off" required />
+                <x-filament::input type="text" wire:model="typedCode" placeholder="APMT-XXXX-XXXX" autocomplete="off" required />
             </x-filament::input.wrapper>
         </label>
         <x-filament::button type="submit" color="gray">Add</x-filament::button>

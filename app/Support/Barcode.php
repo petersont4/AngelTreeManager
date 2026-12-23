@@ -22,7 +22,7 @@ class Barcode
             ->join('');
     }
 
-    /** As printed under the barcode: FORMK7QM4XWP becomes FORM-K7QM-4XWP. */
+    /** As printed under the barcode: APMTK7QM4XWP becomes APMT-K7QM-4XWP. */
     public static function readable(string $code): string
     {
         return collect([substr($code, 0, -8), substr($code, -8, 4), substr($code, -4)])->filter()->join('-');

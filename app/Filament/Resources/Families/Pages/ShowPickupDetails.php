@@ -136,7 +136,7 @@ class ShowPickupDetails extends Page
             Notification::make()
                 ->danger()
                 ->title('That is not one of the printed cards')
-                ->body('Check the code under the barcode. It starts with FORM.')
+                ->body('Check the code under the barcode. It starts with APMT.')
                 ->send();
 
             return;
