@@ -9,6 +9,7 @@ use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Filament\Pages\Colors;
 use App\Filament\TopSearch;
+use App\Http\Controllers\AddressSuggestionsController;
 use App\Http\Controllers\BlankFormsController;
 use App\Http\Controllers\TagSheetController;
 use App\Http\Controllers\WaitingRoomDisplayController;
@@ -58,6 +59,9 @@ class AdminPanelProvider extends PanelProvider
             ]))
             ->renderHook(PanelsRenderHook::STYLES_AFTER, fn () => view('theme'))
             ->globalSearch(TopSearch::class)
+            // The bell. App\Filament\Alert and App\Filament\PopupNotification decide what goes in its list.
+            ->databaseNotifications()
+            ->databaseNotificationsPollingInterval('15s')
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn () => Livewire::mount(ScanToFind::class, key: 'scan-to-find'))
             ->renderHook(PanelsRenderHook::FOOTER, fn () => view('footer'))
             ->userMenuItems([
@@ -86,6 +90,8 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             // Pages with their own layout that still need a login. Named filament.admin.<name>.
             ->authenticatedRoutes(function () {
+                Route::get('/address-suggestions', AddressSuggestionsController::class)
+                    ->name('address-suggestions');
                 Route::post('/families/blank-forms', [BlankFormsController::class, 'store'])
                     ->can(Permission::ManageFamilies->value)
                     ->name('families.blank-forms.store');

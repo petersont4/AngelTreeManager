@@ -5,6 +5,9 @@ RUN install-php-extensions intl opcache pcntl pdo_pgsql zip
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+# Reads the address files for app:load-addresses.
+COPY --from=duckdb/duckdb:2.0.0 /duckdb /usr/local/bin/duckdb
+
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/angel-tree.ini"
 

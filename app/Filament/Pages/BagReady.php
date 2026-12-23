@@ -163,7 +163,7 @@ class BagReady extends Page
             Notification::make()
                 ->warning()
                 ->title('Something changed in the meantime')
-                ->body('Another wish is missing now. Check the list again.')
+                ->body("Another wish of family {$this->family()->full_number} is missing now. Check the list again.")
                 ->send();
         }
     }

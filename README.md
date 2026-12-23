@@ -6,8 +6,8 @@ gift tags, tag tracking and pickup day.
 **Working now:** logins, customizable permission levels, locations, the yearly
 setup, family registration with automatic pickup times, gift tags and bag tags with a
 print log, receiving donations and marking bags ready by scanning, a list of the tags
-that are not returned, and checking families in and calling them up on pickup day.
-Displays come next.
+that are not returned, checking families in and calling them up on pickup day, gift
+cards with a signature, and a display for the warehouse.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.
@@ -41,6 +41,24 @@ The database lives in the `db-data` Docker volume. To back it up:
 ```sh
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
+
+### Address suggestions
+
+While somebody types an address, the site can suggest matching ones. It searches
+a copy of your area's addresses in its own database, so nothing that is typed
+leaves your server. Typing the whole address by hand always works.
+
+Set `ADDRESS_ZIP_CODES` in `.env` to the first digits of your zip codes, then run:
+
+```sh
+docker compose up -d
+docker compose exec app php artisan app:load-addresses
+```
+
+Run the second command again once a year to pick up new homes. It replaces the
+old list, and keeps it if anything goes wrong. The addresses are a free download
+from [Overture Maps](https://docs.overturemaps.org/attribution/#addresses), and
+some parts of the country are more complete than others.
 
 ### Set up the warehouse display
 
@@ -76,6 +94,9 @@ php artisan app:create-administrator
 php artisan serve
 ```
 
+Loading addresses also needs [DuckDB](https://duckdb.org/docs/installation/), which the
+Docker setup already has.
+
 Run the tests with `php artisan test`, and tidy the code style with
 `vendor/bin/pint`.
 
@@ -83,12 +104,14 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Family`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |
 | `app/Policies` | Who may do what |
-| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds |
+| `app/Filament` | The staff screens. `TopSearch.php` is what the search bar at the top finds. `Alert.php` has the alerts behind the bell, and who gets each one |
+| `app/Filament/Forms` | Our own form fields, such as the address box with suggestions |
+| `app/Console/Commands` | Commands to run on the server, such as loading addresses |
 | `app/Livewire` | The scan button next to the search bar |
 | `resources/views` | Pages for printing, the pickup day displays, and the scan button |
 | `public/js/scanner.js` | Reads barcodes with the camera, in the browser |

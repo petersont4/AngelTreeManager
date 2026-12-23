@@ -32,6 +32,9 @@ class CreateProgramYear extends CreateRecord
             Step::make('Pickup days')
                 ->icon(Heroicon::OutlinedGift)
                 ->schema(ProgramYearForm::pickupFields()),
+            Step::make('Gift cards')
+                ->icon(Heroicon::OutlinedCreditCard)
+                ->schema(ProgramYearForm::giftCardFields()),
             Step::make('Locations')
                 ->icon(Heroicon::OutlinedMapPin)
                 ->schema([
