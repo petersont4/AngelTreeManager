@@ -289,6 +289,25 @@ class TagPrintingTest extends TestCase
         $this->assertSame(3, PrintRun::count());
     }
 
+    public function test_a_changed_tag_reprinted_from_the_family_page_goes_elsewhere_and_is_no_longer_pending(): void
+    {
+        $family = $this->family();
+        $wish = $family->children->sole()->wishes->first();
+        $this->printNew($this->mall, 1);
+        $wish->update(['description' => 'Paint set']);
+        $isPending = fn () => Wish::query()->pending()->whereKey($wish->id)->exists();
+        $this->assertTrue($isPending());
+
+        $page = Livewire::test(ViewFamily::class, ['record' => $family->id])
+            ->callAction($this->reprintButton($wish), ['location_id' => $this->mall->id])
+            ->assertHasFormErrors(['same_location_is_fine'])
+            ->assertMountedActionModalSee('A reprint should go to a different location.');
+        $this->assertSame(1, PrintRun::count());
+
+        $page->fillForm(['location_id' => $this->bank->id])->callMountedAction()->assertHasNoFormErrors();
+        $this->assertFalse($isPending());
+    }
+
     public function test_the_reprint_button_is_only_for_people_who_print_tags_and_only_this_year(): void
     {
         $family = $this->family();
