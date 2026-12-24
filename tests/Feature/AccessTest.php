@@ -144,6 +144,21 @@ class AccessTest extends TestCase
         $this->assertFalse(Role::query()->where('name', 'Volunteer')->exists());
     }
 
+    public function test_running_sites_let_staff_see_the_season_report_unless_they_changed_the_level(): void
+    {
+        $migration = require database_path('migrations/2026_12_30_100000_let_staff_see_the_season_report.php');
+        $staff = Role::findByName('Staff');
+        $canSee = fn () => $staff->fresh()->hasPermissionTo(Permission::ViewSeasonReport);
+
+        $staff->revokePermissionTo(Permission::ViewSeasonReport);
+        $migration->up();
+        $this->assertTrue($canSee());
+
+        $staff->revokePermissionTo([Permission::ViewSeasonReport, Permission::PrintTags]);
+        $migration->up();
+        $this->assertFalse($canSee());
+    }
+
     public function test_an_administrator_creates_a_user_with_a_level(): void
     {
         $this->actingAs($this->userWithRole(Role::ADMINISTRATOR));
