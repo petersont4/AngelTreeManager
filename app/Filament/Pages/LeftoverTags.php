@@ -8,7 +8,6 @@ use App\Filament\Pages\Concerns\FindsGiftTags;
 use App\Models\Child;
 use App\Models\ForgottenAngelTag;
 use App\Models\Location;
-use App\Models\LocationYear;
 use App\Models\PrintRun;
 use App\Models\ProgramYear;
 use App\Models\TagStep;
@@ -22,7 +21,6 @@ use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
@@ -41,14 +39,17 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Scans the tags that nobody took from a location. Staff first say where the tags are from, and whether
- * they go to another location or are disposed of. That then holds for every tag they scan.
+ * Scans the tags that nobody took. Staff first say whether they go to another location or are disposed
+ * of. That then holds for every tag they scan. Each tag's own record says where it was, so tags from
+ * several locations can be scanned together.
  *
  * A tag without anything special about it is saved right away, so the camera can stay open. For the
  * others the page says what is going on, and asks.
  *
+ * Apart from that, the list of locations at the bottom is where a location is marked as finished.
+ *
  * @property-read ProgramYear|null $year
- * @property-read Collection<int, string> $locations
+ * @property-read EloquentCollection<int, Location> $locations
  */
 class LeftoverTags extends Page implements HasTable
 {
@@ -66,10 +67,7 @@ class LeftoverTags extends Page implements HasTable
 
     protected static ?string $title = 'Leftover tags';
 
-    protected ?string $subheading = 'Scan the tags that nobody took, when a location is finished.';
-
-    /** Where the tags were hanging. */
-    public int|string|null $locationId = null;
+    protected ?string $subheading = 'Scan the tags that nobody took.';
 
     /** What happens with them: RELOCATE or DISPOSE. */
     public ?string $plan = null;
@@ -101,52 +99,38 @@ class LeftoverTags extends Page implements HasTable
             Section::make()
                 ->visible(fn () => $this->year !== null)
                 ->schema([
-                    Select::make('locationId')
-                        ->label('Which location are the tags from?')
-                        ->options(fn () => $this->locations)
-                        ->placeholder($this->locations->isEmpty() ? 'No tags were sent anywhere yet' : 'Choose a location')
-                        ->live(),
                     Radio::make('plan')
                         ->label('What happens with the leftover tags?')
                         ->options([
+                            self::DISPOSE => 'Dispose',
                             self::RELOCATE => 'Relocate',
-                            self::DISPOSE => 'Dispose of',
                         ])
                         ->descriptions([
-                            self::RELOCATE => 'Put the same tags out at another location.',
                             self::DISPOSE => 'Throw them away. Nobody will take them anymore.',
+                            self::RELOCATE => 'Put the same tags out at another location.',
                         ])
-                        ->visible(fn () => $this->location() !== null)
                         ->live(),
                     Select::make('newLocationId')
                         ->label('Where are they going?')
                         ->options(fn () => $this->newLocations())
                         ->placeholder('Choose a location')
-                        ->visible(fn () => $this->location() !== null && $this->plan === self::RELOCATE)
+                        ->visible(fn () => $this->plan === self::RELOCATE)
                         ->live(),
                 ]),
             View::make('tags.leftover')
                 ->visible(fn () => $this->isReady())
                 ->viewData(fn () => $this->scanData()),
-            Section::make(fn () => $this->location()?->name)
-                ->visible(fn () => $this->location() !== null)
+            EmbeddedTable::make()->visible(fn () => $this->year !== null),
+            Section::make('Locations')
+                ->description('Mark a location as finished once no tags are hanging there anymore and its leftover tags are scanned. Only then is it known how many tags were taken.')
+                ->visible(fn () => $this->locations->isNotEmpty())
                 ->schema([
-                    View::make('tags.leftover-counts')->viewData(fn () => [
-                        'giftTags' => $this->counts(),
-                        'forgottenAngelTags' => TagCounts::forgottenAngelTags($this->year)->get($this->location()->id),
-                        'finish' => $this->finish(),
+                    View::make('tags.leftover-locations')->viewData(fn () => [
+                        'giftTags' => TagCounts::giftTags($this->year),
+                        'forgottenAngelTags' => TagCounts::forgottenAngelTags($this->year),
                     ]),
-                    Actions::make([$this->finishAction(), $this->reopenAction()]),
                 ]),
-            EmbeddedTable::make()->visible(fn () => $this->location() !== null),
         ]);
-    }
-
-    /** Other tags, so ask again what happens with them. */
-    public function updatedLocationId(): void
-    {
-        $this->reset('plan', 'newLocationId', 'code', 'lastResult', 'typedCode');
-        $this->resetTable();
     }
 
     public function updatedPlan(): void
@@ -177,7 +161,7 @@ class LeftoverTags extends Page implements HasTable
     /** The answer to a question about the tag: do what was chosen for all of them. */
     public function goOn(): void
     {
-        if ($this->isReady() && ($this->notice()['answer'] ?? null) === 'goOn' && $this->save($this->newLocation())) {
+        if ($this->isReady() && in_array('goOn', $this->notice()['answers'] ?? [], true) && $this->save($this->newLocation())) {
             $this->dispatch('resume-scanner');
         }
     }
@@ -185,7 +169,7 @@ class LeftoverTags extends Page implements HasTable
     /** The answer to a question about the tag: it can't be relocated, so throw this one away. */
     public function dispose(): void
     {
-        if ($this->isReady() && ($this->notice()['answer'] ?? null) === 'dispose' && $this->save(null)) {
+        if ($this->isReady() && in_array('dispose', $this->notice()['answers'] ?? [], true) && $this->save(null)) {
             $this->dispatch('resume-scanner');
         }
     }
@@ -196,7 +180,7 @@ class LeftoverTags extends Page implements HasTable
         $wish = $this->wish();
         $tag = $this->forgottenAngelTag();
 
-        if (($this->notice()['answer'] ?? null) !== 'undo') {
+        if (! in_array('undo', $this->notice()['answers'] ?? [], true)) {
             return;
         }
 
@@ -204,7 +188,9 @@ class LeftoverTags extends Page implements HasTable
             $this->undoFor($wish, $this->scannedAs($wish));
         } else {
             $this->authorize('receive', $tag->forgottenAngel);
-            $this->sayUndone(($this->movedHereFrom($tag) ?? $tag)->cancelNotTaken());
+            $this->sayUndone(($tag->not_taken_at
+                ? $tag
+                : ForgottenAngelTag::query()->whereCode($tag->tag_code)->where('id', '<', $tag->id)->latest('id')->first())->cancelNotTaken());
         }
     }
 
@@ -230,17 +216,19 @@ class LeftoverTags extends Page implements HasTable
             $this->authorize('receive', $wish);
             $copy = $this->copy($wish);
             $isSaved = $to ? $wish->moveCopy($copy, $to, $user) : $wish->addStep(TagStepType::NotTaken, $copy, $user);
+            $from = $copy->location->name;
             $name = "{$wish->child->full_number}, {$wish->description}";
         } else {
             $this->authorize('receive', $tag->forgottenAngel);
             $isSaved = $to ? $tag->move($to, $user) : $tag->markNotTaken($user);
+            $from = $tag->forgottenAngel->printRun->location->name;
             $name = "Forgotten Angel, {$tag->forgottenAngel->wish}";
         }
 
         // Otherwise someone else scanned it a moment ago, and the page says so.
         if ($isSaved) {
             $this->code = '';
-            $this->lastResult = $to ? "{$name}: put it with the tags for {$to->name}." : "{$name}: not taken. Dispose of it.";
+            $this->lastResult = $to ? "{$name}, from {$from}: put it with the tags for {$to->name}." : "{$name}, from {$from}: not taken. Dispose of it.";
         }
 
         return $isSaved;
@@ -249,16 +237,15 @@ class LeftoverTags extends Page implements HasTable
     /**
      * What is special about the scanned tag. Null when it can be saved right away.
      *
-     * @return array{heading: string, body: string, answer: 'goOn'|'dispose'|'undo'|null}|null
+     * @return array{heading: string, body: string, answers: list<'goOn'|'dispose'|'undo'>}|null
      */
     private function notice(): ?array
     {
         $wish = $this->wish();
         $tag = $this->forgottenAngelTag();
-        $location = $this->location();
 
         if ($wish === null && $tag === null) {
-            return ['heading' => $this->explain(), 'body' => 'Nothing was saved.', 'answer' => null];
+            return ['heading' => $this->explain(), 'body' => 'Nothing was saved.', 'answers' => []];
         }
 
         $copy = $wish ? $this->copy($wish) : $tag->forgottenAngel->printRun;
@@ -267,16 +254,11 @@ class LeftoverTags extends Page implements HasTable
             : $tag->received_at;
 
         if ($copy->isCancelled()) {
-            return ['heading' => 'The printing of this tag was cancelled', 'body' => 'It doesn\'t count as sent to a location, so it can\'t be left over. Throw it away.', 'answer' => null];
+            return ['heading' => 'The printing of this tag was cancelled', 'body' => 'It doesn\'t count as sent to a location, so it can\'t be left over. Throw it away.', 'answers' => []];
         }
 
         if ($returned !== null) {
-            return ['heading' => 'This tag came back with its gift', 'body' => "That was on {$returned->format('M j, g:i A')}, so someone took it. If that was a mistake, undo it on the Receive donations page first.", 'answer' => null];
-        }
-
-        // It is at its new location now, but still in the hands of whoever scans it here again.
-        if ($copy->moved_from_id === $location->id) {
-            return ['heading' => 'This tag was already scanned', 'body' => "It goes to {$copy->location->name}.", 'answer' => 'undo'];
+            return ['heading' => 'This tag came back with its gift', 'body' => "That was on {$returned->format('M j, g:i A')}, so someone took it. If that was a mistake, undo it on the Receive donations page first.", 'answers' => []];
         }
 
         [$scannedAt, $scannedBy] = $wish
@@ -284,30 +266,32 @@ class LeftoverTags extends Page implements HasTable
             : [$tag->not_taken_at, $tag->notTakenBy];
 
         if ($scannedAt !== null) {
-            return ['heading' => 'This tag was already scanned', 'body' => "{$scannedAt->format('M j, g:i A')}, by {$scannedBy->name}. It is not counted again.", 'answer' => 'undo'];
+            return ['heading' => 'This tag was already scanned', 'body' => "{$scannedAt->format('M j, g:i A')}, by {$scannedBy->name}. It is not counted again.", 'answers' => ['undo']];
         }
 
         $newLocation = $this->newLocation();
-        $elsewhere = $copy->location_id === $location->id
-            ? null
-            : "It was sent to {$copy->location->name}, not to {$location->name}, so it counts as left over at {$copy->location->name}.";
         $whyNot = $newLocation === null ? null : ($wish ? $wish->whyNotMovable($copy, $newLocation) : $tag->whyNotMovable($newLocation));
 
+        // Scanned twice. Otherwise its new location would count it as left over there too.
+        if ($copy->isMove() && ($copy->location_id === $newLocation?->id || $copy->created_at->isToday())) {
+            return [
+                'heading' => 'This tag was already scanned',
+                'body' => "It was moved from {$copy->movedFrom->name} to {$copy->location->name}.",
+                'answers' => $whyNot === null ? ['goOn', 'undo'] : ['undo'],
+            ];
+        }
+
+        if ($copy->location_id === $newLocation?->id) {
+            return ['heading' => "This tag was already at {$newLocation->name}", 'body' => 'To move it, choose another location above.', 'answers' => []];
+        }
+
         if ($whyNot !== null) {
-            return ['heading' => "This tag can't go to {$newLocation->name}", 'body' => trim("{$whyNot} {$elsewhere}"), 'answer' => 'dispose'];
+            return ['heading' => "This tag can't go to {$newLocation->name}", 'body' => $whyNot, 'answers' => ['dispose']];
         }
 
         $sibling = $wish && $newLocation ? $this->otherTagAt($newLocation, $wish) : null;
 
-        if ($elsewhere !== null || $sibling !== null) {
-            return [
-                'heading' => $elsewhere ? 'This tag is from another location' : 'The child\'s other tag is already there',
-                'body' => trim("{$elsewhere} {$sibling}"),
-                'answer' => 'goOn',
-            ];
-        }
-
-        return null;
+        return $sibling === null ? null : ['heading' => 'The child\'s other tag is already there', 'body' => $sibling, 'answers' => ['goOn']];
     }
 
     private function otherTagAt(Location $location, Wish $wish): ?string
@@ -319,22 +303,14 @@ class LeftoverTags extends Page implements HasTable
             : null;
     }
 
-    /** The copy of the scanned tag that was left over here. When it moved, that is the one before the move. */
+    /** The copy of the scanned tag that was left over. When it moved, that is the one before the move. */
     private function scannedAs(Wish $wish): PrintRun
     {
         $copy = $this->copy($wish);
 
-        return $copy->moved_from_id !== $this->location()->id
+        return $wish->notTakenStep($copy)
             ? $copy
             : $wish->printRuns->first(fn (PrintRun $run) => $run->id < $copy->id && $run->pivot->tag_code === $this->code);
-    }
-
-    /** The record of a Forgotten Angel tag before it moved, if it was moved from this location. */
-    private function movedHereFrom(ForgottenAngelTag $tag): ?ForgottenAngelTag
-    {
-        return $tag->forgottenAngel->printRun->moved_from_id !== $this->location()->id
-            ? null
-            : ForgottenAngelTag::query()->whereCode($tag->tag_code)->where('id', '<', $tag->id)->latest('id')->first();
     }
 
     private function undoFor(Wish $wish, PrintRun $copy): void
@@ -358,13 +334,13 @@ class LeftoverTags extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Scanned at this location')
-            ->query(fn () => $this->scannedTags()->with(['user', 'wish.child.household.programYear', 'wish.printRuns.location']))
+            ->heading('Scanned leftover tags')
+            ->query(fn () => $this->scannedTags()->with(['user', 'wish.child.household.programYear', 'wish.printRuns.location', 'printRun.location']))
             ->defaultSort('tag_steps.id', 'desc')
-            ->paginated([25, 50, 100, 'all'])
+            ->paginated([10, 25, 50, 100, 'all'])
             ->emptyStateIcon(Heroicon::OutlinedArchiveBox)
             ->emptyStateHeading('No leftover tags yet')
-            ->emptyStateDescription('Tags are listed here once they are scanned. Forgotten Angel tags are only counted above.')
+            ->emptyStateDescription('Tags are listed here once they are scanned. Forgotten Angel tags are only counted, under Locations.')
             ->columns([
                 TextColumn::make('wish.child.full_number')
                     ->label('Number')
@@ -379,6 +355,17 @@ class LeftoverTags extends Page implements HasTable
                     ))
                     ->limit(80)
                     ->wrap(),
+                TextColumn::make('printRun.location.name')
+                    ->label('From')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        Location::query()
+                            ->selectRaw('lower(locations.name)')
+                            ->join('print_runs', 'print_runs.location_id', '=', 'locations.id')
+                            ->whereColumn('print_runs.id', 'tag_steps.print_run_id'),
+                        $direction,
+                    ))
+                    ->wrap()
+                    ->visibleFrom('md'),
                 TextColumn::make('outcome')
                     ->label('What happened')
                     // Disposed of goes first, then the new locations by name.
@@ -406,12 +393,13 @@ class LeftoverTags extends Page implements HasTable
                 Action::make('undo')
                     ->label('Undo')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
-                    ->labeledFrom('md')
+                    ->iconButton()
+                    ->tooltip('Undo')
                     ->color('gray')
                     ->authorize(fn (TagStep $record) => auth()->user()->can('receive', $record->wish))
                     ->requiresConfirmation()
                     ->modalHeading(fn (TagStep $record) => "Take back {$record->wish->child->full_number}, {$record->wish->description}?")
-                    ->modalDescription('For a tag that was scanned by mistake. It then counts as still being out at this location.')
+                    ->modalDescription('For a tag that was scanned by mistake. It then counts as still being out at the location it was at.')
                     ->modalSubmitActionLabel('Take it back')
                     ->action(fn (TagStep $record) => $this->undoFor($record->wish, $this->copyOf($record))),
             ]);
@@ -420,26 +408,24 @@ class LeftoverTags extends Page implements HasTable
     public function finishAction(): Action
     {
         return Action::make('finish')
-            ->label('All leftover tags are scanned')
-            ->icon(Heroicon::OutlinedCheckCircle)
-            ->color('success')
-            ->visible(fn () => $this->finish() === null)
+            ->label('Mark as finished')
+            ->color('gray')
             ->requiresConfirmation()
-            ->modalHeading(fn () => "Is {$this->location()->name} finished?")
-            ->modalDescription(function () {
-                $counts = $this->counts();
+            ->modalHeading(fn (array $arguments) => "Is {$this->location($arguments)->name} finished?")
+            ->modalDescription(function (array $arguments) {
+                $counts = TagCounts::giftTags($this->year)->get($this->location($arguments)->id, new TagCounts);
 
                 return self::countTags($counts->sent).' sent, '.Number::format($counts->notTaken).' left over. So donors took '
                     .Number::format($counts->taken()).'. Do this once no tags are hanging there anymore, also when none were left over.';
             })
             ->modalSubmitActionLabel('Mark as finished')
-            ->action(function () {
+            ->action(function (array $arguments) {
                 abort_unless(static::canAccess(), 403);
 
-                $this->year->finishLocation($this->location(), auth()->user());
-                unset($this->locations);
+                $location = $this->location($arguments);
+                $this->year->finishLocation($location, auth()->user());
 
-                Notification::make()->success()->title("{$this->location()->name} is finished")->send();
+                Notification::make()->success()->title("{$location->name} is finished")->send();
             });
     }
 
@@ -448,14 +434,13 @@ class LeftoverTags extends Page implements HasTable
         return Action::make('reopen')
             ->label('Not finished after all')
             ->color('gray')
-            ->visible(fn () => $this->finish() !== null)
-            ->action(function () {
+            ->action(function (array $arguments) {
                 abort_unless(static::canAccess(), 403);
 
-                $this->year->reopenLocation($this->location());
-                unset($this->locations);
+                $location = $this->location($arguments);
+                $this->year->reopenLocation($location);
 
-                Notification::make()->success()->title("{$this->location()->name} is open again")->send();
+                Notification::make()->success()->title("{$location->name} is open again")->send();
             });
     }
 
@@ -466,36 +451,33 @@ class LeftoverTags extends Page implements HasTable
     }
 
     /**
-     * Every location that got tags this year, by id.
+     * Every location that got tags this year.
      *
-     * @return Collection<int, string>
+     * @return EloquentCollection<int, Location>
      */
     #[Computed]
-    public function locations(): Collection
+    public function locations(): EloquentCollection
     {
-        if ($this->year === null) {
-            return collect();
-        }
-
-        $finished = $this->year->locations()->wherePivotNotNull('finished_at')->pluck('locations.id');
-
         return Location::query()
-            ->whereHas('printRuns', fn (Builder $query) => $query->whereBelongsTo($this->year)->whereNull('cancelled_at'))
+            ->whereHas('printRuns', fn (Builder $query) => $query->where('program_year_id', $this->year?->id)->whereNull('cancelled_at'))
             ->orderByRaw('lower(name)')
-            ->get()
-            ->mapWithKeys(fn (Location $location) => [$location->id => $location->name.($finished->contains($location->id) ? ' (finished)' : '')])
-            ->toBase();
+            ->get();
     }
 
     /** @return Collection<int, string> */
     private function newLocations(): Collection
     {
-        return $this->year?->tagLocations()->whereKeyNot((int) $this->locationId)->pluck('name', 'locations.id') ?? collect();
+        return $this->year?->tagLocations()->pluck('name', 'locations.id') ?? collect();
     }
 
-    private function location(): ?Location
+    /**
+     * The one whose button was pressed.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function location(array $arguments): Location
     {
-        return $this->locations->has((int) $this->locationId) ? Location::find((int) $this->locationId) : null;
+        return $this->locations->find($arguments['location'] ?? null) ?? abort(404);
     }
 
     private function newLocation(): ?Location
@@ -508,17 +490,7 @@ class LeftoverTags extends Page implements HasTable
     /** Everything is chosen, so scanning can begin. */
     private function isReady(): bool
     {
-        return $this->location() !== null && ($this->plan === self::DISPOSE || $this->newLocation() !== null);
-    }
-
-    private function finish(): ?LocationYear
-    {
-        return $this->year->finishOf($this->location());
-    }
-
-    private function counts(): TagCounts
-    {
-        return TagCounts::giftTags($this->year)->get($this->location()->id, new TagCounts);
+        return $this->year !== null && ($this->plan === self::DISPOSE || $this->newLocation() !== null);
     }
 
     /** @return array<string, mixed> */
@@ -531,19 +503,17 @@ class LeftoverTags extends Page implements HasTable
             'notice' => $this->code === '' ? null : $this->notice(),
             'number' => $wish?->child->full_number ?? ($tag ? 'Forgotten Angel' : null),
             'description' => $wish?->description ?? $tag?->forgottenAngel->wish,
-            'plan' => $this->newLocation() ? "Tags you scan now go from {$this->location()->name} to {$this->newLocation()->name}." : "Tags you scan now from {$this->location()->name} are disposed of.",
-            'goOnLabel' => $this->newLocation() ? "Move it to {$this->newLocation()->name}" : 'Mark it as not taken',
+            'plan' => $this->newLocation() ? "Tags you scan now go to {$this->newLocation()->name}." : 'Tags you scan now are disposed of.',
+            'goOnLabel' => $this->newLocation() ? "Move it to {$this->newLocation()->name}" : 'Dispose of it',
         ];
     }
 
     /** @return Builder<TagStep> */
     private function scannedTags(): Builder
     {
-        $location = $this->location();
-
-        return $location === null
+        return $this->year === null
             ? TagStep::query()->whereRaw('1 = 0')
-            : TagStep::query()->notTakenAt($this->year, $location);
+            : TagStep::query()->notTakenIn($this->year);
     }
 
     /** The copy a step is about, with its code. */

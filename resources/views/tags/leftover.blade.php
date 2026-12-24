@@ -26,17 +26,16 @@
                     <x-filament::callout color="warning" icon="heroicon-o-exclamation-triangle" :heading="$notice['heading']" :description="$notice['body']" />
 
                     <div class="leftover-buttons">
-                        @if ($notice['answer'] === 'goOn')
+                        @if (in_array('goOn', $notice['answers']))
                             <x-filament::button wire:click="goOn">{{ $goOnLabel }}</x-filament::button>
-                            <x-filament::button color="gray" wire:click="next">Skip</x-filament::button>
-                        @elseif ($notice['answer'] === 'dispose')
+                        @elseif (in_array('dispose', $notice['answers']))
                             <x-filament::button wire:click="dispose">Dispose of this one</x-filament::button>
-                            <x-filament::button color="gray" wire:click="next">Skip</x-filament::button>
-                        @else
-                            <x-filament::button wire:click="next">Scan the next tag</x-filament::button>
-                            @if ($notice['answer'] === 'undo')
-                                <x-filament::button color="gray" wire:click="undo" wire:confirm="Take back that this tag was left over?">That was a mistake, undo it</x-filament::button>
-                            @endif
+                        @endif
+                        <x-filament::button :color="array_diff($notice['answers'], ['undo']) ? 'gray' : 'primary'" wire:click="next">
+                            {{ array_diff($notice['answers'], ['undo']) ? 'Skip' : 'Scan the next tag' }}
+                        </x-filament::button>
+                        @if (in_array('undo', $notice['answers']))
+                            <x-filament::button color="gray" wire:click="undo" wire:confirm="Take back that this tag was left over?">That was a mistake, undo it</x-filament::button>
                         @endif
                     </div>
                 </div>

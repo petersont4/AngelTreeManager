@@ -46,19 +46,18 @@ class TagStep extends Model
     }
 
     /**
-     * The printed copies that were left over at a location. One that came back with its gift after that is not.
+     * The printed copies of a year's tags that were left over. One that came back with its gift after that is not.
      *
      * @param  Builder<self>  $query
      */
-    public function scopeNotTakenAt(Builder $query, ProgramYear $year, Location $location): void
+    public function scopeNotTakenIn(Builder $query, ProgramYear $year): void
     {
         $query
             ->where('step', TagStepType::NotTaken)
             ->whereNull('cancelled_at')
             ->whereHas('printRun', fn (Builder $query) => $query
                 ->whereNull('cancelled_at')
-                ->whereBelongsTo($year)
-                ->whereBelongsTo($location))
+                ->whereBelongsTo($year))
             ->whereNotExists(self::query()
                 ->from('tag_steps', 'received')
                 ->whereColumn('received.wish_id', 'tag_steps.wish_id')

@@ -74,14 +74,14 @@ class LeftoverTagsTest extends TestCase
         return PrintRun::startForgottenAngels($this->year, $location, auth()->user(), ['gender' => null, 'age' => '6', 'wish' => 'Puzzle'], $copies);
     }
 
-    private function disposeAt(Location $location): Testable
+    private function dispose(): Testable
     {
-        return Livewire::test(LeftoverTags::class)->set('locationId', $location->id)->set('plan', 'dispose');
+        return Livewire::test(LeftoverTags::class)->set('plan', 'dispose');
     }
 
-    private function relocate(Location $from, Location $to): Testable
+    private function relocateTo(Location $to): Testable
     {
-        return Livewire::test(LeftoverTags::class)->set('locationId', $from->id)->set('plan', 'relocate')->set('newLocationId', $to->id);
+        return Livewire::test(LeftoverTags::class)->set('plan', 'relocate')->set('newLocationId', $to->id);
     }
 
     /** @param  array{int, int, int}|null  $expected  Sent, returned and not taken. */
@@ -92,29 +92,35 @@ class LeftoverTagsTest extends TestCase
         $this->assertSame($expected, $counts === null ? null : [$counts->sent, $counts->returned, $counts->notTaken]);
     }
 
-    public function test_it_asks_where_the_tags_are_from_and_what_happens_with_them_before_scanning(): void
+    public function test_it_asks_what_happens_with_the_tags_and_where_they_go_before_scanning(): void
     {
         $code = $this->print($this->mall, $this->wish());
 
-        $page = Livewire::test(LeftoverTags::class)
-            ->assertSee('Mall')
-            // No tags were sent there.
-            ->assertDontSee('Bank')
-            ->assertDontSee(['Relocate', 'Scan leftover tags'])
-            ->set('locationId', $this->mall->id)
-            ->assertSee(['Relocate', 'Dispose of'])
-            ->assertDontSee('Scan leftover tags')
+        Livewire::test(LeftoverTags::class)
+            ->assertSee(['Dispose', 'Relocate'])
+            ->assertDontSee(['Where are they going?', 'Scan leftover tags'])
             ->set('plan', 'relocate')
-            ->assertSee(['Where are they going?', 'Bank'])
-            ->assertDontSee('Scan leftover tags');
+            ->assertSee('Where are they going?')
+            ->assertDontSee('Scan leftover tags')
+            ->set('newLocationId', $this->bank->id)->assertSee(['Scan leftover tags', 'Tags you scan now go to Bank.'])
+            ->set('plan', 'dispose')->assertSee('Tags you scan now are disposed of.')->assertDontSee('Where are they going?');
 
-        // Not to the location they are from.
-        $page->set('newLocationId', $this->mall->id)->assertDontSee('Scan leftover tags')
-            ->set('newLocationId', $this->bank->id)->assertSee(['Scan leftover tags', 'Tags you scan now go from Mall to Bank.'])
-            ->set('plan', 'dispose')->assertSee('Tags you scan now from Mall are disposed of.');
-
-        Livewire::test(LeftoverTags::class)->set('locationId', $this->mall->id)->call('scan', $code)->assertForbidden();
+        Livewire::test(LeftoverTags::class)->call('scan', $code)->assertForbidden();
         $this->assertDatabaseCount('tag_steps', 0);
+    }
+
+    public function test_tags_from_several_locations_are_scanned_together(): void
+    {
+        $codes = [$this->print($this->mall, $this->wish()), $this->print($this->bank, $this->wish('Ball'))];
+
+        $this->relocateTo($this->library)
+            ->call('scan', $codes[0])->assertReturned(true)
+            ->call('scan', $codes[1])->assertReturned(true)
+            ->assertSet('lastResult', '27002-0002, Ball, from Bank: put it with the tags for Library.');
+
+        $this->assertCounts([1, 0, 1], $this->mall);
+        $this->assertCounts([1, 0, 1], $this->bank);
+        $this->assertCounts([2, 0, 0], $this->library);
     }
 
     public function test_a_disposed_tag_is_saved_at_once_and_leaves_tags_not_returned(): void
@@ -122,10 +128,10 @@ class LeftoverTagsTest extends TestCase
         $wish = $this->wish();
         $code = $this->print($this->mall, $wish);
 
-        $this->disposeAt($this->mall)
+        $this->dispose()
             ->call('scan', strtolower($code))
             ->assertReturned(true)
-            ->assertSet('lastResult', '27001-0001, Art set: not taken. Dispose of it.')
+            ->assertSet('lastResult', '27001-0001, Art set, from Mall: not taken. Dispose of it.')
             ->assertSee(['27001-0001', 'Disposed of', 'Dec 10, 10:00 AM', 'Sam Staff'])
             ->assertDontSee('Secretname')
             ->call('scan', $code)
@@ -150,9 +156,9 @@ class LeftoverTagsTest extends TestCase
         [$artCode, $ballCode] = [$this->print($this->mall, $art), $this->print($this->mall, $ball)];
         $this->year->finishLocation($this->bank, auth()->user());
 
-        $this->relocate($this->mall, $this->bank)
+        $this->relocateTo($this->bank)
             ->call('scan', $artCode)->assertReturned(true)
-            ->assertSet('lastResult', '27001-0001, Art set: put it with the tags for Bank.')
+            ->assertSet('lastResult', '27001-0001, Art set, from Mall: put it with the tags for Bank.')
             ->call('scan', $ballCode)->assertReturned(true)
             ->assertSee('Moved to Bank');
 
@@ -182,7 +188,7 @@ class LeftoverTagsTest extends TestCase
         $this->print($this->bank, $wish);
         $code = $this->print($this->mall, $wish);
 
-        $this->relocate($this->mall, $this->bank)
+        $this->relocateTo($this->bank)
             ->call('scan', $code)->assertReturned(false)
             ->assertSee(["This tag can't go to Bank", 'It was at Bank before'])
             ->call('goOn')->assertSet('code', $code)
@@ -204,7 +210,7 @@ class LeftoverTagsTest extends TestCase
         $this->print($this->library, $received);
         $received->fresh()->addStep(TagStepType::Received, $received->fresh()->printRuns->first(), auth()->user());
 
-        $page = $this->relocate($this->mall, $this->bank);
+        $page = $this->relocateTo($this->bank);
         $reasons = ['replaced by a newer tag', 'waiting to be printed again', 'details changed', 'already in the bag', 'replaced by a newer tag'];
 
         foreach ($codes as $index => $code) {
@@ -223,7 +229,7 @@ class LeftoverTagsTest extends TestCase
         $code = $this->print($this->mall, $first);
         $this->print($this->bank, $second);
 
-        $this->relocate($this->mall, $this->bank)
+        $this->relocateTo($this->bank)
             ->call('scan', $code)->assertReturned(false)
             ->assertSee('Both tags of 27001-0001 would be at Bank')
             ->call('goOn')->assertSet('code', '');
@@ -231,18 +237,33 @@ class LeftoverTagsTest extends TestCase
         $this->assertCounts([2, 0, 0], $this->bank);
     }
 
-    public function test_a_tag_from_another_location_counts_there_after_asking(): void
+    public function test_a_tag_that_was_just_moved_is_not_moved_on_by_a_second_scan(): void
     {
-        $this->print($this->mall, $this->wish());
-        $code = $this->print($this->bank, $this->wish('Ball'));
-
-        $this->disposeAt($this->mall)
+        $code = $this->print($this->mall, $this->wish());
+        $this->relocateTo($this->bank)->call('scan', $code)
             ->call('scan', $code)->assertReturned(false)
-            ->assertSee('It was sent to Bank, not to Mall')
-            ->call('goOn')->assertSet('code', '');
+            ->assertSee(['This tag was already scanned', 'It was moved from Mall to Bank.'])
+            ->call('dispose')->call('goOn')->assertSet('code', $code);
 
-        $this->assertCounts([1, 0, 0], $this->mall);
+        $this->dispose()->call('scan', $code)->assertReturned(false)->assertSee(['It was moved from Mall to Bank.', 'Dispose of it']);
+        $this->relocateTo($this->mall)->call('scan', $code)->assertReturned(false)->call('goOn')->assertSet('code', $code);
+        $this->assertCounts([1, 0, 0], $this->bank);
+
+        // Another day, it is left over there.
+        $this->travel(1)->days();
+        $this->dispose()->call('scan', $code)->assertReturned(true);
         $this->assertCounts([1, 0, 1], $this->bank);
+    }
+
+    public function test_a_tag_is_not_moved_to_where_it_already_is(): void
+    {
+        $code = $this->print($this->mall, $this->wish());
+
+        $this->relocateTo($this->mall)
+            ->call('scan', $code)->assertReturned(false)->assertSee('This tag was already at Mall')
+            ->call('dispose')->call('goOn')->call('undo');
+
+        $this->assertDatabaseCount('tag_steps', 0);
     }
 
     public function test_tags_that_can_not_be_left_over_are_refused(): void
@@ -253,7 +274,7 @@ class LeftoverTagsTest extends TestCase
         $cancelledCode = $this->print($this->mall, $cancelled);
         $cancelled->printRuns->first()->cancel();
 
-        $page = $this->disposeAt($this->mall);
+        $page = $this->dispose();
 
         foreach ([$receivedCode => 'This tag came back with its gift', $cancelledCode => 'The printing of this tag was cancelled', 'NOPE' => 'This is not the code of a gift tag'] as $code => $heading) {
             $page->call('scan', $code)->assertReturned(false)->assertSee($heading)->call('goOn')->call('dispose')->call('undo');
@@ -269,12 +290,12 @@ class LeftoverTagsTest extends TestCase
         [$artCode, $ballCode] = [$this->print($this->mall, $art), $this->print($this->mall, $ball)];
 
         // By scanning it again.
-        $this->disposeAt($this->mall)->call('scan', $artCode)->call('scan', $artCode)->call('undo')->assertSet('code', '');
+        $this->dispose()->call('scan', $artCode)->call('scan', $artCode)->call('undo')->assertSet('code', '');
         $this->assertCounts([2, 0, 0], $this->mall);
 
-        $page = $this->relocate($this->mall, $this->bank)
+        $page = $this->relocateTo($this->bank)
             ->call('scan', $artCode)->call('scan', $ballCode)
-            ->call('scan', $artCode)->assertReturned(false)->assertSee('It goes to Bank.')->call('undo');
+            ->call('scan', $artCode)->assertReturned(false)->assertSee('It was moved from Mall to Bank.')->call('undo');
         $this->assertCounts([2, 0, 1], $this->mall);
         $this->assertCounts([1, 0, 0], $this->bank);
 
@@ -294,7 +315,7 @@ class LeftoverTagsTest extends TestCase
     {
         $wish = $this->wish();
         $code = $this->print($this->mall, $wish);
-        $page = $this->relocate($this->mall, $this->bank)->call('scan', $code);
+        $page = $this->relocateTo($this->bank)->call('scan', $code);
         $wish->refresh()->addStep(TagStepType::Received, $wish->printRuns->first(), auth()->user());
 
         $page->callTableAction('undo', TagStep::query()->where('step', TagStepType::NotTaken)->sole())
@@ -308,7 +329,7 @@ class LeftoverTagsTest extends TestCase
     {
         $wish = $this->wish();
         $code = $this->print($this->mall, $wish);
-        $this->disposeAt($this->mall)->call('scan', $code);
+        $this->dispose()->call('scan', $code);
 
         Livewire::test(ReceiveDonations::class)
             ->call('lookUp', $code)->assertSee('This tag was scanned as left over')
@@ -316,7 +337,7 @@ class LeftoverTagsTest extends TestCase
 
         $this->assertCounts([1, 1, 0], $this->mall);
         $this->assertFalse($wish->fresh()->isNotTaken());
-        $this->disposeAt($this->mall)->assertSee('No leftover tags yet');
+        $this->dispose()->assertSee('No leftover tags yet');
 
         $wish->fresh()->cancelReceived();
         $this->assertCounts([1, 0, 1], $this->mall);
@@ -326,10 +347,10 @@ class LeftoverTagsTest extends TestCase
     {
         $wish = $this->wish();
         $code = $this->print($this->mall, $wish);
-        $this->relocate($this->mall, $this->bank)->call('scan', $code);
-        $this->relocate($this->bank, $this->library)->call('scan', $code)->assertReturned(true)->assertSee('Moved to Library');
-        Livewire::test(LeftoverTags::class)->set('locationId', $this->mall->id)->assertSee('Moved to Bank');
-        $this->disposeAt($this->library)->call('scan', $code)->assertReturned(true);
+        $this->relocateTo($this->bank)->call('scan', $code);
+        $this->relocateTo($this->library)->call('scan', $code)->assertReturned(false)->call('goOn')->assertSet('code', '')->assertSee(['Moved to Library', 'Moved to Bank']);
+        $this->travel(1)->days();
+        $this->dispose()->call('scan', $code)->assertReturned(true);
 
         foreach ([$this->mall, $this->bank, $this->library] as $location) {
             $this->assertCounts([1, 0, 1], $location);
@@ -340,18 +361,19 @@ class LeftoverTagsTest extends TestCase
     {
         $codes = $this->printAngel($this->mall, 3)->forgottenAngel->tags->pluck('tag_code');
 
-        $this->disposeAt($this->mall)
+        $this->dispose()
             ->call('scan', $codes[0])->assertReturned(true)
-            ->assertSet('lastResult', 'Forgotten Angel, Puzzle: not taken. Dispose of it.');
+            ->assertSet('lastResult', 'Forgotten Angel, Puzzle, from Mall: not taken. Dispose of it.');
         $this->assertCounts([3, 0, 1], $this->mall, angels: true);
 
-        $page = $this->relocate($this->mall, $this->bank)
+        $page = $this->relocateTo($this->bank)
             ->call('scan', $codes[1])->assertReturned(true)
             ->call('scan', $codes[2])->assertReturned(true);
         $this->assertCounts([3, 0, 3], $this->mall, angels: true);
         $this->assertCounts([2, 0, 0], $this->bank, angels: true);
         $this->assertCounts(null, $this->mall);
-        $this->relocate($this->bank, $this->mall)->call('scan', $codes[1])->assertReturned(false)->assertSee('It was at Mall before');
+        $this->travel(1)->days();
+        $this->relocateTo($this->mall)->call('scan', $codes[1])->assertReturned(false)->assertSee('It was at Mall before');
 
         // Received at its new location.
         Livewire::test(ReceiveDonations::class)->call('lookUp', $codes[1])->call('complete')->assertSet('code', '');
@@ -361,7 +383,7 @@ class LeftoverTagsTest extends TestCase
         $this->assertCounts([3, 0, 2], $this->mall, angels: true);
         $this->assertCounts([1, 1, 0], $this->bank, angels: true);
 
-        $this->disposeAt($this->mall)->call('scan', $codes[0])->call('undo');
+        $this->dispose()->call('scan', $codes[0])->call('undo');
         $this->assertCounts([3, 0, 1], $this->mall, angels: true);
 
         // Taking back the last one leaves no empty line in the print log.
@@ -376,13 +398,15 @@ class LeftoverTagsTest extends TestCase
     {
         $this->print($this->mall, $this->wish());
 
-        $page = Livewire::test(LeftoverTags::class)->set('locationId', $this->mall->id)
-            ->assertSee('not known until this location is finished')
-            ->callAction('finish')
-            ->assertSee(['Mall (finished)', 'Marked Dec 10, 10:00 AM, by Sam Staff']);
+        $mall = ['location' => $this->mall->id];
+        $page = Livewire::test(LeftoverTags::class)
+            ->assertSee('1 sent, 0 came back')
+            ->assertDontSee('1 taken')
+            ->callAction('finish', arguments: $mall)
+            ->assertSee(['1 taken', 'Finished Dec 10, 10:00 AM, by Sam Staff']);
         $this->assertNotNull($this->year->finishOf($this->mall));
 
-        $page->callAction('reopen');
+        $page->callAction('reopen', arguments: $mall);
         $this->assertNull($this->year->finishOf($this->mall));
 
         foreach ([fn () => $this->print($this->mall, $this->wish()), fn () => $this->printAngel($this->mall)] as $print) {
@@ -393,7 +417,7 @@ class LeftoverTagsTest extends TestCase
 
         // Also when it was taken off the year's list after the tags went out.
         $this->year->locations()->detach($this->mall);
-        $page->callAction('finish');
+        $page->callAction('finish', arguments: $mall);
         $this->assertNotNull($this->year->finishOf($this->mall));
     }
 

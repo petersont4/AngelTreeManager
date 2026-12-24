@@ -72,7 +72,7 @@ class Homepage extends Page
             [$canPrint, 'Print gift tags', 'Choose a location and how many', Heroicon::OutlinedTag, TagResource::getUrl(parameters: ['action' => 'printPendingTags'])],
             [$canPrint, 'Print Forgotten Angel tags', 'For spare gifts, to use where something is missing', Heroicon::OutlinedSparkles, ForgottenAngelResource::getUrl(parameters: ['action' => 'printForgottenAngels'])],
             [ReceiveDonations::canAccess(), 'Receive donations', 'Scan the tags on gifts that come back', Heroicon::OutlinedGift, ReceiveDonations::getUrl()],
-            [LeftoverTags::canAccess(), 'Leftover tags', 'Scan the tags nobody took, when a location is finished', Heroicon::OutlinedArchiveBox, LeftoverTags::getUrl()],
+            [LeftoverTags::canAccess(), 'Leftover tags', 'Relocate or dispose of the tags nobody took', Heroicon::OutlinedArchiveBox, LeftoverTags::getUrl()],
             [$canPrint && $user->can('viewAny', Household::class), 'Print bag tags', 'For every bag that has none yet', Heroicon::OutlinedPrinter, HouseholdResource::getUrl(parameters: ['action' => 'printNewBagTags'])],
             [BagReady::canAccess(), 'Bag ready', 'Scan a bag tag once the bag is packed', Heroicon::OutlinedShoppingBag, BagReady::getUrl()],
             [CheckIn::canAccess(), 'Check-in', 'Scan appointment cards and call the next number', Heroicon::OutlinedClipboardDocumentCheck, CheckIn::getUrl()],
