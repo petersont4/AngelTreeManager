@@ -240,7 +240,7 @@ class SortListsTest extends TestCase
         $doll->moveCopy($doll->printRuns->first(), $bank, $this->admin);
         [$ball, $art, $doll] = array_map(fn (Wish $wish) => $wish->steps()->sole(), [$ball, $art, $doll]);
 
-        $list = Livewire::test(LeftoverTags::class)->set('locationId', $mall->id)->assertCanSeeTableRecords([$doll, $art, $ball], inOrder: true);
+        $list = Livewire::test(LeftoverTags::class)->assertCanSeeTableRecords([$doll, $art, $ball], inOrder: true);
         $this->assertSorts($list, 'wish.child.full_number', [$ball, $art, $doll]);
         $this->assertSorts($list, 'wish.description', [$art, $ball, $doll]);
         $this->assertSorts($list, 'outcome', [$art, $doll, $ball]);
