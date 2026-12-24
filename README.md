@@ -7,7 +7,7 @@ gift tags, tag tracking and pickup day.
 setup, household registration with automatic pickup times, gift tags, "Forgotten Angel"
 tags for spare gifts and bag tags with a print log, receiving donations and marking bags ready by scanning, a list of the tags
 that are not returned, scanning the tags left over at a location, checking households in and calling them up on pickup day, gift
-cards with a signature, and a display for the warehouse.
+cards with a signature, a display for the warehouse, and a season report with charts.
 
 Built with [Laravel](https://laravel.com/docs) and
 [Filament](https://filamentphp.com/docs). Each organization runs its own copy.

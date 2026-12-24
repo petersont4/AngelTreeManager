@@ -20,6 +20,7 @@ enum Permission: string
     case ViewWarehouseDisplay = 'warehouse-display.view';
     case ViewWaitingRoomDisplay = 'waiting-room-display.view';
     case ManageWaitingRoomVideos = 'waiting-room-videos.manage';
+    case ViewSeasonReport = 'season-report.view';
     case ViewProgramYears = 'program-years.view';
     case ManageProgramYears = 'program-years.manage';
     case ViewLocations = 'locations.view';
@@ -39,6 +40,7 @@ enum Permission: string
             self::ViewWarehouseDisplay => 'See the warehouse display',
             self::ViewWaitingRoomDisplay => 'See the waiting room display',
             self::ManageWaitingRoomVideos => 'Change the waiting room videos',
+            self::ViewSeasonReport => 'See the season report',
             self::ViewProgramYears => 'See program years',
             self::ManageProgramYears => 'Set up and change program years',
             self::ViewLocations => 'See locations',
@@ -60,6 +62,7 @@ enum Permission: string
             self::ViewWarehouseDisplay => 'Open the pickup day screen with the numbers of the bags to get. It shows no names.',
             self::ViewWaitingRoomDisplay => 'Open the pickup day screen with the names and numbers of the households that have been called.',
             self::ManageWaitingRoomVideos => 'Upload, order and delete the videos that play on the waiting room display.',
+            self::ViewSeasonReport => 'See how many households were served and how many tags came back, for every year. Shows totals only, no names.',
             self::ViewProgramYears => 'Look at the deadlines, pickup days and locations for each year.',
             self::ManageProgramYears => 'Run the new year setup and edit its dates.',
             self::ViewLocations => 'Look at store addresses and contacts.',

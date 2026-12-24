@@ -37,6 +37,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 Permission::RunPickup,
                 Permission::ViewWarehouseDisplay,
                 Permission::ViewWaitingRoomDisplay,
+                Permission::ViewSeasonReport,
                 Permission::ViewProgramYears,
                 Permission::ViewLocations,
                 Permission::ManageLocations,
