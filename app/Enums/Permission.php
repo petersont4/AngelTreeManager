@@ -56,7 +56,7 @@ enum Permission: string
             self::ManageHouseholds => 'Interview households, and edit this year\'s registrations.',
             self::ViewTags => 'Look at tags and the print log. Tags show no names.',
             self::PrintTags => 'Print and reprint tags, choose where they go, and set the paper measurements. Bag tags also need access to households.',
-            self::ReceiveDonations => 'Scan gift tags as gifts come back, and mark them complete or needing a reprint. Shows no names.',
+            self::ReceiveDonations => 'Scan gift tags as gifts come back, and mark them complete or needing a reprint. Scan the tags left over at a location. Shows no names.',
             self::MarkBagsReady => 'Scan bag tags, see which gifts are missing, and confirm substitutes. Shows wishes, but no names.',
             self::RunPickup => 'Check households in when they arrive, call them up, check their ID, give gift cards, and mark bags as picked up. This shows names, phone numbers, appointment times and household sizes, but not the rest of the registration.',
             self::ViewWarehouseDisplay => 'Open the pickup day screen with the numbers of the bags to get. It shows no names.',

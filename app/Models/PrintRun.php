@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Barcode;
 use Database\Factories\PrintRunFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  *
  * So do Forgotten Angel tags, for spare gifts: the same tag, in as many copies as needed. Their
  * codes start with FA.
+ *
+ * Leftover tags that move to another location get a run there too, without being printed. The code stays
+ * the same, because it is the same paper. See forMove().
  *
  * A run that was started by mistake is cancelled, not deleted.
  */
@@ -60,6 +64,21 @@ class PrintRun extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /**
+     * The location where these tags were left over, when they were moved instead of printed.
+     *
+     * @return BelongsTo<Location, $this>
+     */
+    public function movedFrom(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'moved_from_id');
+    }
+
+    public function isMove(): bool
+    {
+        return $this->moved_from_id !== null;
     }
 
     /** @return BelongsTo<User, $this> */
@@ -158,6 +177,9 @@ class PrintRun extends Model
                 'printed_details' => json_encode($wish->tagDetails()),
             ]]));
 
+            // More tags are out there now.
+            $year->reopenLocation($location);
+
             return $run;
         });
     }
@@ -180,8 +202,62 @@ class PrintRun extends Model
                 array_map(fn () => ['tag_code' => Barcode::newCode(ForgottenAngelTag::CODE_PREFIX)], range(1, $copies)),
             );
 
+            // More tags are out there now.
+            $year->reopenLocation($location);
+
             return $run;
         });
+    }
+
+    /**
+     * The run to add a leftover tag to when it moves to another location. Tags that one person moves between
+     * the same two locations on one day share a run, so the print log doesn't get a line for every scan.
+     *
+     * @param  self  $copy  The copy that was left over.
+     * @param  ForgottenAngel|null  $angel  What it says, when it is a Forgotten Angel tag. All tags in such a run say the same.
+     */
+    public static function forMove(self $copy, Location $to, User $user, ?ForgottenAngel $angel = null): self
+    {
+        $says = $angel?->only(['gender', 'age', 'wish']);
+
+        $run = self::query()
+            ->where([
+                'program_year_id' => $copy->program_year_id,
+                'location_id' => $to->id,
+                'moved_from_id' => $copy->location_id,
+                'user_id' => $user->id,
+            ])
+            // The newest run of a tag is where it is now, so it has to be a later one.
+            ->where('id', '>', $copy->id)
+            ->where('created_at', '>=', today())
+            ->when(
+                $says,
+                fn (Builder $query) => $query->whereHas('forgottenAngel', fn (Builder $query) => $query->where($says)),
+                fn (Builder $query) => $query->whereDoesntHave('forgottenAngel'),
+            )
+            ->first();
+
+        if ($run === null) {
+            $run = new self(['program_year_id' => $copy->program_year_id, 'location_id' => $to->id, 'user_id' => $user->id]);
+            $run->forceFill(['moved_from_id' => $copy->location_id])->save();
+
+            if ($says) {
+                $run->forgottenAngel()->create($says);
+            }
+        }
+
+        $run->programYear->reopenLocation($to);
+
+        return $run;
+    }
+
+    /** When the last tag of a move is taken back, nothing is left to record. */
+    public function deleteEmptyMove(): void
+    {
+        if ($this->isMove() && $this->wishes()->doesntExist() && $this->forgottenAngelTags()->doesntExist()) {
+            $this->forgottenAngel()->delete();
+            $this->delete();
+        }
     }
 
     /**

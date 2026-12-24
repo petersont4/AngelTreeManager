@@ -138,7 +138,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 
 | Folder | What is in it |
 | --- | --- |
-| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Household`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `ForgottenAngel` (tags for spare gifts), `ForgottenAngelTag` (one copy of them), `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `StreetAddress`, `User`, `Role` |
+| `app/Models` | The data: `ProgramYear`, `PickupDay`, `Household`, `Child`, `Note`, `PaperForm`, `Wish` (each one is a tag), `PrintRun`, `ForgottenAngel` (tags for spare gifts), `ForgottenAngelTag` (one copy of them), `TagStep`, `TagLayout`, `HouseholdMember`, `GiftCardAmount`, `GiftCard`, `SiteSetting`, `WaitingRoomVideo`, `Location`, `LocationYear` (a location in one year), `StreetAddress`, `User`, `Role` |
 | `app/Enums/Permission.php` | The list of permissions |
 | `app/Enums/ColorScheme.php` | The colors people can choose from. `resources/views/theme.blade.php` has the styles that go with them |
 | `app/Enums/TagStepType.php` | What can happen to a tag after it is printed |

@@ -39,7 +39,7 @@ class ForgottenAngelsStillOut extends TableWidget
             ->heading('Forgotten Angel tags')
             ->query(fn () => self::query()
                 ->with('printRun.location')
-                ->withCount(['tags', 'tags as out_count' => fn (Builder $query) => $query->whereNull('received_at')]))
+                ->withCount(['tags', 'tags as out_count' => fn (Builder $query) => $query->stillOut()]))
             ->defaultSort('id')
             ->defaultGroup(fn () => $this->isGrouped
                 ? Group::make('location')
@@ -76,7 +76,7 @@ class ForgottenAngelsStillOut extends TableWidget
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('out_count', $direction))
                     ->state(fn (ForgottenAngel $record) => "{$record->out_count} of {$record->tags_count}"),
                 TextColumn::make('created_at')
-                    ->label('Printed')
+                    ->label('Sent out')
                     ->sortable()
                     ->dateTime('M j, Y')
                     ->wrap()

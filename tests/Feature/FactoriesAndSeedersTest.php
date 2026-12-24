@@ -22,6 +22,7 @@ use App\Models\TagStep;
 use App\Models\User;
 use App\Models\WaitingRoomVideo;
 use App\Models\Wish;
+use App\Support\TagCounts;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -111,7 +112,13 @@ class FactoriesAndSeedersTest extends TestCase
         $this->assertGreaterThan(0, $wishes()->substituted()->count());
         $this->assertGreaterThan(0, $wishes()->has('printRuns', '>=', 2)->count());
 
-        $this->assertSame(4, ForgottenAngel::query()->forYear($year)->stillOut()->count());
+        // Four locations are finished, and the leftover tags of the first one moved.
+        $this->assertSame(4, $year->locations()->wherePivotNotNull('finished_at')->count());
+        $this->assertCount(5, TagCounts::giftTags($year)->filter(fn (TagCounts $counts) => $counts->notTaken > 0));
+        $this->assertCount(3, TagCounts::forgottenAngelTags($year)->filter(fn (TagCounts $counts) => $counts->notTaken > 0));
+        $this->assertSame(1, PrintRun::query()->whereNotNull('moved_from_id')->has('wishes')->count());
+
+        $this->assertSame(5, ForgottenAngel::query()->forYear($year)->stillOut()->count());
         $this->assertSame(16, ForgottenAngelTag::query()->whereNotNull('received_at')->count());
 
         // One household at the gift card spot, and one up next.

@@ -52,7 +52,14 @@
                                 <x-filament::button color="gray" wire:click="undo" wire:confirm="Mark this gift as not received?">That was a mistake, undo it</x-filament::button>
                             </div>
                         @else
-                            @if ($angel->printRun->isCancelled())
+                            @if ($isNotTaken)
+                                <x-filament::callout
+                                    color="warning"
+                                    icon="heroicon-o-exclamation-triangle"
+                                    heading="This tag was scanned as left over"
+                                    description="If the gift is here, receive it. The tag then counts as taken."
+                                />
+                            @elseif ($angel->printRun->isCancelled())
                                 <x-filament::callout
                                     color="warning"
                                     icon="heroicon-o-exclamation-triangle"
@@ -108,6 +115,13 @@
                                     icon="heroicon-o-exclamation-triangle"
                                     heading="This tag was replaced"
                                     :description="'It was printed again on '.$when($newestCopy->created_at).' for '.$newestCopy->location->name.'. That tag may still be out, so another donor could buy this gift too.'"
+                                />
+                            @elseif ($isNotTaken)
+                                <x-filament::callout
+                                    color="warning"
+                                    icon="heroicon-o-exclamation-triangle"
+                                    heading="This tag was scanned as left over"
+                                    description="If the gift is here, mark it complete. The tag then counts as taken."
                                 />
                             @elseif ($needsReprint)
                                 <x-filament::callout
