@@ -20,11 +20,9 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Facades\FilamentColor;
-use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -66,18 +64,6 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 NavigationGroup::make('Site setup')
                     ->collapsed(),
-            ])
-            ->navigationItems([
-                NavigationItem::make('Warehouse display')
-                    ->icon(Heroicon::OutlinedTv)
-                    ->sort(100)
-                    ->url(fn () => route('filament.admin.warehouse-display'), shouldOpenInNewTab: true)
-                    ->visible(fn () => auth()->user()->can(Permission::ViewWarehouseDisplay->value)),
-                NavigationItem::make('Waiting room display')
-                    ->icon(Heroicon::OutlinedTv)
-                    ->sort(101)
-                    ->url(fn () => route('filament.admin.waiting-room-display'), shouldOpenInNewTab: true)
-                    ->visible(fn () => auth()->user()->can(Permission::ViewWaitingRoomDisplay->value)),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

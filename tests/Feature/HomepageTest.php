@@ -63,7 +63,7 @@ class HomepageTest extends TestCase
 
         $page = Livewire::test(Homepage::class)->assertSeeInOrder(self::BUTTONS);
 
-        preg_match_all('/<a href="([^"]+)" class="home-button/', $page->html(), $links);
+        preg_match_all('/<a href="([^"]+)" class="big-button/', $page->html(), $links);
         $this->assertCount(count(self::BUTTONS), $links[1]);
 
         foreach ($links[1] as $link) {
