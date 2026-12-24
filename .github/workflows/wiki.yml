@@ -1,0 +1,49 @@
+name: Wiki
+
+# Copies docs/wiki to the GitHub Wiki. Change the pages there, because this replaces
+# everything in the Wiki, including edits made on the Wiki itself.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/wiki/**
+      - .github/workflows/wiki.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: wiki
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Wiki is a git repository of its own. It exists once its first page is saved on GitHub.
+      - name: Download the Wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git clone "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+
+      # Links to other pages end in .md so that they also work in this repository. The Wiki needs them without it.
+      - name: Copy the pages
+        run: |
+          find "$RUNNER_TEMP/wiki" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -r {} +
+          cp -r docs/wiki/. "$RUNNER_TEMP/wiki/"
+          sed -i -E 's/\]\(([A-Za-z0-9-]+)\.md(#[^)]*)?\)/](\1\2)/g' "$RUNNER_TEMP"/wiki/*.md
+
+      - name: Save the changes
+        working-directory: ${{ runner.temp }}/wiki
+        run: |
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The Wiki is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --message "Copy docs/wiki from ${GITHUB_SHA::7}"
+          git push
