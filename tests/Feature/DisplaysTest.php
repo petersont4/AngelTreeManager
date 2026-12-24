@@ -43,7 +43,7 @@ class DisplaysTest extends TestCase
 
         $page = $this->get('/displays')->assertOk();
 
-        preg_match_all('/<a href="([^"]+)" class="big-button" target="_blank"/', $page->getContent(), $links);
+        preg_match_all('/<a href="([^"]+)" class="big-button">/', $page->getContent(), $links);
         $this->assertSame(array_map(url(...), $urls), $links[1]);
 
         foreach ($urls as $url) {

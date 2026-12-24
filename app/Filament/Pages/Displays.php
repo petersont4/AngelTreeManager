@@ -15,7 +15,7 @@ class Displays extends Page
     /** Below the daily work, above "Site setup". */
     protected static ?int $navigationSort = 100;
 
-    protected ?string $subheading = 'Choose the display to show on this screen. It opens in a new tab.';
+    protected ?string $subheading = 'Choose the display to show on this screen.';
 
     protected string $view = 'displays';
 
