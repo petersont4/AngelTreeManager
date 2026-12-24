@@ -14,6 +14,10 @@ Built with [Laravel](https://laravel.com/docs) and
 
 ## Run it on a server
 
+**The [setup guide](https://github.com/petersont4/AngelTreeManager/wiki) goes through every
+step, and needs no experience with servers.** Below is the short version, for people
+who already know Linux and Docker.
+
 You need Docker with the Compose plugin, and git.
 
 ```sh
@@ -42,74 +46,10 @@ The database lives in the `db-data` Docker volume. To back it up:
 docker compose exec db pg_dump -U angeltree angeltree > backup.sql
 ```
 
-### Address suggestions
-
-While somebody types an address, the site can suggest matching ones. It searches
-a copy of your area's addresses in its own database, so nothing that is typed
-leaves your server. Typing the whole address by hand always works.
-
-Set `ADDRESS_ZIP_CODES` in `.env` to the first digits of your zip codes, then run:
-
-```sh
-docker compose up -d
-docker compose exec app php artisan app:load-addresses
-```
-
-Run the second command again once a year to pick up new homes. It replaces the
-old list, and keeps it if anything goes wrong. The addresses are a free download
-from [Overture Maps](https://docs.overturemaps.org/attribution/#addresses), and
-some parts of the country are more complete than others.
-
-### Set up the warehouse display
-
-On pickup day, this screen shows the numbers of the bags to get. Create a user
-with a permission level that only has "See the warehouse display", so the screen
-can't open anything else. On the TV's computer, log in with "Remember me"
-checked, which opens the display, and click "Full screen". To log it out, go to
-`/dashboard`. Over HTTPS the page also keeps the screen from going to sleep; otherwise,
-turn sleep off on that computer.
-
-### Set up the waiting room display
-
-This screen plays your videos, with the households that have been called in a strip
-beside them. Set it up the same way, with a second user whose permission level only
-has "See the waiting room display". Clicking "Full screen" also turns the sound on.
-
-Upload the videos under "Waiting room videos" in the menu: MP4 (H.264) or WebM files,
-up to 2 GB each. If your reverse proxy limits the size of uploads, raise that limit.
-The TV downloads each
-video once and keeps it, which needs HTTPS and enough free space on that computer;
-otherwise it plays them from the server each time. The files are in the `uploads` Docker volume. Anyone who has the long, random address
-of a video can open it without logging in.
-
-## Try it with made-up data
-
-This fills a test site with a whole program in the middle of its pickup day: 500
-households with 2,000 children, 10 locations, printed and returned tags, and households
-that are waiting, called up and picked up.
-
-```sh
-docker compose exec app php artisan migrate:fresh --seeder=DemoSeeder
-```
-
-**It first deletes everything in the database, including all accounts, the
-addresses for the suggestions and the list of waiting room videos.** It asks you to
-confirm. Afterwards, run `app:load-addresses` again if you want address suggestions,
-and upload the videos again.
-
-The accounts are `admin`, `staff`, `volunteer`, `warehouse` and `waitingroom`, and
-each password is the same as the username. **Never do this on a site with real
-households, or on one that people can reach from the internet.**
-
-Pickup is on the day you run it, around that time. On another day, run it again to
-have households waiting.
-
-To go back to an empty site, run the two commands below:
-
-```sh
-docker compose exec app php artisan migrate:fresh --seed
-docker compose exec app php artisan app:create-administrator
-```
+The guide also has pages about [address suggestions](https://github.com/petersont4/AngelTreeManager/wiki/Address-Suggestions),
+[the displays](https://github.com/petersont4/AngelTreeManager/wiki/Set-Up-the-Displays),
+[made-up data to try it with](https://github.com/petersont4/AngelTreeManager/wiki/Try-It-With-Made-Up-Data) and
+[restoring a backup](https://github.com/petersont4/AngelTreeManager/wiki/Updates-and-Backups).
 
 ## Work on the code
 
@@ -155,6 +95,7 @@ Run the tests with `php artisan test`, and tidy the code style with
 | `database/factories` | Make made-up records, for the tests and the demo data |
 | `database/seeders` | The starting permission levels, and the demo data |
 | `tests/Feature` | The tests |
+| `docs/wiki` | The setup guide. GitHub copies it to the Wiki when it changes on `main`, so edit it here and not on the Wiki |
 
 ## Version numbers
 
