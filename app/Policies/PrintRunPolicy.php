@@ -25,11 +25,12 @@ class PrintRunPolicy
         return $user->can(Permission::PrintTags->value) && ProgramYear::current() !== null;
     }
 
-    /** Open the sheets, or cancel the run. Earlier years are history, and bag tags show the guardian's name. */
+    /** Open the sheets, or cancel the run. Moved tags have no sheets, and are taken back on the Leftover tags page. Earlier years are history, and bag tags show the guardian's name. */
     public function update(User $user, PrintRun $run): bool
     {
         return $user->can(Permission::PrintTags->value)
             && ! $run->isCancelled()
+            && ! $run->isMove()
             && $run->programYear->is_current
             && (! $run->isForBags() || $user->can('viewAny', Household::class));
     }

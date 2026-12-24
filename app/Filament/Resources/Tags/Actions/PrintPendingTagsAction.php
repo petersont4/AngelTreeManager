@@ -62,6 +62,12 @@ class PrintPendingTagsAction
             ->label('Where are they going?')
             ->validationAttribute('location')
             ->options(fn () => ProgramYear::current()?->tagLocations()->pluck('name', 'locations.id') ?? [])
+            ->helperText(function (Get $get) {
+                $year = ProgramYear::current();
+                $location = $year?->tagLocations()->find($get('location_id'));
+
+                return $location && $year->finishOf($location) ? 'This location was marked finished. Sending tags there opens it again.' : null;
+            })
             ->required()
             ->live();
     }

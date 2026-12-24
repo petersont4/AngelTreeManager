@@ -96,6 +96,7 @@ class DemoSeeder extends Seeder
             $this->returnTags();
             $this->addForgottenAngels();
             $this->changeHouseholds();
+            $this->collectLeftoverTags();
             $this->fillBags();
             $this->runPickupDay();
         });
@@ -433,6 +434,34 @@ class DemoSeeder extends Seeder
             )));
 
         Auth::forgetUser();
+    }
+
+    /** Staff scanned the tags that nobody took. Four locations are finished, and they are busy with the fifth. The first one's tags moved. */
+    private function collectLeftoverTags(): void
+    {
+        $locations = $this->year->tagLocations()->get();
+
+        foreach ($locations->take(5) as $index => $location) {
+            $out = Wish::query()->with(['printRuns', 'steps'])->forYear($this->year)->stillOutAt($location)->orderBy('id')->get();
+
+            // Each location has its own share of leftover tags, or the chart would be all the same.
+            $leftOver = $out->take(intdiv($out->count() * ($index + 1), 6));
+
+            Carbon::withTestNow($this->daysAgo(2, 9 + $index), fn () => $leftOver->each(fn (Wish $wish) => $index === 0
+                ? $wish->moveCopy($wish->printRuns->first(), $locations[6], $this->staff)
+                : $wish->addStep(TagStepType::NotTaken, $wish->printRuns->first(), $this->staff)));
+
+            ForgottenAngelTag::query()
+                ->stillOut()
+                ->whereRelation('forgottenAngel.printRun', 'location_id', $location->id)
+                ->limit(1)
+                ->get()
+                ->each(fn (ForgottenAngelTag $tag) => $this->at(2, fn () => $index === 0 ? $tag->move($locations[6], $this->staff) : $tag->markNotTaken($this->staff)));
+
+            if ($index < 4) {
+                Carbon::withTestNow($this->daysAgo(2, 17), fn () => $this->year->finishLocation($location, $this->staff));
+            }
+        }
     }
 
     private function fillBags(): void

@@ -205,10 +205,106 @@ class Wish extends Model
             : null;
     }
 
+    /** Who scanned this printed copy as left over, and when. Null when it wasn't, or when its gift came back after all. */
+    public function notTakenStep(PrintRun $copy): ?TagStep
+    {
+        $steps = $this->steps->where('print_run_id', $copy->id);
+
+        return $steps->contains('step', TagStepType::Received) ? null : $steps->firstWhere('step', TagStepType::NotTaken);
+    }
+
+    /** True when the tag is not out anymore, because its newest copy was left over. The gift is still missing. */
+    public function isNotTaken(): bool
+    {
+        $newest = $this->printRuns->first();
+
+        return $newest !== null && $this->receivedStep() === null && $this->notTakenStep($newest) !== null;
+    }
+
+    /** Where this copy went after it was left over: the same paper, at its next location. Null when it was disposed of. */
+    public function moveOf(PrintRun $copy): ?PrintRun
+    {
+        return $this->printRuns->last(fn (PrintRun $run) => $run->isMove()
+            && $run->id > $copy->id
+            && $run->pivot->tag_code === $copy->pivot->tag_code);
+    }
+
+    /** Why this leftover copy can't be put out at another location, or null when it can. */
+    public function whyNotMovable(PrintRun $copy, Location $to): ?string
+    {
+        return match (true) {
+            ! $copy->is($this->printRuns->first()) => 'It was replaced by a newer tag, so it must not be put out again.',
+            $this->receivedStep() !== null => 'Its gift already came back, with another copy of this tag.',
+            $this->isSubstituted() => 'Something else is already in the bag for this wish.',
+            $this->needsReprintStep() !== null => 'It is waiting to be printed again, with a new barcode.',
+            $this->isOutdated() => 'The child\'s details changed after it was printed, so it has to be printed again.',
+            $this->printRuns->contains('location_id', $to->id) => "It was at {$to->name} before, and a tag doesn't go back to the same location.",
+            default => null,
+        };
+    }
+
+    /**
+     * Put a leftover copy out at another location. It is the same paper with the same barcode. It counts as
+     * not taken where it was, and as sent to the new location.
+     *
+     * @return bool False when it can't be moved, or when someone else already scanned it.
+     */
+    public function moveCopy(PrintRun $copy, Location $to, User $user): bool
+    {
+        return DB::transaction(function () use ($copy, $to, $user) {
+            // Lock the row, so two people scanning the same tag cannot both move it.
+            self::query()->lockForUpdate()->findOrFail($this->id);
+            $this->unsetRelation('steps')->unsetRelation('printRuns');
+
+            if ($this->whyNotMovable($copy, $to) !== null || ! $this->addStep(TagStepType::NotTaken, $copy, $user)) {
+                return false;
+            }
+
+            $this->allPrintRuns()->attach(PrintRun::forMove($copy, $to, $user), [
+                'tag_code' => $copy->pivot->tag_code,
+                'printed_details' => $copy->pivot->printed_details,
+                'accepted_details' => $copy->pivot->accepted_details,
+            ]);
+            $this->unsetRelation('printRuns')->unsetRelation('allPrintRuns');
+
+            return true;
+        });
+    }
+
+    /**
+     * Take back that a copy was left over. If it was moved, it is back at the location it came from.
+     *
+     * @return bool False when something happened to the tag since it was moved.
+     */
+    public function cancelNotTaken(PrintRun $copy): bool
+    {
+        return DB::transaction(function () use ($copy) {
+            self::query()->lockForUpdate()->findOrFail($this->id);
+            $this->unsetRelation('steps')->unsetRelation('printRuns');
+
+            $move = $this->moveOf($copy);
+
+            if ($move !== null) {
+                if (! $move->is($this->printRuns->first()) || $this->steps->contains('print_run_id', $move->id)) {
+                    return false;
+                }
+
+                $move->wishes()->detach($this->id);
+                $move->deleteEmptyMove();
+            }
+
+            $this->steps()->where('print_run_id', $copy->id)->where('step', TagStepType::NotTaken)->update(['cancelled_at' => now()]);
+            $this->unsetRelation('steps')->unsetRelation('printRuns')->unsetRelation('allPrintRuns');
+
+            return true;
+        });
+    }
+
     /**
      * Save a step for the copy of this tag that was scanned.
      *
      * @return bool False when nothing was saved, because the gift is already received or the copy already has this step.
+     *              A copy can still be left over when its gift came back with another copy.
      */
     public function addStep(TagStepType $type, PrintRun $copy, User $user): bool
     {
@@ -217,7 +313,10 @@ class Wish extends Model
             self::query()->lockForUpdate()->findOrFail($this->id);
             $this->unsetRelation('steps');
 
-            if ($this->receivedStep() !== null || $this->steps->where('print_run_id', $copy->id)->contains('step', $type)) {
+            $received = $this->receivedStep();
+            $isDone = $received !== null && ($type !== TagStepType::NotTaken || $received->print_run_id === $copy->id);
+
+            if ($isDone || $this->steps->where('print_run_id', $copy->id)->contains('step', $type)) {
                 return false;
             }
 
@@ -274,13 +373,7 @@ class Wish extends Model
             ->whereNot(fn (Builder $query) => $query->received())
             ->whereHas('steps', fn (Builder $query) => $query
                 ->whereIn('step', $type ? [$type] : TagStepType::reprints())
-                ->where('print_run_id', '=', PrintRun::query()
-                    ->select('print_runs.id')
-                    ->join('print_run_wish', 'print_run_wish.print_run_id', '=', 'print_runs.id')
-                    ->whereColumn('print_run_wish.wish_id', 'tag_steps.wish_id')
-                    ->whereNull('print_runs.cancelled_at')
-                    ->latest('print_runs.id')
-                    ->limit(1)));
+                ->where('print_run_id', '=', TagStep::newestPrinting()));
     }
 
     /**
@@ -380,7 +473,7 @@ class Wish extends Model
     }
 
     /**
-     * Tags that are still out: printed, and neither received, waiting for a reprint, nor substituted.
+     * Tags that are still out: printed, and neither received, waiting for a reprint, substituted, nor left over.
      *
      * @param  Builder<self>  $query
      */
@@ -390,7 +483,22 @@ class Wish extends Model
             ->whereHas('printRuns')
             ->notSubstituted()
             ->whereNot(fn (Builder $query) => $query->received())
-            ->whereNot(fn (Builder $query) => $query->needsReprint());
+            ->whereNot(fn (Builder $query) => $query->needsReprint())
+            ->whereNot(fn (Builder $query) => $query->notTaken());
+    }
+
+    /**
+     * Tags whose newest copy was left over at its location, and whose gift did not come back. See isNotTaken().
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNotTaken(Builder $query): void
+    {
+        $query
+            ->whereNot(fn (Builder $query) => $query->received())
+            ->whereHas('steps', fn (Builder $query) => $query
+                ->where('step', TagStepType::NotTaken)
+                ->where('print_run_id', '=', TagStep::newestPrinting()));
     }
 
     /**
@@ -433,7 +541,7 @@ class Wish extends Model
     }
 
     /**
-     * By the words in the Status column of the Tags page: the kinds of reprints, then returned, then tags without a status.
+     * By the words in the Status column of the Tags page: the kinds of reprints, then not taken, then returned, then tags without a status.
      *
      * @param  Builder<self>  $query
      */
@@ -441,10 +549,11 @@ class Wish extends Model
     {
         // The first one that fits a tag counts. The numbers are the order of the words.
         $statuses = [
-            [4, self::query()->received()],
+            [5, self::query()->received()],
             [2, self::query()->needsReprint(TagStepType::NeedsReprint)],
             [3, self::query()->needsReprint()],
             [1, self::query()->outdated()],
+            [4, self::query()->notTaken()],
         ];
 
         $cases = '';
@@ -456,7 +565,7 @@ class Wish extends Model
             $bindings = [...$bindings, ...$wishes->getBindings()];
         }
 
-        $query->orderByRaw("case{$cases} else 5 end ".($direction === 'desc' ? 'desc' : 'asc'), $bindings);
+        $query->orderByRaw("case{$cases} else 6 end ".($direction === 'desc' ? 'desc' : 'asc'), $bindings);
     }
 
     /**
@@ -485,7 +594,8 @@ class Wish extends Model
         $query
             ->atLocation($location)
             ->whereNot(fn (Builder $query) => $query->received())
-            ->whereNot(fn (Builder $query) => $query->needsReprint());
+            ->whereNot(fn (Builder $query) => $query->needsReprint())
+            ->whereNot(fn (Builder $query) => $query->notTaken());
     }
 
     /**

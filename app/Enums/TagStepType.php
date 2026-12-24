@@ -14,6 +14,9 @@ enum TagStepType: string
     /** Staff asked for a reprint of a tag that did not come back, such as a lost one. */
     case ReprintRequested = 'reprint_requested';
 
+    /** No donor took this copy: it was left over when the location was finished. */
+    case NotTaken = 'not_taken';
+
     /**
      * The steps that put a tag on the pile to print again.
      *

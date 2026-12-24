@@ -4,8 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\Permission;
 use App\Enums\TagStepType;
-use App\Models\ForgottenAngelTag;
-use App\Models\PrintRun;
+use App\Filament\Pages\Concerns\FindsGiftTags;
 use App\Models\ProgramYear;
 use App\Models\Wish;
 use App\Support\Barcode;
@@ -26,6 +25,8 @@ use Livewire\Attributes\Locked;
  */
 class ReceiveDonations extends Page
 {
+    use FindsGiftTags;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedGift;
 
     protected static ?int $navigationSort = 1;
@@ -142,50 +143,15 @@ class ReceiveDonations extends Page
             'problem' => $this->code !== '' && $wish === null && $forgottenAngelTag === null ? $this->explain() : null,
             'received' => $wish?->receivedStep(),
             'needsReprint' => $wish?->needsReprintStep(),
+            'isNotTaken' => $wish?->isNotTaken() ?? $forgottenAngelTag?->not_taken_at !== null,
             'copy' => $wish ? $this->copy($wish) : null,
             'newestCopy' => $wish?->printRuns->first(),
             'isNewestCopy' => $wish && $this->isNewestCopy($wish),
         ];
     }
 
-    /** The tag that was scanned, if it is one from the current year. */
-    private function wish(): ?Wish
-    {
-        $wish = $this->code === '' ? null : Wish::findByTagCode($this->code);
-
-        return $wish?->child->household->programYear->is_current ? $wish : null;
-    }
-
-    /** The Forgotten Angel tag that was scanned, if it is one from the current year. */
-    private function forgottenAngelTag(): ?ForgottenAngelTag
-    {
-        $tag = $this->code === '' ? null : ForgottenAngelTag::findByCode($this->code);
-
-        return $tag?->forgottenAngel->printRun->programYear->is_current ? $tag : null;
-    }
-
-    /** The printed copy of the tag that has the scanned code. */
-    private function copy(Wish $wish): PrintRun
-    {
-        return $wish->allPrintRuns->firstWhere('pivot.tag_code', $this->code);
-    }
-
     private function isNewestCopy(Wish $wish): bool
     {
         return $this->copy($wish)->is($wish->printRuns->first());
-    }
-
-    /** Why the code is not a gift tag that can be received. */
-    private function explain(): string
-    {
-        $year = Wish::findByTagCode($this->code)?->child->household->programYear->year
-            ?? ForgottenAngelTag::findByCode($this->code)?->forgottenAngel->printRun->programYear->year;
-
-        return match (true) {
-            $year !== null => "This gift tag is from {$year}, not from the current year.",
-            Str::startsWith($this->code, 'BAG') && strlen($this->code) === 11 => 'This is a household\'s bag tag, not a gift tag.',
-            Str::startsWith($this->code, ['APMT', 'FORM']) && strlen($this->code) === 12 => 'This is a household\'s appointment card, not a gift tag.',
-            default => 'This is not the code of a gift tag. If it was typed, check it against the tag.',
-        };
     }
 }

@@ -36,7 +36,7 @@ class PrintRunResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('programYear')->withCount(['wishes', 'households', 'forgottenAngelTags']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['programYear', 'movedFrom'])->withCount(['wishes', 'households', 'forgottenAngelTags']))
             ->defaultSort('id', 'desc')
             ->emptyStateHeading('Nothing printed yet')
             ->emptyStateDescription('Print gift tags from the Tags page and bag tags from the Households page. Each time is recorded here.')
@@ -64,9 +64,10 @@ class PrintRunResource extends Resource
                         Location::query()->selectRaw('lower(name)')->whereColumn('locations.id', 'print_runs.location_id'),
                         $direction,
                     ))
+                    ->description(fn (PrintRun $record) => $record->isMove() ? "Moved from {$record->movedFrom->name}" : null)
                     ->placeholder('-'),
                 TextColumn::make('user.name')
-                    ->label('Printed by')
+                    ->label('By')
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
                         User::query()->selectRaw('lower(name)')->whereColumn('users.id', 'print_runs.user_id'),
                         $direction,
@@ -74,8 +75,12 @@ class PrintRunResource extends Resource
                     ->visibleFrom('md'),
                 TextColumn::make('status')
                     ->badge()
-                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(DB::raw('case when cancelled_at is null then 1 else 0 end'), $direction))
-                    ->state(fn (PrintRun $record) => $record->isCancelled() ? 'Cancelled' : 'Printed')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(DB::raw('case when cancelled_at is not null then 0 when moved_from_id is not null then 1 else 2 end'), $direction))
+                    ->state(fn (PrintRun $record) => match (true) {
+                        $record->isCancelled() => 'Cancelled',
+                        $record->isMove() => 'Moved',
+                        default => 'Printed',
+                    })
                     ->color(fn (PrintRun $record) => $record->isCancelled() ? 'gray' : 'success'),
             ])
             ->filters([

@@ -58,9 +58,9 @@ class TagsTable
                     ->visibleFrom('lg'),
                 TextColumn::make('prints')
                     ->label('Printed')
-                    ->sortable(query: fn (Builder $query, string $direction) => $query->withCount('printRuns')->orderBy('print_runs_count', $direction))
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->withCount(['printRuns' => fn (Builder $query) => $query->whereNull('moved_from_id')])->orderBy('print_runs_count', $direction))
                     ->badge()
-                    ->state(fn (Wish $record) => match ($count = $record->printRuns->count()) {
+                    ->state(fn (Wish $record) => match ($count = $record->printRuns->whereNull('moved_from_id')->count()) {
                         0 => 'Not yet',
                         1 => 'Once',
                         default => "{$count} times",
@@ -83,11 +83,16 @@ class TagsTable
                         $record->needsReprintStep()?->step === TagStepType::ReprintRequested => 'Not back, needs reprinted',
                         $record->needsReprintStep() !== null => 'Needs reprinted',
                         $record->isOutdated() => 'Changed, needs reprinted',
+                        $record->isNotTaken() => 'Not taken',
                         default => null,
                     })
                     ->description(fn (Wish $record) => $record->reprintNote())
                     ->wrap()
-                    ->color(fn (string $state) => $state === 'Returned' ? 'success' : 'warning'),
+                    ->color(fn (string $state) => match ($state) {
+                        'Returned' => 'success',
+                        'Not taken' => 'gray',
+                        default => 'warning',
+                    }),
             ])
             ->filters([
                 SelectFilter::make('program_year_id')
@@ -109,10 +114,11 @@ class TagsTable
                         ->when($data['value'], fn (Builder $query, $id) => $query->atLocation((int) $id))),
                 SelectFilter::make('returned')
                     ->label('Status')
-                    ->options(['received' => 'Returned', 'needsReprint' => 'Needs reprinted'])
+                    ->options(['received' => 'Returned', 'needsReprint' => 'Needs reprinted', 'notTaken' => 'Not taken'])
                     ->query(fn (Builder $query, array $data) => match ($data['value']) {
                         'received' => $query->received(),
                         'needsReprint' => $query->toReprint(),
+                        'notTaken' => $query->notTaken(),
                         default => $query,
                     }),
             ])
@@ -129,8 +135,10 @@ class TagsTable
                         ->schema([
                             TextEntry::make('log')
                                 ->hiddenLabel()
-                                ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user'])->get()
-                                    ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: printed by {$run->user->name} for {$run->location->name}, code ".Barcode::readable($run->pivot->tag_code))
+                                ->state(fn (Wish $record) => $record->printRuns()->with(['location', 'user', 'movedFrom'])->get()
+                                    ->map(fn (PrintRun $run) => "{$run->created_at->format('M j, Y, g:i A')}: ".($run->isMove()
+                                        ? "moved by {$run->user->name} from {$run->movedFrom->name} to {$run->location->name}"
+                                        : "printed by {$run->user->name} for {$run->location->name}").', code '.Barcode::readable($run->pivot->tag_code))
                                     ->all())
                                 ->listWithLineBreaks(),
                         ])

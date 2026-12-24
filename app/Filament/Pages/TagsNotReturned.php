@@ -150,7 +150,7 @@ class TagsNotReturned extends Page implements HasTable
                     ->state(fn (Wish $record) => $this->printing($record)->location->name)
                     ->wrap(),
                 TextColumn::make('printed_at')
-                    ->label('Printed')
+                    ->label('Sent out')
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(Wish::newestPrinting('created_at'), $direction))
                     ->state(fn (Wish $record) => $this->printing($record)->created_at)
                     ->dateTime('M j, Y'),
@@ -240,7 +240,7 @@ class TagsNotReturned extends Page implements HasTable
     private function forgottenAngelCount(): int
     {
         return ForgottenAngelTag::query()
-            ->whereNull('received_at')
+            ->stillOut()
             ->whereHas('forgottenAngel', fn (Builder $query) => $query->stillOut()->forYear($this->year))
             ->count();
     }

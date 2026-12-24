@@ -23,7 +23,7 @@ class HomepageTest extends TestCase
 
     private const BUTTONS = [
         'Register household', 'Print appointment cards', 'Print gift tags', 'Print Forgotten Angel tags', 'Receive donations',
-        'Print bag tags', 'Bag ready', 'Check-in', 'Up next', 'Gift cards',
+        'Leftover tags', 'Print bag tags', 'Bag ready', 'Check-in', 'Up next', 'Gift cards',
     ];
 
     protected function setUp(): void
@@ -110,13 +110,13 @@ class HomepageTest extends TestCase
             'only looking' => [[Permission::ViewHouseholds, Permission::ViewTags], []],
             'tags' => [[Permission::PrintTags], ['Print gift tags', 'Print Forgotten Angel tags']],
             'tags and households' => [[Permission::PrintTags, Permission::ViewHouseholds], ['Print gift tags', 'Print Forgotten Angel tags', 'Print bag tags']],
-            'donations' => [[Permission::ReceiveDonations], ['Receive donations']],
+            'donations' => [[Permission::ReceiveDonations], ['Receive donations', 'Leftover tags']],
             'bags' => [[Permission::MarkBagsReady], ['Bag ready']],
             'pickup day' => [[Permission::RunPickup], ['Check-in', 'Up next', 'Gift cards']],
         ];
     }
 
-    public function test_volunteers_see_the_two_workflows_they_help_with(): void
+    public function test_volunteers_see_the_workflows_they_help_with(): void
     {
         $this->setUpYear();
         $this->actingAs(User::factory()->create()->assignRole('Volunteer'));
@@ -124,7 +124,7 @@ class HomepageTest extends TestCase
         $html = Livewire::test(Homepage::class)->html();
 
         preg_match_all('/<strong>([^<]+)<\/strong>/', $html, $buttons);
-        $this->assertSame(['Receive donations', 'Bag ready'], $buttons[1]);
+        $this->assertSame(['Receive donations', 'Leftover tags', 'Bag ready'], $buttons[1]);
     }
 
     public function test_people_with_nothing_to_start_are_pointed_to_the_menu(): void
