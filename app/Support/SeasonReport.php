@@ -9,15 +9,13 @@ use App\Models\Location;
 use App\Models\ProgramYear;
 use App\Models\Wish;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The numbers of one program year, for the season report.
  *
  * tags() counts every wish once, however often its tag was printed. The locations count printed
- * copies, because each copy hung in one place. So the locations can add up to more than tags().
+ * copies, because each copy hung in one place, and leftover tags that moved count at both places. So the locations can add up to more than tags().
  */
 class SeasonReport
 {
@@ -49,7 +47,7 @@ class SeasonReport
     }
 
     /** The tags that were printed. The newest copy says whether an unreturned one was taken. */
-    public function tags(): TagCounts
+    public function tags(): TagResults
     {
         $notTaken = $this->unreturned()->whereHas('steps', $this->isNewestCopyNotTaken(...))->count();
 
@@ -60,7 +58,7 @@ class SeasonReport
             ->pluck('location_id')
             ->partition(fn (int $location) => $this->finishedLocations()->contains($location));
 
-        return new TagCounts(
+        return new TagResults(
             returned: Wish::query()->forYear($this->year)->received()->count(),
             neverReturned: $finished->count(),
             notTaken: $notTaken,
@@ -77,61 +75,36 @@ class SeasonReport
     /**
      * The copies sent to each location, by its name.
      *
-     * @return Collection<string, TagCounts>
+     * @return Collection<string, TagResults>
      */
     public function locations(): Collection
     {
-        $step = fn (string $alias, TagStepType $type) => fn (JoinClause $join) => $join
-            ->on("{$alias}.wish_id", 'print_run_wish.wish_id')
-            ->on("{$alias}.print_run_id", 'print_run_wish.print_run_id')
-            ->where("{$alias}.step", $type->value)
-            ->whereNull("{$alias}.cancelled_at");
-
-        return $this->countByLocation(DB::table('print_run_wish')
-            ->join('print_runs', 'print_runs.id', '=', 'print_run_wish.print_run_id')
-            ->leftJoin('tag_steps as received', $step('received', TagStepType::Received))
-            ->leftJoin('tag_steps as not_taken', $step('not_taken', TagStepType::NotTaken))
-            // A cancelled printing was never put out, except when a gift came back with it.
-            ->where(fn ($query) => $query->whereNull('print_runs.cancelled_at')->orWhereNotNull('received.id'))
-            ->selectRaw('count(received.id) as returned')
-            ->selectRaw('sum(case when received.id is null and not_taken.id is not null then 1 else 0 end) as not_taken'));
+        return $this->byLocationName(TagCounts::giftTags($this->year));
     }
 
     /**
      * The same for Forgotten Angel tags. They are for no child, so tags() and locations() leave them out.
      *
-     * @return Collection<string, TagCounts>
+     * @return Collection<string, TagResults>
      */
     public function forgottenAngels(): Collection
     {
-        return $this->countByLocation(DB::table('forgotten_angel_tags')
-            ->join('forgotten_angels', 'forgotten_angels.id', '=', 'forgotten_angel_tags.forgotten_angel_id')
-            ->join('print_runs', 'print_runs.id', '=', 'forgotten_angels.print_run_id')
-            ->where(fn ($query) => $query->whereNull('print_runs.cancelled_at')->orWhereNotNull('received_at'))
-            ->selectRaw('count(received_at) as returned')
-            ->selectRaw('sum(case when received_at is null and not_taken_at is not null then 1 else 0 end) as not_taken'));
+        return $this->byLocationName(TagCounts::forgottenAngelTags($this->year));
     }
 
-    /** @return Collection<string, TagCounts> */
-    private function countByLocation(\Illuminate\Database\Query\Builder $copies): Collection
+    /**
+     * @param  Collection<int, TagCounts>  $counts  By location id.
+     * @return Collection<string, TagResults>
+     */
+    private function byLocationName(Collection $counts): Collection
     {
-        $counts = $copies
-            ->where('print_runs.program_year_id', $this->year->id)
-            ->groupBy('print_runs.location_id')
-            ->selectRaw('print_runs.location_id, count(*) as sent')
-            ->get()
-            ->keyBy('location_id');
-
         return Location::query()
             ->whereKey($counts->keys())
             ->orderBy('name')
             ->get()
-            ->mapWithKeys(fn (Location $location) => [$location->name => TagCounts::forLocation(
-                sent: (int) $counts[$location->id]->sent,
-                returned: (int) $counts[$location->id]->returned,
-                notTaken: (int) $counts[$location->id]->not_taken,
-                isFinished: $this->finishedLocations()->contains($location->id),
-            )]);
+            ->mapWithKeys(fn (Location $location) => [
+                $location->name => TagResults::forLocation($counts[$location->id], $this->finishedLocations()->contains($location->id)),
+            ]);
     }
 
     /** @return Builder<Household> */

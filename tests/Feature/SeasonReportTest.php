@@ -13,7 +13,7 @@ use App\Models\ProgramYear;
 use App\Models\User;
 use App\Models\Wish;
 use App\Support\SeasonReport;
-use App\Support\TagCounts;
+use App\Support\TagResults;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -85,7 +85,7 @@ class SeasonReportTest extends TestCase
 
     private function finish(Location $location): void
     {
-        $this->year->locations()->newPivotStatementForId($location->id)->update(['finished_at' => now()]);
+        $this->year->finishLocation($location, auth()->user());
         $this->report = new SeasonReport($this->year);
     }
 
@@ -107,14 +107,14 @@ class SeasonReportTest extends TestCase
         $this->step(TagStepType::Received, $run, $back);
         $this->step(TagStepType::NotTaken, $run, $left);
 
-        $before = new TagCounts(returned: 1, notTaken: 1, unknown: 2);
+        $before = new TagResults(returned: 1, notTaken: 1, unknown: 2);
         $this->assertEquals($before, $this->report->tags());
         $this->assertEquals(['Mall' => $before], $this->report->locations()->all());
         $this->assertNull($before->taken());
 
         $this->finish($this->mall);
 
-        $after = new TagCounts(returned: 1, neverReturned: 2, notTaken: 1);
+        $after = new TagResults(returned: 1, neverReturned: 2, notTaken: 1);
         $this->assertEquals($after, $this->report->tags());
         $this->assertEquals(['Mall' => $after], $this->report->locations()->all());
         $this->assertSame([4, 3, 3], [$after->sent(), $after->taken(), $after->unreturned()]);
@@ -127,10 +127,24 @@ class SeasonReportTest extends TestCase
         $this->step(TagStepType::Received, $this->print($this->bank, $wish), $wish);
         $this->finish($this->mall);
 
-        $this->assertEquals(new TagCounts(returned: 1), $this->report->tags());
+        $this->assertEquals(new TagResults(returned: 1), $this->report->tags());
         $this->assertEquals([
-            'Bank' => new TagCounts(returned: 1),
-            'Mall' => new TagCounts(notTaken: 1),
+            'Bank' => new TagResults(returned: 1),
+            'Mall' => new TagResults(notTaken: 1),
+        ], $this->report->locations()->all());
+    }
+
+    public function test_a_leftover_tag_that_moved_counts_once_in_total_and_at_both_locations(): void
+    {
+        [$wish] = $this->wishes(1);
+        $run = $this->print($this->mall, $wish);
+        $this->assertTrue($wish->moveCopy($wish->printRuns()->findOrFail($run->id), $this->bank, auth()->user()));
+        $this->finish($this->mall);
+
+        $this->assertEquals(new TagResults(unknown: 1), $this->report->tags());
+        $this->assertEquals([
+            'Bank' => new TagResults(unknown: 1),
+            'Mall' => new TagResults(notTaken: 1),
         ], $this->report->locations()->all());
     }
 
@@ -141,11 +155,11 @@ class SeasonReportTest extends TestCase
         $this->print($this->bank, $wish);
         $this->finish($this->mall);
 
-        $this->assertEquals(new TagCounts(unknown: 1), $this->report->tags());
+        $this->assertEquals(new TagResults(unknown: 1), $this->report->tags());
 
         $this->finish($this->bank);
 
-        $this->assertEquals(new TagCounts(neverReturned: 1), $this->report->tags());
+        $this->assertEquals(new TagResults(neverReturned: 1), $this->report->tags());
     }
 
     public function test_a_gift_that_comes_in_with_a_tag_marked_not_taken_counts_as_returned(): void
@@ -155,8 +169,8 @@ class SeasonReportTest extends TestCase
         $this->step(TagStepType::NotTaken, $run, $wish);
         $this->step(TagStepType::Received, $run, $wish);
 
-        $this->assertEquals(new TagCounts(returned: 1), $this->report->tags());
-        $this->assertEquals(['Mall' => new TagCounts(returned: 1)], $this->report->locations()->all());
+        $this->assertEquals(new TagResults(returned: 1), $this->report->tags());
+        $this->assertEquals(['Mall' => new TagResults(returned: 1)], $this->report->locations()->all());
     }
 
     public function test_a_step_that_was_taken_back_does_not_count(): void
@@ -168,8 +182,8 @@ class SeasonReportTest extends TestCase
         $wish->steps()->update(['cancelled_at' => now()]);
         $other->steps()->update(['cancelled_at' => now()]);
 
-        $this->assertEquals(new TagCounts(unknown: 2), $this->report->tags());
-        $this->assertEquals(['Mall' => new TagCounts(unknown: 2)], $this->report->locations()->all());
+        $this->assertEquals(new TagResults(unknown: 2), $this->report->tags());
+        $this->assertEquals(['Mall' => new TagResults(unknown: 2)], $this->report->locations()->all());
     }
 
     public function test_a_cancelled_printing_counts_only_for_gifts_that_came_back_with_it(): void
@@ -179,8 +193,8 @@ class SeasonReportTest extends TestCase
         $this->step(TagStepType::Received, $run, $back);
         $run->cancel();
 
-        $this->assertEquals(new TagCounts(returned: 1), $this->report->tags());
-        $this->assertEquals(['Mall' => new TagCounts(returned: 1)], $this->report->locations()->all());
+        $this->assertEquals(new TagResults(returned: 1), $this->report->tags());
+        $this->assertEquals(['Mall' => new TagResults(returned: 1)], $this->report->locations()->all());
     }
 
     public function test_a_substituted_tag_is_unreturned_until_its_gift_comes_in(): void
@@ -195,7 +209,7 @@ class SeasonReportTest extends TestCase
         $this->step(TagStepType::Received, $run, $wish);
 
         $this->assertSame(0, $this->report->substituted());
-        $this->assertEquals(new TagCounts(returned: 1), $this->report->tags());
+        $this->assertEquals(new TagResults(returned: 1), $this->report->tags());
     }
 
     public function test_forgotten_angel_tags_are_counted_apart(): void
@@ -207,13 +221,13 @@ class SeasonReportTest extends TestCase
         $back->receive(auth()->user());
         ForgottenAngelTag::query()->whereKey($left->id)->update(['not_taken_at' => now()]);
 
-        $this->assertEquals(['Mall' => new TagCounts(returned: 1, notTaken: 1, unknown: 3)], $this->report->forgottenAngels()->all());
-        $this->assertEquals(new TagCounts, $this->report->tags());
+        $this->assertEquals(['Mall' => new TagResults(returned: 1, notTaken: 1, unknown: 3)], $this->report->forgottenAngels()->all());
+        $this->assertEquals(new TagResults, $this->report->tags());
         $this->assertEmpty($this->report->locations());
 
         $this->finish($this->mall);
 
-        $this->assertEquals(['Mall' => new TagCounts(returned: 1, neverReturned: 3, notTaken: 1)], $this->report->forgottenAngels()->all());
+        $this->assertEquals(['Mall' => new TagResults(returned: 1, neverReturned: 3, notTaken: 1)], $this->report->forgottenAngels()->all());
     }
 
     public function test_the_page_shows_the_numbers_without_names(): void

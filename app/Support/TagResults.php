@@ -3,12 +3,12 @@
 namespace App\Support;
 
 /**
- * What became of the tags sent to one location, or of all of them together.
+ * What became of the tags sent to one location, or of all of them together, split for a chart.
  *
  * Until the leftover tags are collected, a tag that someone took looks the same as one that is
  * still hanging there. Such tags are "unknown".
  */
-readonly class TagCounts
+readonly class TagResults
 {
     public function __construct(
         public int $returned = 0,
@@ -17,24 +17,24 @@ readonly class TagCounts
         public int $unknown = 0,
     ) {}
 
-    /** The counts of a location. It is finished once its leftover tags are scanned. */
-    public static function forLocation(int $sent, int $returned, int $notTaken, bool $isFinished): self
+    /** The results of a location. It is finished once its leftover tags are scanned. */
+    public static function forLocation(TagCounts $counts, bool $isFinished): self
     {
-        $others = $sent - $returned - $notTaken;
+        $others = $counts->sent - $counts->returned - $counts->notTaken;
 
-        return new self($returned, $isFinished ? $others : 0, $notTaken, $isFinished ? 0 : $others);
+        return new self($counts->returned, $isFinished ? $others : 0, $counts->notTaken, $isFinished ? 0 : $others);
     }
 
-    /** @param  iterable<self>  $counts */
-    public static function sum(iterable $counts): self
+    /** @param  iterable<self>  $results */
+    public static function sum(iterable $results): self
     {
-        $counts = collect($counts);
+        $results = collect($results);
 
         return new self(
-            $counts->sum('returned'),
-            $counts->sum('neverReturned'),
-            $counts->sum('notTaken'),
-            $counts->sum('unknown'),
+            $results->sum('returned'),
+            $results->sum('neverReturned'),
+            $results->sum('notTaken'),
+            $results->sum('unknown'),
         );
     }
 

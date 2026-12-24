@@ -1,7 +1,7 @@
-{{-- A chart with a bar for each location, and the same numbers in a table. Needs $locations: TagCounts by name. --}}
+{{-- A chart with a bar for each location, and the same numbers in a table. Needs $locations: TagResults by name. --}}
 @use('App\Filament\Pages\SeasonReport')
 @use('Illuminate\Support\Number')
-@php($total = App\Support\TagCounts::sum($locations))
+@php($total = App\Support\TagResults::sum($locations))
 @if ($locations->isEmpty())
     <p>No tags were sent to a location yet.</p>
 @else

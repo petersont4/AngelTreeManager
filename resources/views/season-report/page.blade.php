@@ -68,7 +68,7 @@
             </div>
         </x-filament::section>
 
-        <x-filament::section heading="Tags at each location" description="A tag that was printed again counts at every location it was sent to, so these can add up to more than the tags above.">
+        <x-filament::section heading="Tags at each location" description="A tag that was printed again or moved counts at every location it was sent to, so these can add up to more than the tags above.">
             @include('season-report.locations', ['locations' => $locations])
         </x-filament::section>
 

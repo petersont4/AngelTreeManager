@@ -5,7 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\Permission;
 use App\Models\ProgramYear;
 use App\Support\SeasonReport as Report;
-use App\Support\TagCounts;
+use App\Support\TagResults;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -116,7 +116,7 @@ class SeasonReport extends Page
      *
      * @return list<array{label: string, count: int, color: string}>
      */
-    public static function tagParts(TagCounts $counts): array
+    public static function tagParts(TagResults $counts): array
     {
         return [
             ['label' => 'Returned', 'count' => $counts->returned, 'color' => 'blue'],
