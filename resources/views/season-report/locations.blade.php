@@ -49,8 +49,8 @@
 
     @if ($total->unknown > 0)
         <p class="report-note">
-            "Not known yet": a tag that someone took looks the same as one that is still hanging there. Scan the leftover
-            tags of a location and mark it as finished to see how many were taken.
+            "Not known yet": a tag that someone took looks the same as one that is still hanging there. To see how many
+            were taken, scan the leftover tags on the "Leftover tags" page, then mark the location as finished at the bottom of that page.
         </p>
     @endif
 @endif
