@@ -243,7 +243,7 @@ class SeasonReportTest extends TestCase
             ->assertSee('2027 season report')
             ->assertSeeText(['Households served', 'of 2 registered', '25% of 4 printed'])
             ->assertSeeInOrder(['Tags at each location', '<th scope="row">Bank</th>', 'Not known yet', '<th scope="row">Mall</th>', '<td>3</td>', '<td>1</td>', '<td>2</td>', '<td>1</td>', '<td>1</td>'], false)
-            ->assertDontSee('Forgotten Angel')
+            ->assertDontSee('Tags for spare gifts')
             ->assertDontSee('Secretname');
     }
 
