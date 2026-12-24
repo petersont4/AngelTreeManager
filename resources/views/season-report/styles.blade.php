@@ -34,6 +34,7 @@
     .report-table th:first-child { padding-inline-start: 0; text-align: start; }
     .report-table :is(thead, tfoot) :is(th, td) { font-weight: 600; }
     .report-table .report-unknown { text-align: center; font-weight: 400; color: var(--gray-600); }
+    .report-table .report-so-far { white-space: nowrap; }
     .report-note { margin-top: .75rem; }
 
     .dark .report-numbers > div { border-color: var(--gray-700); background-color: var(--gray-900); }

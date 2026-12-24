@@ -33,7 +33,8 @@
                             <td>{{ Number::format($counts->sent()) }}</td>
                             <td>{{ Number::format($counts->returned) }}</td>
                             @if ($counts->taken() === null)
-                                <td colspan="3" class="report-unknown">Not known yet</td>
+                                <td colspan="2" class="report-unknown">Not known yet</td>
+                                <td class="report-so-far">{{ $counts->notTaken > 0 ? Number::format($counts->notTaken).' so far' : '–' }}</td>
                             @else
                                 <td>{{ Number::format($counts->taken()) }}</td>
                                 <td>{{ Number::format($counts->neverReturned) }}</td>
