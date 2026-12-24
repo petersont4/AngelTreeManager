@@ -406,6 +406,7 @@ class LeftoverTags extends Page implements HasTable
                 Action::make('undo')
                     ->label('Undo')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
+                    ->labeledFrom('md')
                     ->color('gray')
                     ->authorize(fn (TagStep $record) => auth()->user()->can('receive', $record->wish))
                     ->requiresConfirmation()

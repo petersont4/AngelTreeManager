@@ -40,6 +40,7 @@ return new class extends Migration
         });
     }
 
+    /** Only works while no tag has moved, because a code has to be unique again. */
     public function down(): void
     {
         Schema::table('forgotten_angel_tags', function (Blueprint $table) {
