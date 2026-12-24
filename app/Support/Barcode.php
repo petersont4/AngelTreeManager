@@ -14,7 +14,7 @@ class Barcode
     /** Letters and digits that are hard to mix up when typed by hand: no 0, O, 1, I or L. */
     private const CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
-    /** About 850 billion are possible, and the database refuses a duplicate. */
+    /** About 850 billion are possible, so two pieces of paper never get the same one by chance. */
     public static function newCode(string $prefix = ''): string
     {
         return $prefix.collect(range(1, 8))

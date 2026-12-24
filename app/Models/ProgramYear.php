@@ -73,7 +73,31 @@ class ProgramYear extends Model
     /** @return BelongsToMany<Location, $this> */
     public function locations(): BelongsToMany
     {
-        return $this->belongsToMany(Location::class);
+        return $this->belongsToMany(Location::class)
+            ->using(LocationYear::class)
+            ->withPivot('finished_at', 'finished_by');
+    }
+
+    /**
+     * Say that a location's leftover tags are all scanned. From then on it is known how many were taken.
+     *
+     * Tags went there, so it takes part in this year, also when someone took it off the list since.
+     */
+    public function finishLocation(Location $location, User $user): void
+    {
+        $this->locations()->syncWithoutDetaching([$location->id => ['finished_at' => now(), 'finished_by' => $user->id]]);
+    }
+
+    /** For a location that was marked finished by mistake, or that gets more tags. */
+    public function reopenLocation(Location $location): void
+    {
+        $this->locations()->updateExistingPivot($location->id, ['finished_at' => null, 'finished_by' => null]);
+    }
+
+    /** Who finished the location, and when. Null while it isn't. */
+    public function finishOf(Location $location): ?LocationYear
+    {
+        return $this->locations()->wherePivotNotNull('finished_at')->find($location->id)?->pivot;
     }
 
     /**
@@ -93,6 +117,12 @@ class ProgramYear extends Model
     public function households(): HasMany
     {
         return $this->hasMany(Household::class);
+    }
+
+    /** @return HasMany<PrintRun, $this> */
+    public function printRuns(): HasMany
+    {
+        return $this->hasMany(PrintRun::class);
     }
 
     public static function current(): ?self

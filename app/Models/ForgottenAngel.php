@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Every printing is a record of its own, made by PrintRun::startForgottenAngels(). The print run
  * has the year, the location, who printed it and when. Each copy on paper is a ForgottenAngelTag.
+ * Leftover copies that moved to another location get a record there too, see ForgottenAngelTag::move().
  */
 #[Fillable(['gender', 'age', 'wish'])]
 class ForgottenAngel extends Model
@@ -66,7 +67,7 @@ class ForgottenAngel extends Model
     }
 
     /**
-     * Those with copies that did not come back. A cancelled printing was never put out.
+     * Those with copies that are still out. A cancelled printing was never put out.
      *
      * @param  Builder<self>  $query
      */
@@ -74,7 +75,7 @@ class ForgottenAngel extends Model
     {
         $query
             ->whereRelation('printRun', 'cancelled_at', null)
-            ->whereHas('tags', fn (Builder $query) => $query->whereNull('received_at'));
+            ->whereHas('tags', fn (Builder $query) => $query->stillOut());
     }
 
     /**

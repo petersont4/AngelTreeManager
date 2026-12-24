@@ -18,7 +18,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Tags for spare gifts that are not meant for one particular child. Each row is one printing. */
+/** Tags for spare gifts that are not meant for one particular child. Each row is one printing, or some of its tags that were moved. */
 class ForgottenAngelResource extends Resource
 {
     protected static ?string $model = ForgottenAngel::class;
@@ -41,7 +41,7 @@ class ForgottenAngelResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(['printRun.location', 'printRun.programYear'])
+                ->with(['printRun.location', 'printRun.programYear', 'printRun.movedFrom'])
                 ->withCount(['tags', 'tags as received_count' => fn (Builder $query) => $query->whereNotNull('received_at')]))
             ->defaultSort('id', 'desc')
             ->searchable()
@@ -60,6 +60,7 @@ class ForgottenAngelResource extends Resource
                 TextColumn::make('printRun.location.name')
                     ->label('Sent to')
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderByLocation($direction))
+                    ->description(fn (ForgottenAngel $record) => $record->printRun->isMove() ? "Moved from {$record->printRun->movedFrom->name}" : null)
                     ->wrap()
                     ->visibleFrom('md'),
                 TextColumn::make('created_at')

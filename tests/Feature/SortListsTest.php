@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\TagStepType;
 use App\Filament\Pages\CheckIn;
 use App\Filament\Pages\GiftCards;
+use App\Filament\Pages\LeftoverTags;
 use App\Filament\Pages\TagsNotReturned;
 use App\Filament\Resources\ForgottenAngels\Pages\ListForgottenAngels;
 use App\Filament\Resources\Households\Pages\ListHouseholds;
@@ -93,6 +94,7 @@ class SortListsTest extends TestCase
             'tags not returned' => [TagsNotReturned::class],
             'Forgotten Angel tags' => [ListForgottenAngels::class],
             'Forgotten Angel tags not returned' => [ForgottenAngelsStillOut::class],
+            'leftover tags' => [LeftoverTags::class],
             'print log' => [ListPrintRuns::class],
             'locations' => [ListLocations::class],
             'program years' => [ListProgramYears::class],
@@ -178,24 +180,25 @@ class SortListsTest extends TestCase
     public function test_tags_sort_by_printing_location_and_status(): void
     {
         [$bank, $mall] = [Location::factory()->create(['name' => 'bank']), Location::factory()->create(['name' => 'Mall'])];
-        [$plain, $changed, $damaged, $lost, $received] = [$this->wish('art set'), $this->wish('Ball'), $this->wish('Car'), $this->wish('doll'), $this->wish('Puzzle')];
+        [$plain, $changed, $damaged, $lost, $leftOver, $received] = [$this->wish('art set'), $this->wish('Ball'), $this->wish('Car'), $this->wish('doll'), $this->wish('Kite'), $this->wish('Puzzle')];
 
         $this->print($mall, $lost);
-        $run = $this->print($mall, $changed, $damaged, $received);
+        $run = $this->print($mall, $changed, $damaged, $leftOver, $received);
         $this->print($bank, $lost);
 
         $this->travel(1)->minutes();
         $changed->update(['description' => 'Basketball']);
         $damaged->addStep(TagStepType::NeedsReprint, $run, $this->admin);
         $lost->refresh()->requestReprint($this->admin);
+        $leftOver->addStep(TagStepType::NotTaken, $run, $this->admin);
         $received->addStep(TagStepType::Received, $run, $this->admin);
 
         $list = Livewire::test(ListTags::class);
 
-        $this->assertSorts($list, 'description', [$plain, $changed, $damaged, $lost, $received]);
-        $this->assertSorts($list, 'returned', [$changed, $damaged, $lost, $received, $plain]);
-        $list->sortTable('prints')->assertCanSeeTableRecords([$plain, $changed, $damaged, $received, $lost], inOrder: true);
-        $list->sortTable('location')->assertCanSeeTableRecords([$lost, $changed, $damaged, $received], inOrder: true);
+        $this->assertSorts($list, 'description', [$plain, $changed, $damaged, $lost, $leftOver, $received]);
+        $this->assertSorts($list, 'returned', [$changed, $damaged, $lost, $leftOver, $received, $plain]);
+        $list->sortTable('prints')->assertCanSeeTableRecords([$plain, $changed, $damaged, $leftOver, $received, $lost], inOrder: true);
+        $list->sortTable('location')->assertCanSeeTableRecords([$lost, $changed, $damaged, $leftOver, $received], inOrder: true);
     }
 
     public function test_tags_not_returned_sort_within_each_location_or_across_all(): void
@@ -224,6 +227,23 @@ class SortListsTest extends TestCase
             ->assertCanSeeTableRecords([$art, $ball, $puzzle, $doll], inOrder: true)
             ->set('isGrouped', true)
             ->assertCanSeeTableRecords([$puzzle, $doll, $art, $ball], inOrder: true);
+    }
+
+    public function test_leftover_tags_sort_by_what_happened_to_them(): void
+    {
+        [$mall, $bank, $zoo] = array_map(fn (string $name) => Location::factory()->create(['name' => $name]), ['Mall', 'bank', 'Zoo']);
+        $this->year->locations()->attach([$mall->id, $bank->id, $zoo->id]);
+        [$ball, $art, $doll] = [$this->wish('Ball'), $this->wish('art set'), $this->wish('Doll')];
+        $this->print($mall, $ball, $art, $doll);
+        $ball->moveCopy($ball->printRuns->first(), $zoo, $this->admin);
+        $art->addStep(TagStepType::NotTaken, $art->printRuns->first(), $this->admin);
+        $doll->moveCopy($doll->printRuns->first(), $bank, $this->admin);
+        [$ball, $art, $doll] = array_map(fn (Wish $wish) => $wish->steps()->sole(), [$ball, $art, $doll]);
+
+        $list = Livewire::test(LeftoverTags::class)->assertCanSeeTableRecords([$doll, $art, $ball], inOrder: true);
+        $this->assertSorts($list, 'wish.child.full_number', [$ball, $art, $doll]);
+        $this->assertSorts($list, 'wish.description', [$art, $ball, $doll]);
+        $this->assertSorts($list, 'outcome', [$art, $doll, $ball]);
     }
 
     public function test_the_print_log_sorts_bag_tags_and_gift_tags_by_their_count(): void
